@@ -8,9 +8,9 @@ and survive as many rounds as the horde allows.
 > on Steam or any other store. It is built with [raylib](https://www.raylib.com) **6.2** in
 > plain C99 — no engine, no wrappers.
 >
-> **This repository is in active development on the `dev` branch.** There are no version
+> **This repository is in active development on the `main` branch.** There are no version
 > numbers yet — the first tagged release (GitHub Releases only) will appear once the game
-> is polished enough. What you build from `dev` is a development snapshot.
+> is polished enough. What you build from `main` is a development snapshot.
 
 ![Theater](docs/screenshots/theater.png)
 ![Cemetery](docs/screenshots/cemetery.png)

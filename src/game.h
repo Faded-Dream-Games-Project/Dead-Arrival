@@ -30,7 +30,7 @@ bool cfg_bool(const char *v);
 // Constants
 // ---------------------------------------------------------------------------
 #define APP_NAME             "Dead Arrival"
-// no version numbers on the dev branch: only GitHub Releases carry versions
+// no version numbers in development builds: only GitHub Releases carry versions
 #define APP_VERSION          "dev"
 #define APP_TAGLINE          "A round-based survival FPS"
 #define ASSETS_DIR           "assets"

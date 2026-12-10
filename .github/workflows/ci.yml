@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [dev]
+    branches: [main, snow-drop-update]
   pull_request:
 
 jobs:
