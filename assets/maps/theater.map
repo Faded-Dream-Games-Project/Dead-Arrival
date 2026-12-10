@@ -62,10 +62,17 @@ box = -14.35 -0.5 0 1.6 0.5 3.4 floor_stone
 box = -2 -0.5 10.35 2.4 0.5 1.6 floor_stone
 
 # ---- stage (north end of the hall) ----
-box = 0 0 -6.5 18 1 5 stage_wood
-box = 0 1 -8.9 12 2.2 0.3 curtain_red
-box = -8.7 1 -6.5 0.6 2.2 5 curtain_red
-box = 8.7 1 -6.5 0.6 2.2 5 curtain_red
+# A LOW podium: 0.55 m tall, so a zombie's 0.62 m step-up climbs its face
+# anywhere along the front and the nav grid (step-up 0.59) links hall and
+# stage. No stairs = nothing pinches the horde's lane around the stage,
+# and the mystery box up there is no longer an unfair safe spot.
+box = 0 0 -6.5 18 0.55 5 stage_wood
+# backdrop curtain hangs ON the stage (visual)
+box = 0 0.55 -8.75 12 2.2 0.3 curtain_red
+# side curtains: only the back half of the stage sides, leaving a
+# walkable lane at the front half so the horde can cross the stage top
+box = -8.7 0.55 -7.75 0.6 2.2 2.5 curtain_red
+box = 8.7 0.55 -7.75 0.6 2.2 2.5 curtain_red
 
 # ---- seating rows ----
 box = -10 0 1.5 2.2 0.5 0.9 seat_red
@@ -164,4 +171,4 @@ perk = 5.5 0 13.5 speed
 pap = -5 0 13
 
 # ---- mystery box on the stage ----
-mysterybox = 0 1.35 -6.5
+mysterybox = 0 0.90 -6.5

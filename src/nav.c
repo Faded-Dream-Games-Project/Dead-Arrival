@@ -272,6 +272,49 @@ void nav_update(const GameMap *m, Vector3 player_pos, float dt)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Reachability query (headless self-test): can a zombie standing at `from`
+// walk to `to` (where the player would stand)?
+//
+// The flow field is player-rooted, and BFS neighbours allow stepping UP at
+// most NAV_STEP_UP and dropping NAV_MAX_DROP *in the direction of the
+// expansion*. A one-way drop (berm -> trench) is a legal zombie route but
+// never appears in a player-rooted field (the reverse climb is impossible),
+// so the field must be built FROM the zombie position for this query.
+// Doors are forced open for the test (locked doors are gameplay gates,
+// not geometry bugs - pathtest opens them the same way).
+// ---------------------------------------------------------------------------
+bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to)
+{
+    if (!s_built) return false;
+
+    // Snap the root's height to the nearest standable ground of its cell:
+    // spawn points are authored at approximate heights (e.g. trench drops
+    // all say y=0 while the actual ground may be a duckboard at -2.53);
+    // a live zombie lands there via physics, the test must too.
+    int rc = cell_index(from.x, from.z);
+    if (rc < 0 || s_nlev[rc] == 0) return false;
+    int rl = -1;
+    float rbest = 1e9f;
+    for (int l = 0; l < s_nlev[rc]; l++)
+    {
+        float d = fabsf(s_ground[rc][l] - from.y);
+        if (d < rbest) { rbest = d; rl = l; }
+    }
+    if (rl < 0) return false;
+    Vector3 root = { from.x, s_ground[rc][rl], from.z };
+
+    nav_update(m, root, 1e9f);          // force a rebuild rooted at `from`
+
+    int c = cell_index(to.x, to.z);
+    if (c < 0) return false;
+    if (s_nlev[c] == 0) return false;
+    // any standable level at the destination must have a field distance
+    for (int l = 0; l < s_nlev[c]; l++)
+        if (s_dist[c * NAV_MAX_LEVELS + l] != NAV_INF) return true;
+    return false;
+}
+
 // is the straight line from..to passable for a zombie-sized body?
 // casts the centre ray plus two parallel rays offset by the zombie radius -
 // a single centre ray would call jambs and wall-hugging lines "clear" even
@@ -363,6 +406,12 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
     // staircase path makes zombies crawl at a fraction of their speed, so
     // among the closer neighbours prefer one with straight-line raycast
     // clearance; the look-ahead below then runs straight along it.
+    //
+    // ALL standable levels of a neighbour reachable from g are considered,
+    // not just the height-closest one: on a ledge the way to the player is
+    // usually DOWN (e.g. stage top -> hall floor), and a step_level-only
+    // scan sees only the same-height band, finds no closer cell and leaves
+    // the zombie grinding into a wall behind direct steering.
     static const int ddx[4] = { 1, -1, 0, 0 };
     static const int ddz[4] = { 0, 0, 1, -1 };
     int bd[2] = { 0, 0 };
@@ -384,23 +433,27 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
             int nx = cx + dx, nz = cz + dz;
             if (nx < 0 || nx >= s_w || nz < 0 || nz >= s_h) continue;
             int nc = nz * s_w + nx;
-            int nl = step_level(m, nc, g);
-            if (nl < 0) continue;
-            int nd = s_dist[nc * NAV_MAX_LEVELS + nl];
-            if (nd > bestd) continue;
-            float align = dx * pdx + dz * pdz;
-            if (nd == bestd && align <= best_align) continue;
-
-            if (pass == 0)
+            for (int nl = 0; nl < s_nlev[nc]; nl++)
             {
-                Vector3 cc = cell_center(nc);
-                Vector3 chest = { pos.x, pos.y + 0.90f, pos.z };
-                if (!body_line_clear(m, chest, cc)) continue;
+                float ndg = s_ground[nc][nl] - g;
+                if (ndg > NAV_STEP_UP || ndg < -NAV_MAX_DROP) continue;
+                if (door_blocks(m, nc, s_ground[nc][nl])) continue;
+                int nd = s_dist[nc * NAV_MAX_LEVELS + nl];
+                if (nd > bestd) continue;
+                float align = dx * pdx + dz * pdz;
+                if (nd == bestd && align <= best_align) continue;
+
+                if (pass == 0)
+                {
+                    Vector3 cc = cell_center(nc);
+                    Vector3 chest = { pos.x, pos.y + 0.90f, pos.z };
+                    if (!body_line_clear(m, chest, cc)) continue;
+                }
+                bestd = nd;
+                best_align = align;
+                bd[0] = dx; bd[1] = dz;
+                found = true;
             }
-            bestd = nd;
-            best_align = align;
-            bd[0] = dx; bd[1] = dz;
-            found = true;
         }
         if (found) break;   // clear-line winner (or fallback) found
     }
@@ -414,11 +467,19 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
         int nx = fx + bd[0], nz = fz + bd[1];
         if (nx < 0 || nx >= s_w || nz < 0 || nz >= s_h) break;
         int nc = nz * s_w + nx;
-        int nl = step_level(m, nc, g);
-        if (nl < 0) break;
-        int nd = s_dist[nc * NAV_MAX_LEVELS + nl];
-        if (nd >= bestd) break;
-        bestd = nd;
+        bool better = false;
+        for (int nl = 0; nl < s_nlev[nc]; nl++)
+        {
+            float ndg = s_ground[nc][nl] - g;
+            if (ndg > NAV_STEP_UP || ndg < -NAV_MAX_DROP) continue;
+            if (door_blocks(m, nc, s_ground[nc][nl])) continue;
+            if (s_dist[nc * NAV_MAX_LEVELS + nl] < bestd)
+            {
+                bestd = s_dist[nc * NAV_MAX_LEVELS + nl];
+                better = true;
+            }
+        }
+        if (!better) break;
         fx = nx; fz = nz;
     }
 

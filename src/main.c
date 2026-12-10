@@ -402,6 +402,104 @@ static int cli_pathtest(const char *mapfile, int seconds, const char *outpng)
 }
 
 // ---------------------------------------------------------------------------
+// --reachtest <map.map> : headless nav-grid reachability self-test.
+// Every zombie entry point (barrier / grave / drop position) must be able
+// to path to every mystery box location, every perk machine and the
+// pack machine. Doors are opened first (a locked door is a gameplay gate,
+// not a geometry bug). Pure BFS flow-field queries - no zombie simulation,
+// so it is fast and deterministic.
+// ---------------------------------------------------------------------------
+static int cli_reachtest(const char *mapfile)
+{
+    g.autotest = true;
+    game_boot(true);
+    SetRandomSeed(42);
+    if (!IsWindowReady()) return 2;
+
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+
+    // open every door and clear every barrier so the whole map is connected
+    for (int i = 0; i < g.map.door_count; i++) g.map.doors[i].open = true;
+    for (int i = 0; i < g.map.barrier_count; i++) g.map.barriers[i].boards = 0;
+
+    // ---- collect zombie entry points ----
+    Vector3 spawns[MAX_BARRIERS + MAX_SPAWN_POINTS];
+    char     snames[MAX_BARRIERS + MAX_SPAWN_POINTS][24];
+    int nspawn = 0;
+    if (g.map.spawn_mode == SPAWN_BARRIERS)
+    {
+        for (int i = 0; i < g.map.barrier_count && nspawn < MAX_BARRIERS; i++)
+        {
+            // a zombie that cleared the barrier stands just inside the
+            // opening (zombies.c: pos - outward * 0.95), not inside the
+            // wall box itself
+            Vector3 out = barrier_outward(&g.map.barriers[i]);
+            spawns[nspawn] = Vector3Subtract(g.map.barriers[i].pos,
+                                             Vector3Scale(out, 0.95f));
+            snprintf(snames[nspawn], 24, "barrier%d", i);
+            nspawn++;
+        }
+    }
+    for (int i = 0; i < g.map.spawn_count && nspawn < MAX_BARRIERS + MAX_SPAWN_POINTS; i++)
+    {
+        spawns[nspawn] = g.map.spawns[i].pos;
+        snprintf(snames[nspawn], 24,
+                 g.map.spawn_mode == SPAWN_GRAVES ? "grave%d" : "drop%d", i);
+        nspawn++;
+    }
+
+    // ---- collect targets ----
+    Vector3 targets[MAX_MYSTERY_BOXES + MAX_PERKS + 1];
+    char     tnames[MAX_MYSTERY_BOXES + MAX_PERKS + 1][24];
+    int ntarget = 0;
+    for (int i = 0; i < g.map.mbox_count; i++)
+    {
+        // the player stands NEXT to the box; nav target = box position
+        targets[ntarget] = g.map.mboxes[i].pos;
+        snprintf(tnames[ntarget], 24, "box%d", i);
+        ntarget++;
+    }
+    for (int i = 0; i < g.map.perk_count; i++)
+    {
+        targets[ntarget] = g.map.perks[i].pos;
+        snprintf(tnames[ntarget], 24, "perk%d", i);
+        ntarget++;
+    }
+    if (g.map.has_pap)
+    {
+        targets[ntarget] = g.map.pap_pos;
+        snprintf(tnames[ntarget], 24, "pap");
+        ntarget++;
+    }
+
+    printf("REACHTEST map=%s entries=%d targets=%d\n", mapfile, nspawn, ntarget);
+    int fail = 0, total = 0;
+    for (int s = 0; s < nspawn; s++)
+    {
+        for (int t = 0; t < ntarget; t++)
+        {
+            // build the field from the zombie entry point, ask if the
+            // player standing at the target is reachable (covers one-way
+            // drops correctly - see nav_reachable)
+            total++;
+            if (!nav_reachable(&g.map, spawns[s], targets[t]))
+            {
+                printf("REACHTEST FAIL %s (%.1f, %.1f, %.1f) -> %s (%.1f, %.1f, %.1f)\n",
+                       snames[s], spawns[s].x, spawns[s].y, spawns[s].z,
+                       tnames[t], targets[t].x, targets[t].y, targets[t].z);
+                fail++;
+            }
+        }
+    }
+    printf("REACHTEST RESULT: %s (%d/%d reachable)\n",
+           fail == 0 ? "PASS" : "FAIL", total - fail, total);
+
+    game_shutdown();
+    return (fail == 0) ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------
 // --navdump <map.map> <px> <py> <pz> : ASCII dump of the nav flow field from
 // a given player position (pathfinding debugging)
 // ---------------------------------------------------------------------------
@@ -544,6 +642,9 @@ int main(int argc, char **argv)
         if (secs < 5) secs = 5;
         return cli_pathtest(argv[2], secs, (argc >= 5) ? argv[4] : NULL);
     }
+
+    if (argc >= 3 && strcmp(argv[1], "--reachtest") == 0)
+        return cli_reachtest(argv[2]);
 
     if (argc >= 6 && strcmp(argv[1], "--navdump") == 0)
     {

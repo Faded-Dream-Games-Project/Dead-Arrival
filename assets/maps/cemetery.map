@@ -21,11 +21,13 @@ box = -22.4 0 0 0.8 2.6 44 wall_stone
 box = 22.4 0 0 0.8 2.6 44 wall_stone
 
 # ---- church shell (x -5..5, z -8..8), doors north & south ----
-box = -3.05 0 -8 3.9 5 0.5 wall_stone
-box = 3.05 0 -8 3.9 5 0.5 wall_stone
+# gable walls (z -8/+8) butt exactly against the side walls (x -5..5):
+# no overlap, so no coplanar top faces can z-fight
+box = -3.05 0 -8 3.9 5.05 0.5 wall_stone
+box = 3.05 0 -8 3.9 5.05 0.5 wall_stone
 box = 0 2.3 -8 2.2 2.7 0.5 wall_stone
-box = -3.05 0 8 3.9 5 0.5 wall_stone
-box = 3.05 0 8 3.9 5 0.5 wall_stone
+box = -3.05 0 8 3.9 5.05 0.5 wall_stone
+box = 3.05 0 8 3.9 5.05 0.5 wall_stone
 box = 0 2.3 8 2.2 2.7 0.5 wall_stone
 box = -5 0 0 0.5 5 16 wall_stone
 box = 5 0 0 0.5 5 16 wall_stone
@@ -37,7 +39,9 @@ box = 0 8 -5 2 1.4 2 roof_stone
 box = 0 9.4 -5 0.16 0.9 0.16 cross_wood
 
 # ---- church interior ----
-box = 0 -0.4 0 9.5 0.4 15.5 floor_stone
+# raised stone floor (top at y=0.15, clearly above the grass at y=0 so the
+# two surfaces can never z-fight; the AABB physics treats it as a step)
+box = 0 -0.35 0 9.5 0.5 15.5 floor_stone
 box = 3 0 -4 2.6 0.5 0.6 pew_wood
 box = -3 0 -4 2.6 0.5 0.6 pew_wood
 box = 3 0 -2 2.6 0.5 0.6 pew_wood

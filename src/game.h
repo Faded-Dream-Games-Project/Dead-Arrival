@@ -396,6 +396,10 @@ typedef struct Zombie {
     float  detour_x, detour_z;
     bool   detour_slide;   // detour is a wall-slide (full override), not a
                            // random unstick lunge
+    bool   nav_have;       // last nav steering direction is valid
+    float  nav_dx, nav_dz; // last nav steering direction (hysteresis: a
+                           // reversing flow field at a ledge edge would
+                           // otherwise pin the zombie in place)
 } Zombie;
 
 void zombies_reset(void);
@@ -423,6 +427,7 @@ void nav_build(const GameMap *m);                 // after map_load
 void nav_unload(void);
 void nav_update(const GameMap *m, Vector3 player_pos, float dt);  // 1x/frame
 bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target);
+bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to);  // reachability
 void nav_debug_dump(void);                        // --navdump (ASCII field)
 void nav_debug_cell(float x, float z);                 // --navcell (levels+dist)
 

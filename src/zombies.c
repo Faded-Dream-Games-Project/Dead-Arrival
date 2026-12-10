@@ -366,7 +366,39 @@ void zombies_update(float dt, bool player_alive)
                         visible = !rc.hit;
                     }
                     if (!visible)
+                    {
                         guided = nav_steer(&g.map, z->pos, &tgt);
+
+                        // Ledge hysteresis: at the seam between two ground
+                        // levels the zombie's nav cell flips every frame, and
+                        // the flow field answers with opposite directions -
+                        // net movement zero, zombie pinned at the edge. When
+                        // the new direction is a >135 degree reversal of the
+                        // last committed one, keep the old direction for a
+                        // moment instead of flip-flopping.
+                        if (guided)
+                        {
+                            float ndx = tgt.x - z->pos.x, ndz = tgt.z - z->pos.z;
+                            float nlen = sqrtf(ndx * ndx + ndz * ndz);
+                            if (nlen > 0.001f)
+                            {
+                                ndx /= nlen; ndz /= nlen;
+                                if (z->nav_have && (ndx * z->nav_dx + ndz * z->nav_dz) < -0.7f)
+                                {
+                                    // reversal: re-project the old direction
+                                    // one metre out and stick to it
+                                    tgt = (Vector3){ z->pos.x + z->nav_dx,
+                                                     z->pos.y,
+                                                     z->pos.z + z->nav_dz };
+                                }
+                                else
+                                {
+                                    z->nav_dx = ndx; z->nav_dz = ndz;
+                                }
+                                z->nav_have = true;
+                            }
+                        }
+                    }
                 }
 
                 Vector3 dir = { tgt.x - z->pos.x, 0, tgt.z - z->pos.z };

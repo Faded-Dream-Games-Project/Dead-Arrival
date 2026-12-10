@@ -91,7 +91,9 @@ static void draw_textured_box(Vector3 center, Vector3 size, Texture2D *tex, Colo
     DrawMesh(s_unit_cube, s_mat, mat);
 }
 
-// billboard quad helper (faces the camera)
+// flat quad helper: lies in the wall plane, facing along the given yaw
+// (wall buys must NOT rotate with the camera - a billboard spins through
+// walls at grazing angles; this quad is fixed to the wall)
 static void ensure_quad(void)
 {
     if (s_quad_ready) return;
@@ -118,18 +120,30 @@ static void ensure_quad(void)
     s_quad_ready = true;
 }
 
-static void draw_billboard_quad(Vector3 center, float size, Texture2D *tex, Color tint)
+// draw a quad pinned to a wall: face 0=+Z 1=-Z 2=+X 3=-X (wall normal),
+// pushed `off` metres along that normal so it floats just in front of
+// the surface and can never clip into the wall or z-fight with it
+static void draw_wall_quad(Vector3 center, int face, float off,
+                           float size, Texture2D *tex, Color tint)
 {
     ensure_quad();
     s_mat.maps[MATERIAL_MAP_DIFFUSE].texture = *tex;
     s_mat.maps[MATERIAL_MAP_DIFFUSE].color = tint;
 
-    // face the camera
-    Vector3 dir = Vector3Subtract(g_camera.position, center);
-    float yaw = atan2f(dir.x, dir.z);
+    // yaw that points the quad's +Z normal along the wall normal
+    float yaw = 0.0f;
+    Vector3 push = { 0 };
+    switch (face)
+    {
+        case 0:  yaw = 0.0f;           push = (Vector3){ 0, 0,  off }; break; // +Z
+        case 1:  yaw = PI;             push = (Vector3){ 0, 0, -off }; break; // -Z
+        case 2:  yaw = PI * 0.5f;      push = (Vector3){  off, 0, 0 }; break; // +X
+        default: yaw = -PI * 0.5f;     push = (Vector3){ -off, 0, 0 }; break; // -X
+    }
+    Vector3 c = Vector3Add(center, push);
     Matrix mat = MatrixMultiply(
         MatrixScale(size, size, 1.0f),
-        MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(center.x, center.y, center.z)));
+        MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(c.x, c.y, c.z)));
     DrawMesh(s_unit_quad, s_mat, mat);
 }
 
@@ -259,7 +273,7 @@ void world_draw(const GameMap *m)
         DrawCubeWires(at, 1.38f, 2.28f, 0.88f, glow);
     }
 
-    // ---- wall buys: glowing chalk icons ----
+    // ---- wall buys: glowing chalk icons, flat on the wall ----
     Texture2D *chalk = assets_tex("wallbuy_chalk");
     for (int i = 0; i < m->wallbuy_count; i++)
     {
@@ -267,25 +281,22 @@ void world_draw(const GameMap *m)
         const WeaponDef *def = weapons_get(w->weapon);
         if (!def) continue;
 
-        // a chalk gun outline quad floating on the wall + a price plate
+        // flat chalk quad pinned to the wall plane, floating a little off
+        // the surface (draw_wall_quad pushes along the wall normal), so it
+        // can never clip through the wall or z-fight with it
         Vector3 c = w->pos;
-        // push slightly off the wall along its normal
-        float eps = 0.06f;
-        if (w->face == 0) c.z += eps;
-        else if (w->face == 1) c.z -= eps;
-        else if (w->face == 2) c.x += eps;
-        else c.x -= eps;
-
-        // orient quad to the wall (billboard looks fine on straight walls)
-        draw_billboard_quad(c, WALLBUY_ICON_SIZE, chalk, (Color){ 235, 230, 210, 200 });
+        c.y += 0.15f;   // chalk art is drawn bottom-heavy; lift slightly
+        draw_wall_quad(c, w->face, 0.06f, WALLBUY_ICON_SIZE, chalk,
+                       (Color){ 235, 230, 210, 200 });
 
         // soft glow pulse (plate oriented to the wall, not sticking out)
         float pulse = 0.5f + 0.5f * sinf(g.time * 2.0f + i);
         Vector3 glow = c;
-        if (w->face == 0) glow.z += 0.03f;
-        else if (w->face == 1) glow.z -= 0.03f;
-        else if (w->face == 2) glow.x += 0.03f;
-        else glow.x -= 0.03f;
+        float geps = 0.09f;
+        if (w->face == 0) glow.z += geps;
+        else if (w->face == 1) glow.z -= geps;
+        else if (w->face == 2) glow.x += geps;
+        else glow.x -= geps;
         Color glow_col = { 120 + (int)(60 * pulse), 100, 40, 60 };
         if (w->face == 0 || w->face == 1)
             DrawCube(glow, 1.0f, 0.7f, 0.02f, glow_col);
