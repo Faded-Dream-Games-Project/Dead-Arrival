@@ -120,6 +120,11 @@ train = -3.9 -3.1 95 22
 #   track = x0 z0 x1 z1
 track = 6.4 -19 10.6 19
 
+# ---- boarding ride: a shuttle stops at the platform's north end,
+#      waits for boarding, then rides to the south end ----
+#   ride_train = ax az bx bz period wait
+ride_train = 2 22 2 -22 90 8
+
 # ============================================================================
 # PERKS, BOX, HEXFORGE, WALL BUYS
 # ============================================================================

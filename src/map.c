@@ -270,6 +270,18 @@ bool map_load(GameMap *m, const char *path)
                 p->type = t;
             }
         }
+        else if (strcmp(key, "ride_train") == 0)
+        {
+            // ride_train = ax az bx bz period wait
+            if (cfg_floats(value, fv, 6) == 6)
+            {
+                m->has_ride = true;
+                m->ride_a = (Vector3){ fv[0], 0, fv[1] };
+                m->ride_b = (Vector3){ fv[2], 0, fv[3] };
+                m->ride_period = fv[4];
+                m->ride_wait = fv[5];
+            }
+        }
         else if (strcmp(key, "track") == 0)
         {
             // track = x0 z0 x1 z1   (a lane where standing captures you)

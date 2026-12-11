@@ -438,6 +438,14 @@ typedef struct GameMap {
     float train_period;                // seconds between passes
     float train_speed;                 // m/s
 
+    // boarding ride: "ride_train = ax az bx bz period wait" - a train
+    // that stops at station A (a), waits, then rides to station B (b)
+    bool  has_ride;
+    Vector3 ride_a, ride_b;             // station stop points (x, 0, z)
+    float ride_period;                  // seconds between arrivals
+    float ride_wait;                    // boarding window at the station
+    int   ride_zone_a, ride_zone_b;     // room indices of each station
+
     // track capture lanes: "track = x0 z0 x1 z1" areas. Standing on one
     // starts the on-the-rails capture (frozen, HUD hidden, train hit)
     float tracks[4][4];                 // x0 z0 x1 z1 per lane
@@ -604,7 +612,20 @@ typedef struct Player {
 
     // on-the-rails capture (Frozen Railroad): standing on a track lane
     float   rails_t;       // >0 while captured (grows to RAILS_TIME)
+
+    // boarding ride: riding the train between stations
+    bool    riding;        // on the train (zombies chase it, never catch it)
 } Player;
+
+// boarding ride (world.c)
+bool ride_train_at_station(void);        // train waiting at station A
+Vector3 ride_board_pos(void);           // where to stand to board
+bool player_try_board(void);            // [F] while the train waits
+float ride_speed_now(void);             // for zombie chase targeting
+bool player_riding_train(void);
+void ride_reset(void);
+void ride_update(float dt);
+void ride_draw(void);
 
 #define RAILS_TIME        10.0f    // seconds until the express hits
 float player_rails_capture(void);   // >0 while on the rails (1..0)

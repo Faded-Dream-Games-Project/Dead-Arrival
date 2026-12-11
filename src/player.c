@@ -722,6 +722,18 @@ const char *player_interact_prompt(void)
         }
     }
 
+    // 1b) boarding train at the station (highest priority after box offers)
+    if (ride_train_at_station())
+    {
+        Vector3 bp = ride_board_pos();
+        if (Vector3Distance((Vector3){ bp.x, 0, bp.z },
+                            (Vector3){ g_player.pos.x, 0, g_player.pos.z }) < 3.2f)
+        {
+            snprintf(prompt, sizeof(prompt), "[F] Board the train");
+            return prompt;
+        }
+    }
+
     // 2) buyable door
     int dr = nearest_door(2.8f);
     if (dr >= 0)
@@ -808,6 +820,10 @@ void player_try_interact(void)
         sfx_play("buy", 0.8f, 1.0f);
         return;
     }
+
+    // 1b) board the waiting train
+    if (ride_train_at_station() && player_try_board())
+        return;
 
     // 2) door
     int dr = nearest_door(2.8f);

@@ -554,7 +554,8 @@ void train_update(float dt, const GameMap *m)
                         s_train_x - 2.0f, s_train_x + half_len);
 
     // the player too - the tracks are lethal when the train is coming
-    if (!player_is_down() &&
+    // (a player riding the boarding train is aboard, not on the rails)
+    if (!player_is_down() && !player_riding_train() &&
         g_player.pos.z >= m->train_z0 && g_player.pos.z <= m->train_z1 &&
         g_player.pos.x >= s_train_x - 2.0f && g_player.pos.x <= s_train_x + half_len)
     {
@@ -638,3 +639,133 @@ static void snow_update_draw(float dt)
                  (Color){ 240, 244, 255, 180 });
     }
 }
+
+// ---------------------------------------------------------------------------
+// Boarding ride: a train stops at station A, waits for the player to
+// board, then rides to station B. Zombies from the current zone chase
+// the train at a speed between runner (6.1) and the train (22) - they
+// can never catch it. Non-boarders are simply left behind.
+// ---------------------------------------------------------------------------
+typedef enum { RIDE_WAITING = 0, RIDE_RIDING, RIDE_COUNT } RideState;
+static int   s_ride_state = -1;     // -1 off (no train), else RideState
+static float s_ride_t = 0.0f;       // state timer
+static float s_ride_x = 0.0f;       // train x while riding
+static bool  s_session_used = false; // ridden once this round cycle
+
+bool ride_train_at_station(void)
+{
+    return g.map.has_ride && s_ride_state == RIDE_WAITING;
+}
+
+Vector3 ride_board_pos(void) { return g.map.ride_a; }
+
+float ride_speed_now(void)
+{
+    // the "train speed" zombies chase: faster than any runner (6.1),
+    // slower than the actual train (22) - they never catch it
+    return 12.0f;
+}
+
+bool player_try_board(void)
+{
+    if (!ride_train_at_station()) return false;
+    float d = Vector3Distance((Vector3){ g.map.ride_a.x, 0, g.map.ride_a.z },
+                              g_player.pos);
+    if (d > 3.2f) return false;
+    if (player_is_down() || player_on_rails()) return false;
+    g_player.riding = true;
+    s_ride_state = RIDE_RIDING;
+    s_ride_t = 0.0f;
+    s_ride_x = g.map.ride_a.x;
+    sfx_play("door_open", 1.0f, 0.8f);
+    return true;
+}
+
+void ride_reset(void)
+{
+    s_ride_state = g.map.has_ride ? 0 : -1;   // index into a countdown below
+    s_ride_t = 20.0f;                          // first arrival ~20s in
+    s_ride_x = 0.0f;
+    s_session_used = false;
+}
+
+void ride_update(float dt)
+{
+    if (!g.map.has_ride) return;
+
+    // off-state countdown -> the train arrives at station A
+    if (s_ride_state == 0)
+    {
+        s_ride_t -= dt;
+        if (s_ride_t <= 0.0f)
+        {
+            s_ride_state = RIDE_WAITING;
+            s_ride_t = g.map.ride_wait;
+            sfx_play_at("box_jingle", g.map.ride_a, 1.0f);   // arrival
+        }
+        return;
+    }
+
+    if (s_ride_state == RIDE_WAITING)
+    {
+        s_ride_t -= dt;
+        if (s_ride_t <= 0.0f)
+        {
+            // leaves without the player - they are not harmed
+            s_ride_state = 0;
+            s_ride_t = g.map.ride_period;
+        }
+        return;
+    }
+
+    if (s_ride_state == RIDE_RIDING)
+    {
+        s_ride_t += dt;
+        // ride from a to b along x (the map lays stations out on x)
+        float dx = g.map.ride_b.x - g.map.ride_a.x;
+        float dur = 6.0f;                       // seconds of ride
+        float t = clampf(s_ride_t / dur, 0.0f, 1.0f);
+        s_ride_x = g.map.ride_a.x + dx * t;
+        // the player rides with the train (HUD/weapons stay, they can shoot)
+        g_player.pos.x = s_ride_x;
+        g_player.pos.z = g.map.ride_a.z;        // the track line
+        g_player.pos.y = 1.2f;                   // car floor height
+        g_player.vel = (Vector3){ 0, 0, 0 };
+
+        if (t >= 1.0f)
+        {
+            // arrive: step off, the destination is now home
+            s_ride_state = 0;
+            s_ride_t = g.map.ride_period;
+            g_player.riding = false;
+            g_player.pos = (Vector3){ g.map.ride_b.x, 0.0f, g.map.ride_b.z };
+            s_session_used = true;
+            sfx_play("door_open", 1.0f, 1.1f);
+        }
+    }
+}
+
+void ride_draw(void)
+{
+    if (!g.map.has_ride) return;
+    if (s_ride_state < 0) return;
+
+    float x, z;
+    if (s_ride_state == RIDE_WAITING) { x = g.map.ride_a.x; z = g.map.ride_a.z; }
+    else if (s_ride_state == RIDE_RIDING) { x = s_ride_x; z = g.map.ride_a.z; }
+    else return;                              // no train in the map right now
+
+    for (int car = 0; car < 3; car++)
+    {
+        float cx = x - car * 14.0f;
+        DrawCube((Vector3){ cx, 1.8f, z }, 13.0f, 3.0f, 2.8f, (Color){ 70, 82, 92, 255 });
+        DrawCube((Vector3){ cx, 2.4f, z + 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ cx, 2.4f, z - 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ cx, 0.7f, z }, 13.0f, 0.4f, 2.9f, (Color){ 150, 40, 40, 255 });
+    }
+    if (s_ride_state == RIDE_WAITING)
+        DrawCube((Vector3){ x + 6.8f, 2.2f, z }, 0.8f, 1.2f, 2.2f,
+                (Color){ 255, 255, 220, 255 });
+}
+
+bool player_riding_train(void) { return g_player.riding; }

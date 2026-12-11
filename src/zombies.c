@@ -361,6 +361,25 @@ void zombies_update(float dt, bool player_alive)
                 if (!player_alive) break;
                 z->anim_t += dt * (z->runner ? 9.0f : 4.5f);
 
+                // the train is leaving: chase it flat-out (still slower
+                // than the train itself - they can never catch it)
+                if (player_riding_train())
+                {
+                    Vector3 tgt = (Vector3){ g_player.pos.x, z->pos.y, g_player.pos.z };
+                    Vector3 dir = { tgt.x - z->pos.x, 0, tgt.z - z->pos.z };
+                    float len = sqrtf(dir.x * dir.x + dir.z * dir.z);
+                    if (len > 0.001f) { dir.x /= len; dir.z /= len; }
+                    float spd = fmaxf(z->speed, ride_speed_now());
+                    z->vel.x = dir.x * spd;
+                    z->vel.z = dir.z * spd;
+                    bool og = false;
+                    z->vel.y -= ZOMBIE_GRAVITY * dt;
+                    map_move_aabb(&g.map, &z->pos, &z->vel, dt, ZOMBIE_RADIUS,
+                                  ZOMBIE_HEIGHT, ZOMBIE_STEP_HEIGHT, &og);
+                    // never attack the rider: out of melee range by design
+                    break;
+                }
+
                 float dist = v3_dist_xz(z->pos, g_player.pos);
 
                 // Second Wind: while the player is collapsed, zombies lose

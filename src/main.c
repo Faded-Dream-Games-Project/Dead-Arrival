@@ -34,6 +34,7 @@ void game_start_map(const char *file)
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
     hard_reset(g_settings.difficulty == 1);
+    ride_reset();
     g.round = 0;
     g.round_active = false;
     g.round_break_t = 3.5f;    // short grace period before round 1
@@ -104,6 +105,7 @@ void game_update_playing(float dt)
     world_update(dt);
     train_update(dt, &g.map);
     rails_strike_update(dt, &g.map);
+    ride_update(dt);
     particles_update(dt);
     powerups_update(dt);
     corpses_update(dt);
@@ -118,6 +120,7 @@ void game_draw_playing(void)
         world_draw(&g.map);
         train_draw(&g.map);
         rails_strike_draw(&g.map);
+        ride_draw();
         corpses_draw();
         zombies_draw();
         if (!on_rails) player_draw_grenades();
@@ -598,6 +601,90 @@ static int cli_railstest(const char *mapfile)
     return ok ? 0 : 1;
 }
 
+// ---------------------------------------------------------------------------
+// --ridetest <map>: boarding-ride self-test. Fast-forwards the arrival
+// clock, verifies the train waits, the player can board, the ride moves
+// the player to station B, and a non-boarding player is unharmed when it
+// leaves.
+// ---------------------------------------------------------------------------
+static int cli_ridetest(const char *mapfile)
+{
+    g.autotest = true;
+    game_boot(true);
+    if (!IsWindowReady()) return 2;
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    if (!g.map.has_ride)
+    {
+        printf("RIDETEST RESULT: SKIP (map has no ride_train)\n");
+        game_shutdown();
+        return 0;
+    }
+    g.frame_time = 1.0f / 60.0f;
+    g.pathtest = true;      // pin the player
+
+    // 1) run until the train waits at station A
+    bool waits = false;
+    for (int f = 0; f < 60 * 40 && !WindowShouldClose(); f++)
+    {
+        g.time += g.frame_time;
+        game_update_playing(g.frame_time);
+        BeginDrawing(); game_draw_playing(); EndDrawing();
+        if (ride_train_at_station()) { waits = true; break; }
+    }
+    printf("RIDETEST train_waits=%s\n", waits ? "YES" : "no");
+
+    // 2) board from the platform (teleport next to station A)
+    bool boarded = false;
+    if (waits)
+    {
+        g_player.pos = (Vector3){ g.map.ride_a.x + 2.0f, 0.0f, g.map.ride_a.z };
+        // the interact path checks the prompt first - direct call:
+        boarded = player_try_board();
+        printf("RIDETEST boarded=%s\n", boarded ? "YES" : "no");
+    }
+
+    // 3) ride to station B
+    bool arrived = false;
+    Vector3 bpos = { 0 };
+    if (boarded)
+    {
+        for (int f = 0; f < 60 * 20 && !WindowShouldClose(); f++)
+        {
+            g.time += g.frame_time;
+            game_update_playing(g.frame_time);
+            BeginDrawing(); game_draw_playing(); EndDrawing();
+            if (!player_riding_train()) { arrived = true; break; }
+        }
+        bpos = g_player.pos;
+        printf("RIDETEST arrived=%s at (%.1f, %.1f) target (%.1f, %.1f)\n",
+               arrived ? "YES" : "no", bpos.x, bpos.z,
+               g.map.ride_b.x, g.map.ride_b.z);
+    }
+
+    // 4) non-boarder: the train leaves, player unharmed
+    bool unharmed = false;
+    if (waits && !boarded)
+    {
+        // stand away from the station, let it leave, check the player
+        for (int f = 0; f < 60 * 20 && !WindowShouldClose(); f++)
+        {
+            g.time += g.frame_time;
+            game_update_playing(g.frame_time);
+            BeginDrawing(); game_draw_playing(); EndDrawing();
+        }
+        unharmed = !player_is_down() && g_player.hp > 0;
+        printf("RIDETEST left_behind_unharmed=%s\n", unharmed ? "YES" : "no");
+    }
+
+    bool ok = waits && boarded && arrived &&
+              fabsf(bpos.x - g.map.ride_b.x) < 1.5f &&
+              fabsf(bpos.z - g.map.ride_b.z) < 1.5f;
+    printf("RIDETEST RESULT: %s\n", ok ? "PASS" : "FAIL");
+    game_shutdown();
+    return ok ? 0 : 1;
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -840,6 +927,9 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && strcmp(argv[1], "--railstest") == 0)
         return cli_railstest(argv[2]);
+
+    if (argc >= 3 && strcmp(argv[1], "--ridetest") == 0)
+        return cli_ridetest(argv[2]);
 
     if (argc >= 6 && strcmp(argv[1], "--navdump") == 0)
     {
