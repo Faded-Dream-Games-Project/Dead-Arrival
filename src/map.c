@@ -282,6 +282,16 @@ bool map_load(GameMap *m, const char *path)
                 m->ride_wait = fv[5];
             }
         }
+        else if (strcmp(key, "outdoor") == 0)
+        {
+            // outdoor = x0 y0 z0 x1 y1 z1  - the open-sky area of the map
+            if (cfg_floats(value, fv, 6) == 6)
+            {
+                m->outdoor = true;
+                m->out_min = (Vector3){ fv[0], fv[1], fv[2] };
+                m->out_max = (Vector3){ fv[3], fv[4], fv[5] };
+            }
+        }
         else if (strcmp(key, "track") == 0)
         {
             // track = x0 z0 x1 z1   (a lane where standing captures you)

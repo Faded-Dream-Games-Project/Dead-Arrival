@@ -431,6 +431,12 @@ typedef struct GameMap {
 
     bool  snow;                         // light snowfall on this map
 
+    // Snow Drop winter theme: snow = 1 maps ALSO get snow buildup on
+    // outdoor ground and scenery behind windows/openings. indoor maps
+    // (snow = 0) get cheap snow decorations on sills instead.
+    bool  outdoor;                      // map has an open sky area
+    Vector3 out_min, out_max;           // the outdoor bounds (sky band)
+
     // Frozen Railroad train event: a subway train periodically thunders
     // along the tracks, killing every zombie on them (and the player!)
     bool  has_train;
@@ -626,6 +632,9 @@ bool player_riding_train(void);
 void ride_reset(void);
 void ride_update(float dt);
 void ride_draw(void);
+void winter_reset(void);             // Snow Drop winter theme state
+void winter_update(float dt);
+void winter_draw(void);
 
 #define RAILS_TIME        10.0f    // seconds until the express hits
 float player_rails_capture(void);   // >0 while on the rails (1..0)

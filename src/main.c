@@ -35,6 +35,7 @@ void game_start_map(const char *file)
 
     hard_reset(g_settings.difficulty == 1);
     ride_reset();
+    winter_reset();
     g.round = 0;
     g.round_active = false;
     g.round_break_t = 3.5f;    // short grace period before round 1
@@ -106,6 +107,7 @@ void game_update_playing(float dt)
     train_update(dt, &g.map);
     rails_strike_update(dt, &g.map);
     ride_update(dt);
+    winter_update(dt);
     particles_update(dt);
     powerups_update(dt);
     corpses_update(dt);

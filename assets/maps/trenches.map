@@ -2,7 +2,10 @@
 # Dead Arrival map: HOLLOW LINE
 # A great war trench network with two deep bunkers. You can never leave
 # the line: there are no stairs up, the parapets are too tall to climb.
-# spawn_mode = drop  -> zombies drop in from the parapets above
+# spawn_mode = drop
+snow = 1
+# the trench network is open to the sky
+outdoor = -17 -2.65 -12 17 0 12  -> zombies drop in from the parapets above
 #
 # Layout (north to south, trench floor tops at -2.65, berm tops at 0):
 #   outer parapet -> reserve trench -> berm w/ comm links -> main trench
@@ -13,6 +16,9 @@ name = Hollow Line
 desc = They come from above
 author = Faded Dream
 spawn_mode = drop
+snow = 1
+# the trench network is open to the sky
+outdoor = -17 -2.65 -12 17 0 12
 ambient = 150 142 128
 sky = 24 25 27
 player_spawn = -15 -2.65 0 180

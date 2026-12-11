@@ -372,6 +372,8 @@ void world_draw(const GameMap *m)
 
     // light snowfall pass (camera-relative, settings-togglable)
     snow_update_draw(g.frame_time);
+    // winter theme: buildup + scenery (settings-togglable)
+    winter_draw();
 }
 
 // ---------------------------------------------------------------------------
@@ -769,3 +771,112 @@ void ride_draw(void)
 }
 
 bool player_riding_train(void) { return g_player.riding; }
+
+// ---------------------------------------------------------------------------
+// Snow Drop winter theme. On every map the update feels wintery:
+//   - outdoor maps (outdoor = ... band + snow = 1): a thin snow layer
+//     BUILDS UP on the ground over the first minutes of a run, drawn as
+//     widening flat white quads (a dozen cubes, no textures, no shaders)
+//   - window scenery: snowy trees (dark trunk + white cap) placed on a
+//     fixed budget around the outdoor bounds, visible through openings
+//   - enclosed maps: cheap white ledges on the tops of low boxes (sill
+//     drifts) so snow reads everywhere without touching geometry
+// All of it respects the Snowfall settings toggle; all static draws.
+// ---------------------------------------------------------------------------
+#define WINTER_TREES   10
+typedef struct WinterTree { Vector3 pos; float scale; } WinterTree;
+static WinterTree s_wtrees[WINTER_TREES];
+static int s_nwtrees = 0;
+static float s_winter_t = 0.0f;    // time since the run started (buildup)
+
+void winter_reset(void)
+{
+    s_winter_t = 0.0f;
+    s_nwtrees = 0;
+    if (!g.map.outdoor) return;
+
+    // scatter trees around the outdoor bounds (fixed seed per map:
+    // derived from the bounds so it never flickers between frames)
+    unsigned seed = (unsigned)(g.map.out_min.x * 7.0f + g.map.out_max.z * 13.0f);
+    for (int i = 0; i < WINTER_TREES; i++)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        float fx = ((seed >> 16) & 0xff) / 255.0f;
+        seed = seed * 1664525u + 1013904223u;
+        float fz = ((seed >> 16) & 0xff) / 255.0f;
+        s_wtrees[i].pos = (Vector3){
+            g.map.out_min.x + fx * (g.map.out_max.x - g.map.out_min.x),
+            g.map.out_min.y,
+            g.map.out_min.z + fz * (g.map.out_max.z - g.map.out_min.z) };
+        seed = seed * 1664525u + 1013904223u;
+        s_wtrees[i].scale = 0.8f + (((seed >> 16) & 0xff) / 255.0f) * 0.7f;
+    }
+    s_nwtrees = WINTER_TREES;
+}
+
+void winter_update(float dt)
+{
+    s_winter_t += dt;
+}
+
+void winter_draw(void)
+{
+    if (!g_settings.snow) return;      // the settings toggle governs ALL of it
+
+    // ---- snow buildup on outdoor ground ------------------------------
+    if (g.map.outdoor && g.map.snow)
+    {
+        // grows over ~4 minutes, caps out
+        float build = clampf(s_winter_t / 240.0f, 0.0f, 1.0f);
+        if (build > 0.02f)
+        {
+            float cx = (g.map.out_min.x + g.map.out_max.x) * 0.5f;
+            float cz = (g.map.out_min.z + g.map.out_max.z) * 0.5f;
+            float ex = (g.map.out_max.x - g.map.out_min.x) * 0.5f;
+            float ez = (g.map.out_max.z - g.map.out_min.z) * 0.5f;
+            // a flat white sheet hugging the ground, edges fading out via
+            // four nested quads (thick centre, thin rim)
+            unsigned char a = (unsigned char)(200 * build);
+            for (int ring = 0; ring < 3; ring++)
+            {
+                float shrink = ring * 0.08f;
+                Color sc = { 235, 240, 248, (unsigned char)(a / (ring + 1)) };
+                DrawCube((Vector3){ cx, g.map.out_min.y + 0.02f + ring * 0.005f, cz },
+                         (ex - shrink) * 2, 0.02f, (ez - shrink) * 2, sc);
+            }
+        }
+
+        // snowy trees around the outdoor band (window scenery)
+        for (int i = 0; i < s_nwtrees; i++)
+        {
+            Vector3 p = s_wtrees[i].pos;
+            float sc = s_wtrees[i].scale;
+            // dark trunk
+            DrawCube((Vector3){ p.x, p.y + 0.5f * sc, p.z },
+                     0.14f * sc, 1.0f * sc, 0.14f * sc, (Color){ 60, 45, 35, 255 });
+            // white snow cap (two stacked cones approximated by cubes)
+            DrawCube((Vector3){ p.x, p.y + 1.1f * sc, p.z },
+                     0.9f * sc, 0.35f * sc, 0.9f * sc, (Color){ 235, 240, 248, 255 });
+            DrawCube((Vector3){ p.x, p.y + 1.5f * sc, p.z },
+                     0.5f * sc, 0.3f * sc, 0.5f * sc, (Color){ 245, 248, 252, 255 });
+        }
+    }
+    else
+    {
+        // ---- enclosed maps: cheap sill drifts ----------------------
+        // thin white caps on the tops of low boxes: 24 quads total,
+        // drawn from a fixed seed so they never flicker
+        unsigned seed = 12345;
+        for (int i = 0; i < g.map.box_count && i < 48; i++)
+        {
+            const MapBox *b = &g.map.boxes[i];
+            if (b->size.y > 1.2f || b->size.y < 0.4f) continue;   // sills only
+            seed = seed * 1664525u + 1013904223u;
+            if (((seed >> 16) & 3) != 0) continue;                 // sparse
+            Vector3 c = map_box_center(b);
+            DrawCube((Vector3){ c.x, c.y + b->size.y * 0.5f + 0.015f, c.z },
+                     b->size.x * 0.9f, 0.03f, b->size.z * 0.9f,
+                     (Color){ 235, 240, 248, 170 });
+        }
+    }
+}

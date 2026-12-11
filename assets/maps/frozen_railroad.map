@@ -10,6 +10,8 @@ desc = The last train never arrived
 author = Faded Dream
 spawn_mode = drop
 snow = 1
+# the frozen rail yard above the station is the open-sky band
+outdoor = -13 0 -27 13 0.5 27
 ambient = 120 130 145
 sky = 10 12 18
 player_spawn = 0 0 14 180

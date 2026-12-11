@@ -1,12 +1,18 @@
 # ============================================================================
 # Dead Arrival map: ST. ALDRIC'S REST
 # A foggy graveyard with a small church in the middle.
-# spawn_mode = graves  -> zombies rise out of the grave mounds
+# spawn_mode = graves
+snow = 1
+# the whole graveyard is open to the sky
+outdoor = -22 -0.5 -22 22 0.5 22  -> zombies rise out of the grave mounds
 # ============================================================================
 name = St. Aldric's Rest
 desc = The congregation never left
 author = Faded Dream
 spawn_mode = graves
+snow = 1
+# the whole graveyard is open to the sky
+outdoor = -22 -0.5 -22 22 0.5 22
 ambient = 165 175 195
 sky = 10 12 20
 player_spawn = 0 0 16 90
