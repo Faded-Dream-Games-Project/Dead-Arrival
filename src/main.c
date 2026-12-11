@@ -483,9 +483,11 @@ static int cli_pathtest(const char *mapfile, int seconds, const char *outpng)
 static int cli_hardtest(const char *mapfile)
 {
     g.autotest = true;
-    g_settings.difficulty = 1;       // force HARD for this test
     game_boot(true);
     if (!IsWindowReady()) return 2;
+    // force HARD AFTER boot: settings_load() inside boot would otherwise
+    // overwrite the flag from a saved settings.ini
+    g_settings.difficulty = 1;
 
     game_start_map(mapfile);
     if (!g.map_loaded) { game_shutdown(); return 2; }
