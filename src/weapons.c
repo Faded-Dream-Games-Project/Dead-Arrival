@@ -144,19 +144,70 @@ void weapons_log_summary(void)
              g_weapon_count, wall, box);
 }
 
+// ---------------------------------------------------------------------------
+// Hexforge variants (rolled at the machine; repack rerolls)
+// ---------------------------------------------------------------------------
+const char *hexforge_variant_name(int variant)
+{
+    switch (variant)
+    {
+        case HEXVAR_FIRE: return "Fire Breather";
+        case HEXVAR_WIRE: return "Dead Wire";
+        case HEXVAR_GREED: return "Greedy Devil";
+        default: return "";
+    }
+}
+
+Color hexforge_variant_color(int variant)
+{
+    switch (variant)
+    {
+        case HEXVAR_FIRE: return (Color){ 255, 120, 40, 255 };   // fire orange
+        case HEXVAR_WIRE: return (Color){ 90, 180, 255, 255 };   // electric blue
+        case HEXVAR_GREED: return (Color){ 255, 210, 60, 255 };  // gold
+        default: return (Color){ 200, 200, 200, 255 };
+    }
+}
+
+int hexforge_roll_variant(bool is_auto)
+{
+    // Fire Breather only for fully automatic weapons - never roll it on
+    // semi-auto guns; Greedy Devil never on autos (autos would farm points
+    // absurdly fast), so autos get Fire/Wire, semis get Wire/Greed.
+    if (is_auto)
+        return (GetRandomValue(0, 1) == 0) ? HEXVAR_FIRE : HEXVAR_WIRE;
+    return (GetRandomValue(0, 1) == 0) ? HEXVAR_WIRE : HEXVAR_GREED;
+}
+
+// Lucky Time shifts rarity weights toward rare/powerful weapons: a WEIGHT
+// SHIFT, not an absolute chance - low box_weight entries (the rare stuff)
+// are multiplied up, high weight entries stay put.
 int weapons_random_box_pick(void)
 {
-    int total = 0;
-    for (int i = 0; i < g_weapon_count; i++)
-        if (g_weapons[i].box_weight > 0) total += g_weapons[i].box_weight;
-    if (total == 0) return -1;
+    float shift = 0.0f;
+    if (PK_LUCKY >= 0 && perk_owned_double(PK_LUCKY)) shift = g_tun.lucky_shift_double;
+    else if (PK_LUCKY >= 0 && perk_owned(PK_LUCKY))  shift = g_tun.lucky_shift;
 
-    int roll = GetRandomValue(1, total);
+    // rarity boundary: weight <= 3 counts as rare
+    float total = 0.0f;
+    float w[MAX_WEAPONS];
     for (int i = 0; i < g_weapon_count; i++)
     {
-        if (g_weapons[i].box_weight <= 0) continue;
-        roll -= g_weapons[i].box_weight;
+        w[i] = (float)g_weapons[i].box_weight;
+        if (w[i] <= 0) continue;
+        if (shift > 0 && w[i] <= 3.0f) w[i] *= (1.0f + shift);
+        total += w[i];
+    }
+    if (total <= 0) return -1;
+
+    float roll = frand_range(0.0f, total);
+    for (int i = 0; i < g_weapon_count; i++)
+    {
+        if (w[i] <= 0) continue;
+        roll -= w[i];
         if (roll <= 0) return i;
     }
-    return g_weapon_count - 1;
+    for (int i = g_weapon_count - 1; i >= 0; i--)
+        if (w[i] > 0) return i;
+    return -1;
 }

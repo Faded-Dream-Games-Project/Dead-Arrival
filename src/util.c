@@ -29,3 +29,10 @@ float angle_lerp(float a, float b, float t)
     if (d < -PI) d += 2.0f * PI;
     return a + d * t;
 }
+
+int clampi(int v, int lo, int hi)
+{
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}

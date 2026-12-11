@@ -31,10 +31,17 @@ float round_zombie_hp(int round)
 
 float round_zombie_speed(int round, bool *runner)
 {
+    // Runners (Snow Drop): red-skinned sprinters that join the horde from
+    // g_tun.runner_start_round on. They are FASTER than a normal sprint
+    // (3.6 * 1.55 = 5.58) but SLOWER than a single-buy Stams sprint (6.2),
+    // so only a Stams player can outrun them.
     float runner_chance = 0.0f;
-    if (round >= 3) runner_chance = fminf(0.75f, 0.07f * (round - 2));
+    if (round >= g_tun.runner_start_round)
+        runner_chance = fminf(g_tun.runner_chance_max,
+            g_tun.runner_chance_base +
+            g_tun.runner_chance_per_round * (round - g_tun.runner_start_round));
     *runner = (frand_range(0.0f, 1.0f) < runner_chance);
-    if (*runner) return frand_range(2.9f, 3.6f);
+    if (*runner) return frand_range(g_tun.runner_speed_min, g_tun.runner_speed_max);
     return fminf(1.9f, 0.9f + 0.06f * round);
 }
 
@@ -243,6 +250,27 @@ void zombies_update(float dt, bool player_alive)
         if (!z->active) continue;
         z->hit_flash = fmaxf(0, z->hit_flash - dt * 3.0f);
 
+        // ---- Coldner: freeze then slow (thaw timers) ----
+        if (z->frozen_t > 0) z->frozen_t -= dt;
+        if (z->slow_t > 0) z->slow_t -= dt;
+
+        // ---- Fire Breather burn (Hexforge) ----
+        if (z->burn_t > 0 && z->state != ZSTATE_DYING)
+        {
+            z->burn_t -= dt;
+            z->burn_tick += dt;
+            while (z->burn_tick >= 0.25f)
+            {
+                z->burn_tick -= 0.25f;
+                int killed = 0;
+                Vector3 kpos = { 0 };
+                zombies_damage(i, g_tun.fire_burn_dps * 0.25f,
+                               z->pos, false, &killed, &kpos);
+            }
+            if (((int)(g.time * 15.0f) + i) % 3 == 0)
+                particles_spawn_sparks((Vector3){ z->pos.x, z->pos.y + 1.0f, z->pos.z }, 1);
+        }
+
         // ---- dying ----
         if (z->state == ZSTATE_DYING)
         {
@@ -334,7 +362,30 @@ void zombies_update(float dt, bool player_alive)
                 z->anim_t += dt * (z->runner ? 9.0f : 4.5f);
 
                 float dist = v3_dist_xz(z->pos, g_player.pos);
-                if (dist < ZOMBIE_ATTACK_RANGE)
+
+                // Second Wind: while the player is collapsed, zombies lose
+                // interest and shamble away from them until they stand up
+                if (g_player.collapsed)
+                {
+                    z->vel.x = (z->pos.x - g_player.pos.x);
+                    z->vel.z = (z->pos.z - g_player.pos.z);
+                    float vl = sqrtf(z->vel.x * z->vel.x + z->vel.z * z->vel.z);
+                    if (vl > 0.001f)
+                    {
+                        z->vel.x = z->vel.x / vl * z->speed * 0.7f;
+                        z->vel.z = z->vel.z / vl * z->speed * 0.7f;
+                    }
+                    bool og = false;
+                    z->vel.y -= ZOMBIE_GRAVITY * dt;
+                    map_move_aabb(&g.map, &z->pos, &z->vel, dt, ZOMBIE_RADIUS,
+                                  ZOMBIE_HEIGHT, ZOMBIE_STEP_HEIGHT, &og);
+                    break;
+                }
+
+                // attack range is 3D: a zombie standing on a berm 2.6 m
+                // above your head is NOT in melee range - keep walking
+                float dy = fabsf(z->pos.y - g_player.pos.y);
+                if (dist < ZOMBIE_ATTACK_RANGE && dy <= 1.2f)
                 {
                     z->state = ZSTATE_ATTACK;
                     z->state_t = 0;
@@ -348,7 +399,12 @@ void zombies_update(float dt, bool player_alive)
                 // of grinding into the first obstacle.
                 Vector3 tgt = g_player.pos;
                 bool guided = false;
-                if (dist > 3.0f)
+                // Direct beeline is only valid when the height difference is
+                // crossable (ZOMBIE_STEP ladders/berm edges). Standing on a
+                // bunker roof directly above the player, the straight line
+                // goes through solid ground: consult nav even up close.
+                float dy_total = fabsf(z->pos.y - g_player.pos.y);
+                if (dist > 3.0f || dy_total > 1.2f)
                 {
                     // "can I WALK straight to the player?" - cast the ray at
                     // step height, not eye height: zombies can see over an
@@ -453,6 +509,10 @@ void zombies_update(float dt, bool player_alive)
                     if (j == i) continue;
                     Zombie *o = &g_zombies[j];
                     if (!o->active || o->state == ZSTATE_DYING) continue;
+                    // XZ-only separation would shove zombies standing on a
+                    // berm/roof by crowds below them (they are not actually
+                    // touching) - only separate within a plausible body band
+                    if (fabsf(z->pos.y - o->pos.y) > 1.2f) continue;
                     float dx = z->pos.x - o->pos.x, dz = z->pos.z - o->pos.z;
                     float d2 = dx * dx + dz * dz;
                     if (d2 > 0.0001f && d2 < 0.65f * 0.65f)
@@ -469,8 +529,11 @@ void zombies_update(float dt, bool player_alive)
                 // wall-contact check after the move)
                 float want_x = dir.x, want_z = dir.z;
 
-                z->vel.x = dir.x * z->speed;
-                z->vel.z = dir.z * z->speed;
+                float spd = z->speed;
+                if (z->frozen_t > 0) spd = 0.0f;
+                else if (z->slow_t > 0) spd *= 0.6f;      // below walker speed
+                z->vel.x = dir.x * spd;
+                z->vel.z = dir.z * spd;
                 z->vel.y -= ZOMBIE_GRAVITY * dt;
                 bool og = false;
                 map_move_aabb(&g.map, &z->pos, &z->vel, dt, ZOMBIE_RADIUS,
@@ -536,7 +599,9 @@ void zombies_update(float dt, bool player_alive)
                 z->anim_t += dt * 5.0f;
                 z->attack_cd -= dt;
                 float dist = v3_dist_xz(z->pos, g_player.pos);
-                if (dist > ZOMBIE_ATTACK_RANGE * 1.25f)
+                // 3D range (see CHASE): too far above/below -> resume chase
+                float dy = fabsf(z->pos.y - g_player.pos.y);
+                if (dist > ZOMBIE_ATTACK_RANGE * 1.25f || dy > 1.2f)
                 {
                     z->state = ZSTATE_CHASE;
                     break;
@@ -546,7 +611,7 @@ void zombies_update(float dt, bool player_alive)
                     z->attack_cd = ZOMBIE_ATTACK_CD;
                     sfx_play_at("zombie_attack", z->pos, 0.8f);
                     if (dist <= ZOMBIE_ATTACK_RANGE + 0.2f)
-                        player_damage(ZOMBIE_ATTACK_DMG);
+                        player_damage_hit();
                 }
             } break;
 
@@ -639,7 +704,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
     {
         z->state = ZSTATE_DYING;
         z->state_t = 0;
-        g_player.points += PTS_PER_KILL;
+        g_player.points += points_per_kill();
         g_player.kills++;
         if (killed_out) *killed_out = 1;
         if (kill_pos) *kill_pos = z->pos;
@@ -706,17 +771,30 @@ static void ensure_zombie_materials(void)
 }
 
 // draw one body part: cube scaled, positioned, rotated around the zombie
+// body tint: WHITE walkers, red-tinted runners, ice-blue frozen (Coldner)
+static Color zombie_body_tint(const Zombie *z)
+{
+    if (z->frozen_t > 0)
+    {
+        // thawing: the ice blue stays but fades lighter over time
+        float f = fminf(1.0f, z->frozen_t / 1.0f);
+        return (Color){ (unsigned char)lerpf(200, 150, f),
+                        (unsigned char)lerpf(225, 235, f), 255, 255 };
+    }
+    if (z->runner) return (Color){ 215, 105, 95, 255 };   // clearly red skin
+    return WHITE;
+}
+
 static void zpart(Vector3 center, Vector3 size, float yaw, float tint_flash,
-                  Texture2D *tex)
+                  Color body, Texture2D *tex)
 {
     ensure_zombie_materials();
     s_zmat.maps[MATERIAL_MAP_DIFFUSE].texture = *tex;
-    Color base = WHITE;
     Color flash = (Color){ 255, 120, 110, 255 };
     s_zmat.maps[MATERIAL_MAP_DIFFUSE].color = (Color){
-        (unsigned char)lerpf(base.r, flash.r, tint_flash),
-        (unsigned char)lerpf(base.g, flash.g, tint_flash),
-        (unsigned char)lerpf(base.b, flash.b, tint_flash), 255 };
+        (unsigned char)lerpf(body.r, flash.r, tint_flash),
+        (unsigned char)lerpf(body.g, flash.g, tint_flash),
+        (unsigned char)lerpf(body.b, flash.b, tint_flash), 255 };
 
     Matrix mat = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(center.x, center.y, center.z));
     // scale: build as scale * rotate * translate
@@ -753,17 +831,19 @@ void zombies_draw(void)
 
         float y0 = z->pos.y - rise_clip - sink;
 
+        Color tint = zombie_body_tint(z);
+
         float swing = sinf(z->anim_t);
         float swing2 = sinf(z->anim_t + PI);
 
         // torso
         zpart((Vector3){ z->pos.x, y0 + 1.02f, z->pos.z },
-              (Vector3){ 0.56f, 0.72f, 0.32f }, yaw, flash, cloth);
+              (Vector3){ 0.56f, 0.72f, 0.32f }, yaw, flash, tint, cloth);
 
         // head (tilts when falling)
         float heady = y0 + 1.56f - fall * 0.5f;
         zpart((Vector3){ z->pos.x, heady, z->pos.z + fall * 0.45f },
-              (Vector3){ 0.34f, 0.34f, 0.34f }, yaw, flash, skin);
+              (Vector3){ 0.34f, 0.34f, 0.34f }, yaw, flash, tint, skin);
 
         // arms: classic forward reach; swing while walking
         float fw = z->runner ? 0.55f : 0.30f + 0.08f * swing;
@@ -802,9 +882,75 @@ void zombies_draw(void)
         float legy = y0 + 0.33f;
         zpart((Vector3){ z->pos.x + rgt.x * 0.14f + swing * 0.10f * fwd.x,
                          legy, z->pos.z + rgt.z * 0.14f + swing * 0.10f * fwd.z },
-              (Vector3){ 0.20f, 0.66f, 0.22f }, yaw, flash, cloth);
+              (Vector3){ 0.20f, 0.66f, 0.22f }, yaw, flash, tint, cloth);
         zpart((Vector3){ z->pos.x - rgt.x * 0.14f + swing2 * 0.10f * fwd.x,
                          legy, z->pos.z - rgt.z * 0.14f + swing2 * 0.10f * fwd.z },
-              (Vector3){ 0.20f, 0.66f, 0.22f }, yaw, flash, cloth);
+              (Vector3){ 0.20f, 0.66f, 0.22f }, yaw, flash, tint, cloth);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Hexforge variant damage (Snow Drop)
+// ---------------------------------------------------------------------------
+// Dead Wire: for tightly packed hordes. The hit zombie's own damage is
+// shared with the whole cluster inside deadwire_radius: the most damaged
+// zombie in the cluster "discharges" into everyone nearby.
+void zombies_apply_deadwire(Vector3 at, float hit_dmg)
+{
+    // find the most damaged zombie near the impact
+    int weakest = -1;
+    float best_frac = -1.0f;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+    {
+        Zombie *z = &g_zombies[i];
+        if (!z->active || z->state == ZSTATE_DYING) continue;
+        if (Vector3Distance(z->pos, at) > g_tun.deadwire_radius) continue;
+        float frac = 1.0f - z->hp / z->maxhp;
+        if (frac > best_frac) { best_frac = frac; weakest = i; }
+    }
+    if (weakest < 0) return;
+
+    // that zombie's damage (its missing hp) times the share fraction
+    float share_dmg = (1.0f - g_zombies[weakest].hp / g_zombies[weakest].maxhp)
+                      * hit_dmg * g_tun.deadwire_share;
+    if (share_dmg <= 0) return;
+
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+    {
+        Zombie *z = &g_zombies[i];
+        if (!z->active || z->state == ZSTATE_DYING) continue;
+        if (Vector3Distance(z->pos, at) > g_tun.deadwire_radius) continue;
+        int killed = 0;
+        Vector3 kpos = { 0 };
+        zombies_damage(i, share_dmg, z->pos, false, &killed, &kpos);
+    }
+    particles_spawn_sparks(at, 22);
+}
+
+// Fire Breather: flame cone in front of the muzzle plus burning DoT
+void zombies_apply_firecone(Vector3 from, Vector3 dir)
+{
+    float range = g_tun.fire_cone_range;
+    float cos_half = cosf(g_tun.fire_cone_angle * DEG2RAD);
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+    {
+        Zombie *z = &g_zombies[i];
+        if (!z->active || z->state == ZSTATE_DYING) continue;
+        Vector3 to = Vector3Subtract(z->pos, from);
+        float d = Vector3Length(to);
+        if (d > range || d < 0.01f) continue;
+        to = Vector3Scale(to, 1.0f / d);
+        if (Vector3DotProduct(to, dir) < cos_half) continue;
+
+        // instant cone tick + burn over time
+        int killed = 0;
+        Vector3 kpos = { 0 };
+        zombies_damage(i, g_tun.fire_burn_dps * 0.25f, z->pos, false, &killed, &kpos);
+        z->burn_t = g_tun.fire_burn_time;
+    }
+    // a few embers along the cone
+    Vector3 mid = Vector3Add(from, Vector3Scale(dir, range * 0.5f));
+    for (int i = 0; i < 4; i++)
+        particles_spawn_sparks(Vector3Add(mid, (Vector3){ frand_range(-0.3f, 0.3f),
+            frand_range(0.2f, 1.4f), frand_range(-0.3f, 0.3f) }), 3);
 }

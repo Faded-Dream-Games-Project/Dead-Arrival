@@ -39,11 +39,11 @@ bool cfg_bool(const char *v);
 #define MAX_BARRIERS         32
 #define MAX_ROOMS            16
 #define MAX_DOORS            8
-#define MAX_PERKS            8
+#define MAX_PERKS            16
 #define MAX_GRENADES         8
 #define MAX_SPAWN_POINTS     64
 #define MAX_WALLBUYS         32
-#define MAX_MYSTERY_BOXES    4
+#define MAX_MYSTERY_BOXES    8
 #define MAX_ZOMBIES          48
 #define MAX_PARTICLES        640
 #define MAX_WEAPONS          40
@@ -60,40 +60,24 @@ bool cfg_bool(const char *v);
 #define PLAYER_JUMP_SPEED    5.2f
 #define PLAYER_GRAVITY       14.0f
 #define PLAYER_STEP_HEIGHT   0.55f     // auto step-up (curbs, duckboards, mounds)
-#define PLAYER_MAX_HP        100
-#define PLAYER_REGEN_DELAY   5.0f
-#define PLAYER_REGEN_RATE    35.0f
+// Hit-based health: the player goes down after N zombie hits (see
+// assets/game.cfg [health]); base count PLAYER_BASE_HITS is raised by the
+// Bulwark Brew perk. No regen at all without Mend Tonic.
+#define PLAYER_BASE_HITS     2
 
 #define ZOMBIE_RADIUS        0.40f
 #define ZOMBIE_HEIGHT        1.72f
 #define ZOMBIE_STEP_HEIGHT   0.62f
 #define ZOMBIE_GRAVITY       14.0f
 #define ZOMBIE_ATTACK_RANGE  1.35f
-#define ZOMBIE_ATTACK_DMG    22
-#define ZOMBIE_ATTACK_CD     0.85f
+#define ZOMBIE_ATTACK_CD     0.85f     // attack cooldown kept from the old model
 #define ZOMBIE_TEARS_PER_S   0.75f     // boards torn per second at a barrier
 #define BARRIER_MAX_BOARDS   6
 #define BARRIER_REPAIR_CD    0.55f
 #define BARRIER_REPAIR_PTS   10
 
-#define MYSTERY_BOX_COST     950       // classic price
-#define MYSTERY_ROLL_TIME    4.0f
-
-// ---- Pack-a-Punch ----
-#define PAP_COST             5000
-#define PAP_DAMAGE_MULT      2.5f
-#define PAP_MAG_BONUS_DIV    2         // +50% mag size (mag + mag/2)
-
-// ---- perks ----
-#define PERK_COST_QUICK      500
-#define PERK_COST_DOUBLE     2000
-#define PERK_COST_SPEED      3000
-#define PERK_COST_JUGG       2500
-#define PERK_JUGG_BONUS      100       // extra max HP
-#define PERK_REGEN_DELAY_MULT 0.5f     // quick revive: regen starts twice as fast
-#define PERK_REGEN_RATE_MULT  2.0f
-#define PERK_DOUBLE_RPM_MULT  1.3f     // double tap: +30% fire rate
-#define PERK_SPEED_RELOAD_MULT 0.55f   // speed cola: ~half reload time
+// Mystery box / Hexforge prices now live in assets/game.cfg (g_tun).
+// Perk data lives in assets/perks.cfg (see perks.c).
 
 // ---- grenades ----
 #define GRENADE_START        2
@@ -103,10 +87,8 @@ bool cfg_bool(const char *v);
 #define GRENADE_RADIUS       5.0f
 #define GRENADE_DAMAGE       1200.0f   // at the center, falls off to the edge
 #define GRENADE_THROW_CD     0.6f
-#define MYSTERY_OFFER_TIME   10.0f
 
-#define PTS_PER_HIT          10
-#define PTS_PER_KILL         50
+// economy values come from g_tun (points_per_hit()/points_per_kill())
 
 #define KNIFE_RANGE          1.9f
 #define KNIFE_DAMAGE         60
@@ -204,6 +186,18 @@ typedef struct WeaponDef {
     float vm_barrel;        // barrel thickness
 } WeaponDef;
 
+// Hexforge variants: rolled when packing a weapon; a repack rerolls
+typedef enum {
+    HEXVAR_NONE = -1,
+    HEXVAR_FIRE = 0,      // Fire Breather: auto weapons only, flame cone + burn
+    HEXVAR_WIRE,          // Dead Wire: shares damage through a horde cluster
+    HEXVAR_GREED,         // Greedy Devil: points per shot, hit or miss
+    HEXVAR_COUNT
+} HexVariant;
+
+const char *hexforge_variant_name(int variant);   // "" when none
+Color hexforge_variant_color(int variant);        // HUD glow colour
+
 typedef struct WeaponSlot {
     int   def;              // index into weapon defs, -1 = empty
     int   ammo;             // in magazine
@@ -211,7 +205,8 @@ typedef struct WeaponSlot {
     float cooldown;         // time until next shot
     float reload_t;         // >0 while reloading
     float switch_t;         // raise/lower animation timer
-    bool  upgraded;         // Pack-a-Punch
+    bool  upgraded;         // Hexforged
+    int   variant;          // HexVariant (-1 = none)
 } WeaponSlot;
 
 int  weapons_load(const char *path);                  // returns count
@@ -219,6 +214,102 @@ int  weapons_find(const char *id);                    // index or -1
 const WeaponDef *weapons_get(int idx);
 int  weapons_random_box_pick(void);                   // weighted mystery box roll
 void weapons_log_summary(void);
+
+// ---------------------------------------------------------------------------
+// Core gameplay tunables (assets/game.cfg, loaded by tunables_load)
+// ---------------------------------------------------------------------------
+typedef struct GameTunables {
+    // [economy]
+    int   pts_per_hit;
+    int   pts_per_kill;
+    // [health]
+    int   hits_to_down;
+    float hurt_flash_time;
+    // [mystery_box]
+    int   box_cost;
+    float box_roll_time;
+    float box_offer_time;
+    int   box_move_uses_min;
+    int   box_move_uses_max;
+    int   firesale_cost;
+    float firesale_time;
+    float lucky_shift;           // Lucky Time single weight shift
+    float lucky_shift_double;    // Lucky Time double weight shift
+    // [hexforge]
+    int   hexforge_cost;
+    float hex_damage_mult;
+    int   hex_mag_bonus_div;
+    float hex_reserve_mult;
+    float hex_rpm_mult;
+    float hex_reload_mult;
+    float fire_burn_dps;
+    float fire_burn_time;
+    float fire_cone_range;
+    float fire_cone_angle;
+    float deadwire_radius;
+    float deadwire_share;
+    int   greedy_pts_per_shot;
+    // [runners]
+    int   runner_start_round;
+    float runner_chance_base;
+    float runner_chance_per_round;
+    float runner_chance_max;
+    float runner_speed_min;
+    float runner_speed_max;
+    // [perks] single/double values (index 0 = single, 1 = double)
+    int   bulwark_hits[2];
+    float quickfizz_reload[2];
+    float twintrigger_rpm[2];
+    float mend_delay[2];
+    float mend_regen_time;
+    float stams_sprint[2];
+    int   pointcrater_hit_single;
+    int   pointcrater_kill_single;
+    float secondwind_collapse_time;
+    int   hoarder_slots[2];
+    float hawkeye_head[2];
+    float hawkeye_spread[2];
+    // [powerups]
+    float powerup_drop_chance;
+    float instakill_time;
+    int   powerup_weight_instakill;
+    int   powerup_weight_maxammo;
+    int   powerup_weight_firesale;
+    // [bodies]
+    int   bodies_default_level;
+} GameTunables;
+
+extern GameTunables g_tun;
+void tunables_load(const char *path);
+
+// ---------------------------------------------------------------------------
+// Perks (config-driven, assets/perks.cfg; see perks.c)
+// ---------------------------------------------------------------------------
+#define MAX_PERK_TYPES       16
+
+typedef struct PerkDef {
+    char  id[MAX_NAME];       // machine id used by maps ("bulwark", ...)
+    char  name[48];           // display name
+    char  desc_single[96];
+    char  desc_double[96];
+    char  tex[MAX_TEXNAME];   // texture in assets/textures (no extension)
+    Color glow;               // machine wire glow colour
+    int   price;              // single price (upgrade price = x2, see perks.c)
+} PerkDef;
+
+int  perks_load(const char *path);                     // returns count
+int  perks_find(const char *id);                       // index or -1
+const PerkDef *perks_get(int idx);
+int  perk_upgrade_cost(const PerkDef *p);               // double-buy price
+bool perk_owned(int idx);                              // owns at least single
+bool perk_owned_double(int idx);                        // owns the upgrade
+int  player_perk_level(int idx);                       // 0 / 1 / 2
+void player_perk_grant(int idx);                       // buy -> upgrade
+void player_perks_clear(void);
+
+// well-known perk ids (resolved by perks_load; -1 if absent from the cfg)
+extern int PK_MEND, PK_TWIN, PK_QUICKS, PK_BULWARK, PK_STAMS,
+           PK_CRATER, PK_LUCKY, PK_WIND, PK_HOARDER, PK_HAWKEYE;
 
 // ---------------------------------------------------------------------------
 // Map (assets/maps/*.map)
@@ -274,16 +365,8 @@ typedef struct Door {
     bool    open;
 } Door;
 
-// perk vending machines
-typedef enum {
-    PERK_QUICK = 0,          // faster health regen
-    PERK_DOUBLE,             // faster fire rate
-    PERK_SPEED,              // faster reloads
-    PERK_JUGG,               // more health
-    PERK_TYPE_COUNT
-} PerkType;
-
-typedef struct PerkMachine { Vector3 pos; PerkType type; } PerkMachine;
+// perk vending machines (type = perk def index from perks.cfg)
+typedef struct PerkMachine { Vector3 pos; int type; } PerkMachine;
 
 typedef struct Grenade {
     bool    active;
@@ -313,7 +396,7 @@ typedef struct GameMap {
     Room rooms[MAX_ROOMS];              int room_count;
     Door doors[MAX_DOORS];              int door_count;
     PerkMachine perks[MAX_PERKS];       int perk_count;
-    bool has_pap;                       // Pack-a-Punch machine present
+    bool has_pap;                       // Hexforge machine present
     Vector3 pap_pos;
 
     // runtime mesh cache (one mesh per box, tiled UVs)
@@ -389,6 +472,14 @@ typedef struct Zombie {
     float  hit_flash;
     int    at_barrier;     // barrier index or -1
     bool   runner;
+    // Hexforge Fire Breather: burning damage over time
+    float  burn_t;         // >0 while burning
+    float  burn_tick;      // DoT accumulator
+
+    // Coldner: frozen then slowed; tint fades as it thaws
+    float  frozen_t;       // >0 while frozen solid
+    float  slow_t;         // >0 while slowed below walker speed
+
     // steering / anti-stuck (nav-guided chase)
     Vector3 last_pos;      // where we were last frame (stuck detection)
     float  stuck_t;        // seconds without making progress
@@ -434,32 +525,52 @@ void nav_debug_cell(float x, float z);                 // --navcell (levels+dist
 // ---------------------------------------------------------------------------
 // Player
 // ---------------------------------------------------------------------------
+#define MAX_WEAPON_SLOTS     4
+
 typedef struct Player {
     Vector3 pos;           // feet position
     Vector3 vel;
     float   yaw, pitch;    // radians
     bool    on_ground;
-    int     hp;
+    // hit-based health: hits_taken counts toward player_hits_to_down();
+    // hp stays as a 0..100 style value ONLY for the HUD blood vignette
+    int     hits_taken;
+    int     hp;            // derived display value (100 = untouched)
     float   hurt_t;        // >0 while screen blood visible
-    float   regen_t;       // time since last damage
+    float   regen_t;       // seconds since last hit (Mend Tonic countdown)
+    bool    regen_active;   // Mend Tonic regen in progress
     int     points;
-    int     kills, hits;
-    WeaponSlot slots[2];
-    int     cur_slot;      // 0/1
+    int     kills, hits, headshots;
+    int     max_points;    // highest points held this run
+    WeaponSlot slots[MAX_WEAPON_SLOTS];
+    int     cur_slot;
+    int     slot_count;    // 2 base; 3/4 with Hoarder's Hooch
     float   bob_t;
     float   recoil;        // decaying camera kick
     float   knife_t;
     float   interact_cd;
     bool    ads;           // aiming down sights
     float   dead_t;
-    bool    perks[PERK_TYPE_COUNT];
+    int     perk_level[MAX_PERK_TYPES];   // 0 none / 1 single / 2 double
     int     grenades;      // throwable grenades left
     float   grenade_cd;
+    // Second Wind: collapse instead of going down
+    float   collapse_t;    // >0 while collapsed
+    bool    collapsed;
 } Player;
+
+// hit-based health helpers (player.c)
+void player_go_down(void);             // down or Second Wind collapse
+int  player_hits_to_down(void);       // base 2, Bulwark Brew raises to 4/6
+void player_damage_hit(void);         // one zombie hit (attack cooldown is in zombies.c)
+bool player_is_down(void);
+int  points_per_hit(void);            // Point Crater aware
+int  points_per_kill(void);
+float player_sprint_speed(void);     // Stams aware (walk * mult, or Stams value)
+void player_secondwind_update(float dt);  // collapse countdown + revive
 
 void player_reset(Vector3 spawn, float yaw);
 void player_update(float dt, bool input_enabled);
-void player_damage(int amount);
 void player_draw_viewmodel(float dt);
 int  player_give_weapon(int def_idx, bool from_box);
 int  player_ammo_refill(int def_idx);
@@ -474,14 +585,18 @@ void player_throw_grenade(void);
 void player_update_grenades(float dt);
 void player_draw_grenades(void);
 void player_reset_grenades(void);
-int  player_max_hp(void);
+int  player_max_hp(void);             // hits_to_down, for the HUD ratio
 int  weapon_mag_size(const WeaponSlot *s);
 float weapon_damage(const WeaponSlot *s);
+float weapon_head_damage(const WeaponSlot *s);   // headshot damage (Hawkeye)
 float weapon_reload_time(const WeaponSlot *s);
 float weapon_cooldown_time(const WeaponSlot *s);
+float weapon_spread(const WeaponSlot *s);        // Hawkeye tightens
 const char *weapon_display_name(const WeaponSlot *s, char *buf, int buflen);
 void game_explode_at(Vector3 pos);              // grenade detonation (AoE)
 void zombies_apply_explosion(Vector3 pos, float radius, float max_damage);
+void zombies_apply_deadwire(Vector3 at, float hit_dmg);   // Hexforge: Dead Wire
+void zombies_apply_firecone(Vector3 from, Vector3 dir);   // Hexforge: Fire Breather
 
 // ---------------------------------------------------------------------------
 // Particles
@@ -516,6 +631,8 @@ void particles_spawn_debris(Vector3 at, int n);
 // World rendering (boxes, barriers, buys, mystery boxes, sky)
 // ---------------------------------------------------------------------------
 void world_init(void);
+void world_reset_boxes(void);       // random mystery box start location
+int  hexforge_roll_variant(bool is_auto);   // Hexforge variant roll
 void world_unload(void);
 void world_draw(const GameMap *m);
 void world_update(float dt);
@@ -526,9 +643,15 @@ typedef struct MysteryBoxState {
     float offer_t;         // >0 while weapon on offer
     int   offer_weapon;
     float lid_angle;
+    bool  active;           // box currently at this location
+    int   uses;             // rolls since it arrived here
+    int   move_after;       // rolls before it moves (random, from g_tun)
 } MysteryBoxState;
 
 extern MysteryBoxState g_mbox[MAX_MYSTERY_BOXES];
+int  box_cost_now(void);
+void box_start_roll(int idx);
+bool box_nearest(float max_dist, int *out_idx, Vector3 *out_pos);
 
 // ---------------------------------------------------------------------------
 // UI & game flow
@@ -592,3 +715,6 @@ float round_zombie_speed(int round, bool *runner);
 float round_spawn_interval(int round);
 
 #endif // GAME_H
+
+// util.c extras
+int clampi(int v, int lo, int hi);

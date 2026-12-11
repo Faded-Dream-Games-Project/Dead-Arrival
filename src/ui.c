@@ -461,20 +461,21 @@ void ui_draw_hud(void)
     snprintf(buf, sizeof(buf), "%d left", zombies_alive_count() + zombies_pending_count());
     DrawText(buf, 30, H / 2 + 42, 14, (Color){ 150, 60, 60, 255 });
 
-    // ---- perk icons (bottom left, above points) ----
+    // ---- perk icons (bottom left, above points; from perks.cfg) ----
     {
-        static const Color perk_col[PERK_TYPE_COUNT] = {
-            { 90, 200, 255, 255 }, { 255, 160, 60, 255 },
-            { 120, 220, 120, 255 }, { 220, 60, 60, 255 } };
-        static const char perk_letter[PERK_TYPE_COUNT] = { 'Q', 'D', 'S', 'J' };
         int px = 24;
-        for (int i = 0; i < PERK_TYPE_COUNT; i++)
+        for (int i = 0; i < MAX_PERK_TYPES; i++)
         {
-            if (!g_player.perks[i]) continue;
-            DrawRectangle(px, H - 96, 24, 24, perk_col[i]);
-            DrawRectangleLinesEx((Rectangle){ (float)px, (float)H - 96, 24, 24 }, 2,
-                                 (Color){ 20, 20, 24, 255 });
-            char lb[2] = { perk_letter[i], 0 };
+            int lvl = player_perk_level(i);
+            if (lvl <= 0) continue;
+            const PerkDef *pd = perks_get(i);
+            if (!pd) continue;
+            Color c = pd->glow;
+            DrawRectangle(px, H - 96, 24, 24, c);
+            // double-buy marker: bright frame + brighter icon
+            DrawRectangleLinesEx((Rectangle){ (float)px, (float)H - 96, 24, 24 },
+                                 lvl >= 2 ? 3 : 1, lvl >= 2 ? RAYWHITE : (Color){ 20, 20, 24, 255 });
+            char lb[2] = { pd->name[0], 0 };
             DrawText(lb, px + 8, H - 91, 18, (Color){ 20, 20, 24, 255 });
             px += 32;
         }

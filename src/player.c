@@ -17,12 +17,13 @@ void player_reset(Vector3 spawn, float yaw)
     g_player.pos = spawn;
     g_player.yaw = yaw * DEG2RAD;
     g_player.pitch = 0;
-    g_player.hp = PLAYER_MAX_HP;
+    g_player.hp = 100;                 // display value; hits_taken is the truth
     g_player.cur_slot = 0;
+    g_player.slot_count = 2;            // Hoarder's Hooch raises to 3/4
     g_player.grenades = GRENADE_START;
     player_reset_grenades();
 
-    for (int i = 0; i < 2; i++) g_player.slots[i].def = -1;
+    for (int i = 0; i < MAX_WEAPON_SLOTS; i++) g_player.slots[i].def = -1;
 
     // starting weapon from weapons.cfg (start = 1)
     for (int i = 0; ; i++)
@@ -188,10 +189,13 @@ int player_give_weapon(int def_idx, bool from_box)
     const WeaponDef *def = weapons_get(def_idx);
     if (!def) return -1;
 
+    // first empty slot up to the Hoarder-granted count, else replace held
     int slot = -1;
-    if (g_player.slots[0].def < 0) slot = 0;
-    else if (g_player.slots[1].def < 0) slot = 1;
-    else slot = g_player.cur_slot;
+    for (int i = 0; i < g_player.slot_count; i++)
+    {
+        if (g_player.slots[i].def < 0) { slot = i; break; }
+    }
+    if (slot < 0) slot = g_player.cur_slot;
 
     g_player.slots[slot].def = def_idx;
     g_player.slots[slot].ammo = def->mag;
@@ -199,6 +203,8 @@ int player_give_weapon(int def_idx, bool from_box)
     g_player.slots[slot].cooldown = 0.3f;
     g_player.slots[slot].reload_t = 0;
     g_player.slots[slot].switch_t = 0.3f;
+    g_player.slots[slot].upgraded = false;
+    g_player.slots[slot].variant = HEXVAR_NONE;
     g_player.cur_slot = slot;
     return slot;
 }
@@ -207,7 +213,7 @@ int player_ammo_refill(int def_idx)
 {
     const WeaponDef *def = weapons_get(def_idx);
     if (!def) return 0;
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < g_player.slot_count; i++)
     {
         if (g_player.slots[i].def == def_idx)
         {
@@ -230,25 +236,125 @@ bool player_try_spend(int amount)
 }
 
 // ---------------------------------------------------------------------------
-// Perk / Pack-a-Punch aware weapon + health helpers
+// Hit-based health + perk-aware weapon/economy helpers
 // ---------------------------------------------------------------------------
+int player_hits_to_down(void)
+{
+    if (PK_BULWARK >= 0 && perk_owned_double(PK_BULWARK))
+        return g_tun.bulwark_hits[1];
+    if (PK_BULWARK >= 0 && perk_owned(PK_BULWARK))
+        return g_tun.bulwark_hits[0];
+    return g_tun.hits_to_down;
+}
+
 int player_max_hp(void)
 {
-    return g_player.perks[PERK_JUGG] ? PLAYER_MAX_HP + PERK_JUGG_BONUS : PLAYER_MAX_HP;
+    // HUD ratio helper: hits_to_down mapped to the old 0..100 scale
+    return 100;
+}
+
+void player_damage_hit(void)
+{
+    if (player_is_down()) return;
+    g_player.hits_taken++;
+    g_player.regen_t = 0.0f;          // Mend Tonic countdown restarts on hit
+    g_player.regen_active = false;
+    g_player.hurt_t = fmaxf(g_player.hurt_t, g_tun.hurt_flash_time);
+    sfx_play("player_hurt", 0.9f, 1.0f);
+    if (g_player.hits_taken >= player_hits_to_down())
+        player_go_down();
+}
+
+bool player_is_down(void)
+{
+    return g_player.hits_taken >= player_hits_to_down();
+}
+
+int points_per_hit(void)
+{
+    if (PK_CRATER >= 0 && perk_owned_double(PK_CRATER))
+        return g_tun.pointcrater_hit_single * 2;      // straight x2 on top
+    if (PK_CRATER >= 0 && perk_owned(PK_CRATER))
+        return g_tun.pointcrater_hit_single;
+    return g_tun.pts_per_hit;
+}
+
+int points_per_kill(void)
+{
+    if (PK_CRATER >= 0 && perk_owned_double(PK_CRATER))
+        return g_tun.pointcrater_kill_single * 2;
+    if (PK_CRATER >= 0 && perk_owned(PK_CRATER))
+        return g_tun.pointcrater_kill_single;
+    return g_tun.pts_per_kill;
+}
+
+float player_sprint_speed(void)
+{
+    if (PK_STAMS >= 0 && perk_owned_double(PK_STAMS)) return g_tun.stams_sprint[1];
+    if (PK_STAMS >= 0 && perk_owned(PK_STAMS))        return g_tun.stams_sprint[0];
+    return PLAYER_WALK_SPEED * PLAYER_SPRINT_MULT;
+}
+
+// Second Wind: when the player would go down, they collapse for a while
+// (zombies lose interest and shamble away), then get back up.
+void player_go_down(void)
+{
+    // Second Wind consumes itself on the revive; single clears ALL perks.
+    if (PK_WIND >= 0 && perk_owned(PK_WIND) && !g_player.collapsed)
+    {
+        g_player.collapsed = true;
+        g_player.collapse_t = g_tun.secondwind_collapse_time;
+        g_player.hits_taken = player_hits_to_down() - 1;  // cling on
+        sfx_play("perk_buy", 0.8f, 0.7f);
+        return;
+    }
+    g_player.hits_taken = player_hits_to_down();  // stay down
+    g_player.dead_t = 0.001f;                    // trigger the death flow
+}
+
+void player_secondwind_update(float dt)
+{
+    if (!g_player.collapsed) return;
+    g_player.collapse_t -= dt;
+    if (g_player.collapse_t <= 0.0f)
+    {
+        g_player.collapsed = false;
+        g_player.hits_taken = 0;
+        bool keep = perk_owned_double(PK_WIND);
+        if (!keep) player_perks_clear();
+        else
+        {
+            // double keeps the others, Second Wind itself is consumed
+            if (PK_WIND >= 0) g_player.perk_level[PK_WIND] = 0;
+        }
+        g_player.hurt_t = 0.4f;
+    }
 }
 
 int weapon_mag_size(const WeaponSlot *s)
 {
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return 0;
-    return s->upgraded ? d->mag + d->mag / PAP_MAG_BONUS_DIV : d->mag;
+    return s->upgraded ? d->mag + d->mag / g_tun.hex_mag_bonus_div : d->mag;
 }
 
 float weapon_damage(const WeaponSlot *s)
 {
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return 0.0f;
-    return s->upgraded ? d->damage * PAP_DAMAGE_MULT : d->damage;
+    return s->upgraded ? d->damage * g_tun.hex_damage_mult : d->damage;
+}
+
+float weapon_head_damage(const WeaponSlot *s)
+{
+    const WeaponDef *d = weapons_get(s->def);
+    if (!d) return 0.0f;
+    float dmg = weapon_damage(s) * d->head_mult;
+    if (PK_HAWKEYE >= 0 && perk_owned_double(PK_HAWKEYE))
+        dmg *= 1.0f + g_tun.hawkeye_head[1];
+    else if (PK_HAWKEYE >= 0 && perk_owned(PK_HAWKEYE))
+        dmg *= 1.0f + g_tun.hawkeye_head[0];
+    return dmg;
 }
 
 float weapon_reload_time(const WeaponSlot *s)
@@ -256,8 +362,11 @@ float weapon_reload_time(const WeaponSlot *s)
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return 1.0f;
     float t = d->reload_time;
-    if (s->upgraded) t *= 0.85f;                          // PaP: slightly faster
-    if (g_player.perks[PERK_SPEED]) t *= PERK_SPEED_RELOAD_MULT;  // speed cola
+    if (s->upgraded) t *= g_tun.hex_reload_mult;
+    if (PK_QUICKS >= 0 && perk_owned_double(PK_QUICKS))
+        t *= g_tun.quickfizz_reload[1];
+    else if (PK_QUICKS >= 0 && perk_owned(PK_QUICKS))
+        t *= g_tun.quickfizz_reload[0];
     return t;
 }
 
@@ -266,22 +375,43 @@ float weapon_cooldown_time(const WeaponSlot *s)
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return 0.5f;
     float t = 60.0f / (float)d->rpm;
-    if (g_player.perks[PERK_DOUBLE]) t /= PERK_DOUBLE_RPM_MULT;   // double tap
+    if (s->upgraded) t /= g_tun.hex_rpm_mult;
+    if (PK_TWIN >= 0 && perk_owned_double(PK_TWIN))
+        t /= g_tun.twintrigger_rpm[1];
+    else if (PK_TWIN >= 0 && perk_owned(PK_TWIN))
+        t /= g_tun.twintrigger_rpm[0];
     return t;
+}
+
+float weapon_spread(const WeaponSlot *s)
+{
+    const WeaponDef *d = weapons_get(s->def);
+    if (!d) return 0.01f;
+    float sp = d->spread * (g_player.ads ? d->ads_spread_mult : 1.0f);
+    if (PK_HAWKEYE >= 0 && perk_owned_double(PK_HAWKEYE))
+        sp *= g_tun.hawkeye_spread[1];
+    else if (PK_HAWKEYE >= 0 && perk_owned(PK_HAWKEYE))
+        sp *= g_tun.hawkeye_spread[0];
+    return sp;
 }
 
 const char *weapon_display_name(const WeaponSlot *s, char *buf, int buflen)
 {
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return "";
-    snprintf(buf, buflen, "%s%s", s->upgraded ? "* " : "", d->name);
+    if (s->upgraded && s->variant >= 0)
+        snprintf(buf, buflen, "%s [%s]", d->name, hexforge_variant_name(s->variant));
+    else if (s->upgraded)
+        snprintf(buf, buflen, "%s [Hexforged]", d->name);
+    else
+        snprintf(buf, buflen, "%s", d->name);
     return buf;
 }
 
 void player_switch_slot(int slot)
 {
     if (slot == g_player.cur_slot) return;
-    if (slot < 0 || slot > 1) return;
+    if (slot < 0 || slot >= g_player.slot_count) return;
     if (g_player.slots[slot].def < 0) return;
     g_player.cur_slot = slot;
     g_player.slots[slot].switch_t = 0.35f;
@@ -347,7 +477,11 @@ void player_fire_current(void)
 
     // direction with spread
     Vector3 dir = Vector3Normalize(Vector3Subtract(g_camera.target, g_camera.position));
-    float spread = def->spread * (g_player.ads ? def->ads_spread_mult : 1.0f);
+    float spread = weapon_spread(s);
+
+    // Greedy Devil (Hexforge): every shot earns points, hit or not
+    if (s->upgraded && s->variant == HEXVAR_GREED)
+        g_player.points += g_tun.greedy_pts_per_shot;
 
     for (int p = 0; p < def->pellets; p++)
     {
@@ -380,7 +514,7 @@ void player_fire_current(void)
             if (hits[h].dist > wall_dist) break;
             int killed = 0;
             Vector3 kpos = { 0 };
-            float final = dmg * (hits[h].head ? def->head_mult : 1.0f);
+            float final = hits[h].head ? weapon_head_damage(s) : dmg;
             zombies_damage(hits[h].index, final,
                            Vector3Add(ray.position, Vector3Scale(d, hits[h].dist)),
                            hits[h].head, &killed, &kpos);
@@ -388,12 +522,27 @@ void player_fire_current(void)
             dmg *= 0.7f;    // falloff through each body
             any_hit = true;
             g_player.hits++;
+            if (hits[h].head) g_player.headshots++;
             if (killed) break;
         }
 
+        // Dead Wire (Hexforge): the hit damage spreads through a packed
+        // cluster - find the most damaged zombie near the impact and share
+        // that damage with the whole group inside the radius
+        if (any_hit && s->upgraded && s->variant == HEXVAR_WIRE)
+            zombies_apply_deadwire(Vector3Add(ray.position,
+                                Vector3Scale(d, hits[0].dist < wall_dist
+                                    ? hits[0].dist : wall_dist)),
+                        weapon_damage(s));
+
+        // Fire Breather (Hexforge): auto weapons spray a flame cone with
+        // burning damage on top of the bullets
+        if (s->upgraded && s->variant == HEXVAR_FIRE && def->is_auto)
+            zombies_apply_firecone(g_camera.position, dir);
+
         if (any_hit)
         {
-            g_player.points += PTS_PER_HIT;
+            g_player.points += points_per_hit();
             sfx_play("hitmarker", 0.35f, 1.0f);
         }
         else if (rc.hit)
@@ -423,7 +572,7 @@ void player_knife(void)
         zombies_damage(hits[0].index, dmg,
                        Vector3Add(ray.position, Vector3Scale(dir, hits[0].dist)),
                        false, &killed, &kpos);
-        g_player.points += PTS_PER_HIT;
+        g_player.points += points_per_hit();
         sfx_play("knife_hit", 0.8f, frand_range(0.9f, 1.1f));
     }
 }
@@ -431,19 +580,13 @@ void player_knife(void)
 // ---------------------------------------------------------------------------
 // Damage / death
 // ---------------------------------------------------------------------------
+// zombies call player_damage_hit() (hit-based model); explosions only
+// shake the screen. Kept as a shim for any leftover callers: flash only.
 void player_damage(int amount)
 {
-    if (g_player.hp <= 0) return;
-    g_player.hp -= amount;
-    g_player.hurt_t = 1.0f;
-    g_player.regen_t = 0.0f;
-    sfx_play("player_hurt", 0.8f, frand_range(0.9f, 1.1f));
-    if (g_player.hp <= 0)
-    {
-        g_player.hp = 0;
-        g_player.dead_t = 0.001f;   // triggers game over in game_update_playing
-        sfx_play("player_death", 0.9f, 1.0f);
-    }
+    (void)amount;
+    if (player_is_down()) return;
+    g_player.hurt_t = fmaxf(g_player.hurt_t, 0.25f);
 }
 
 // ---------------------------------------------------------------------------
@@ -505,7 +648,8 @@ static int nearest_perk(float max_dist)
     float bd = max_dist;
     for (int i = 0; i < g.map.perk_count; i++)
     {
-        if (g_player.perks[g.map.perks[i].type]) continue;   // already owned
+        // fully doubled perks are done; single owners can still upgrade
+        if (perk_owned_double(g.map.perks[i].type)) continue;
         float d = Vector3Distance(g.map.perks[i].pos, g_player.pos);
         if (d < bd) { bd = d; best = i; }
     }
@@ -518,15 +662,12 @@ static float pap_dist(void)
     return Vector3Distance(g.map.pap_pos, g_player.pos);
 }
 
-static int perk_cost(PerkType t)
+// perk price right now: single for new owners, upgrade (x2) for owners
+static int perk_price_now(const PerkMachine *m)
 {
-    switch (t)
-    {
-        case PERK_DOUBLE: return PERK_COST_DOUBLE;
-        case PERK_SPEED:  return PERK_COST_SPEED;
-        case PERK_JUGG:   return PERK_COST_JUGG;
-        default:          return PERK_COST_QUICK;
-    }
+    const PerkDef *p = perks_get(m->type);
+    if (!p) return 0;
+    return perk_owned(m->type) ? perk_upgrade_cost(p) : p->price;
 }
 
 const char *player_interact_prompt(void)
@@ -554,26 +695,33 @@ const char *player_interact_prompt(void)
         return prompt;
     }
 
-    // 3) perk machine
+    // 3) perk machine (buy vs upgrade)
     int pk = nearest_perk(2.8f);
     if (pk >= 0)
     {
-        static const char *perk_names[PERK_TYPE_COUNT] = {
-            "Quick Revive", "Double Tap", "Speed Cola", "Juggernog" };
-        snprintf(prompt, sizeof(prompt), "[F] Buy %s  [%d]",
-                 perk_names[g.map.perks[pk].type], perk_cost(g.map.perks[pk].type));
-        return prompt;
+        const PerkDef *pd = perks_get(g.map.perks[pk].type);
+        if (pd)
+        {
+            snprintf(prompt, sizeof(prompt), "[F] %s %s  [%d]",
+                     perk_owned(g.map.perks[pk].type) ? "Upgrade" : "Buy",
+                     pd->name, perk_price_now(&g.map.perks[pk]));
+            return prompt;
+        }
     }
 
-    // 4) Pack-a-Punch
+    // 4) Hexforge (upgrades the held weapon and rolls a variant;
+    //    repacking rerolls the variant, it does not stack power)
     if (pap_dist() < 2.8f)
     {
         WeaponSlot *s = &g_player.slots[g_player.cur_slot];
-        if (s->def >= 0 && !s->upgraded)
+        if (s->def >= 0)
         {
-            char nbuf[64];
-            snprintf(prompt, sizeof(prompt), "[F] Pack-a-Punch %s  [%d]",
-                     weapon_display_name(s, nbuf, sizeof(nbuf)), PAP_COST);
+            char nbuf[80];
+            const WeaponDef *d = weapons_get(s->def);
+            const char *verb = !s->upgraded ? "Hexforge" : "Reforge";
+            snprintf(prompt, sizeof(prompt), "[F] %s %s  [%d]",
+                     verb, d ? d->name : "?", g_tun.hexforge_cost);
+            (void)nbuf;
             return prompt;
         }
     }
@@ -602,7 +750,7 @@ const char *player_interact_prompt(void)
     // 6) mystery box roll
     if (mb >= 0 && g_mbox[mb].roll_t <= 0)
     {
-        snprintf(prompt, sizeof(prompt), "[F] Open Mystery Box  [%d]", MYSTERY_BOX_COST);
+        snprintf(prompt, sizeof(prompt), "[F] Open Mystery Box  [%d]", g_tun.box_cost);
         return prompt;
     }
 
@@ -640,29 +788,44 @@ void player_try_interact(void)
         return;
     }
 
-    // 3) perk machine
+    // 3) perk machine (buy or upgrade; price shown in the prompt)
     int pk = nearest_perk(2.8f);
     if (pk >= 0)
     {
         PerkMachine *p = &g.map.perks[pk];
-        if (player_try_spend(perk_cost(p->type)))
+        if (player_try_spend(perk_price_now(p)))
         {
-            g_player.perks[p->type] = true;
-            if (p->type == PERK_JUGG)
-                g_player.hp = fminf(g_player.hp + PERK_JUGG_BONUS, player_max_hp());
+            player_perk_grant(p->type);
+            // Hoarder's Hooch raises the slot count right away
+            if (p->type == PK_HOARDER)
+            {
+                int lvl = player_perk_level(PK_HOARDER);
+                g_player.slot_count = (lvl >= 2) ? g_tun.hoarder_slots[1]
+                                                 : g_tun.hoarder_slots[0];
+            }
             sfx_play("perk_buy", 0.9f, 1.0f);
         }
         return;
     }
 
-    // 4) Pack-a-Punch
+    // 4) Hexforge: first pack upgrades all-round and rolls a variant;
+    //    repack rerolls the variant only
     if (pap_dist() < 2.8f)
     {
         WeaponSlot *s = &g_player.slots[g_player.cur_slot];
-        if (s->def >= 0 && !s->upgraded && player_try_spend(PAP_COST))
+        const WeaponDef *d = weapons_get(s->def);
+        if (s->def >= 0 && d && player_try_spend(g_tun.hexforge_cost))
         {
-            s->upgraded = true;
-            s->ammo = weapon_mag_size(s);       // free full mag on upgrade
+            if (!s->upgraded)
+            {
+                s->upgraded = true;
+                int old_reserve = s->reserve;
+                (void)old_reserve;
+                s->reserve = (int)(d->reserve * g_tun.hex_reserve_mult);
+                s->ammo = weapon_mag_size(s);       // free full mag on upgrade
+            }
+            // roll a variant: Fire Breather only for fully automatic weapons
+            s->variant = hexforge_roll_variant(d->is_auto);
             sfx_play("pap_buy", 0.9f, 1.0f);
         }
         return;
@@ -703,10 +866,10 @@ void player_try_interact(void)
     }
 
     // 6) mystery box roll
-    if (mb >= 0 && g_mbox[mb].roll_t <= 0 && player_try_spend(MYSTERY_BOX_COST))
+    if (mb >= 0 && g_mbox[mb].roll_t <= 0 &&
+        player_try_spend(box_cost_now()))
     {
-        g_mbox[mb].roll_t = MYSTERY_ROLL_TIME;
-        g_mbox[mb].offer_weapon = weapons_random_box_pick();
+        box_start_roll(mb);
         sfx_play("box_jingle", 0.9f, 1.0f);
         return;
     }
@@ -738,7 +901,7 @@ void player_reset_grenades(void)
 
 void player_throw_grenade(void)
 {
-    if (g_player.grenades <= 0 || g_player.grenade_cd > 0 || g_player.hp <= 0) return;
+    if (g_player.grenades <= 0 || g_player.grenade_cd > 0 || player_is_down()) return;
     Grenade *g = NULL;
     for (int i = 0; i < MAX_GRENADES; i++)
         if (!s_grenades[i].active) { g = &s_grenades[i]; break; }
@@ -821,7 +984,7 @@ void player_update(float dt, bool input_enabled)
     // hurt flash decays even when dead (otherwise the red overlay sticks)
     g_player.hurt_t = fmaxf(0, g_player.hurt_t - dt * 0.55f);
 
-    if (g_player.hp <= 0) { player_update_camera(dt); return; }
+    if (player_is_down()) { player_update_camera(dt); return; }
 
     // ---- look ----
     // Convention: forward = (-cos(yaw)cos(pitch), sin(pitch), -sin(yaw)cos(pitch)),
@@ -866,11 +1029,36 @@ void player_update(float dt, bool input_enabled)
     int room = map_room_of(&g.map, g_player.pos);
     if (room >= 0) g.map.rooms[room].visited = true;
 
-    // health regen (Quick Revive: sooner + faster; Jugg raises the cap)
-    float regen_delay = PLAYER_REGEN_DELAY * (g_player.perks[PERK_QUICK] ? PERK_REGEN_DELAY_MULT : 1.0f);
-    float regen_rate  = PLAYER_REGEN_RATE * (g_player.perks[PERK_QUICK] ? PERK_REGEN_RATE_MULT : 1.0f);
-    if (g_player.regen_t > regen_delay && g_player.hp < player_max_hp())
-        g_player.hp = (int)fminf((float)player_max_hp(), g_player.hp + regen_rate * dt);
+    // Mend Tonic: FULL regen (all hits back) after the delay; double halves
+    // it. No Mend Tonic = NO regen at all. A hit restarts the countdown.
+    if (PK_MEND >= 0 && perk_owned(PK_MEND) && g_player.hits_taken > 0)
+    {
+        float delay = perk_owned_double(PK_MEND) ? g_tun.mend_delay[1]
+                                                 : g_tun.mend_delay[0];
+        if (!g_player.regen_active && g_player.regen_t >= delay)
+            g_player.regen_active = true;
+        if (g_player.regen_active)
+        {
+            g_player.hp = (int)fminf(100.0f, g_player.hp +
+                100.0f * dt / g_tun.mend_regen_time);
+            if (g_player.hp >= 100)
+            {
+                g_player.hits_taken = 0;
+                g_player.regen_active = false;
+                g_player.hurt_t = 0.0f;
+            }
+        }
+    }
+
+    // Second Wind collapse countdown
+    player_secondwind_update(dt);
+
+    // HUD health derived from hits taken
+    {
+        int maxh = player_hits_to_down();
+        if (g_player.hits_taken >= maxh) g_player.hp = 0;
+        else g_player.hp = 100 - (int)(100.0f * g_player.hits_taken / maxh);
+    }
 
     // ---- weapon slots ----
     for (int i = 0; i < 2; i++)

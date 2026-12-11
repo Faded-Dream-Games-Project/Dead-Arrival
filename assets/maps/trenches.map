@@ -108,10 +108,10 @@ wallbuy = -2.5 -1.2 -6.55 1 thompson 1400
 wallbuy = 9.5 -1.2 3.45 1 double_barrel 1200
 
 # ---- perk machines ----
-perk = -15.8 -2.65 -2.5 quick
-perk = 15.8 -2.65 2.5 jugg
-perk = 0 -2.65 9.2 speed
-perk = 0 -2.65 -9.2 double
+perk = -15.8 -2.65 -2.5 mend
+perk = 15.8 -2.65 2.5 bulwark
+perk = 0 -2.65 9.2 quicks
+perk = 0 -2.65 -9.2 twin
 
 # ---- Pack-a-Punch (east bunker, far room) ----
 pap = 15.8 -2.65 -2.5

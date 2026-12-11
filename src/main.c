@@ -23,6 +23,7 @@ void game_start_map(const char *file)
     snprintf(g.cur_map_file, sizeof(g.cur_map_file), "%s", file);
 
     world_init();
+    world_reset_boxes();   // mystery box starts at a random location
     particles_reset();
     zombies_reset();
     nav_build(&g.map);      // walkability grid for zombie pathfinding
@@ -111,6 +112,13 @@ void game_explode_at(Vector3 pos)
 static bool game_boot(bool hidden)
 {
     settings_load(&g_settings);
+
+    // data-driven gameplay: core tunables + perk definitions
+    char tpath[512];
+    snprintf(tpath, sizeof(tpath), "%s/game.cfg", ASSETS_DIR);
+    tunables_load(tpath);
+    snprintf(tpath, sizeof(tpath), "%s/perks.cfg", ASSETS_DIR);
+    perks_load(tpath);
 
     g_camera.projection = CAMERA_PERSPECTIVE;
     g_camera.fovy = g_settings.fov;
@@ -265,10 +273,16 @@ static int cli_autotest(const char *mapfile, int frames, const char *outpng)
         int doors_open = 0;
         for (int i = 0; i < g.map.door_count; i++)
             if (g.map.doors[i].open) doors_open++;
-        printf("AUTOTEST SYSTEMS perks=%d%d%d%d doors=%d/%d pap=%d grenades=%d\n",
-               g_player.perks[0], g_player.perks[1], g_player.perks[2], g_player.perks[3],
-               doors_open, g.map.door_count,
-               (g_player.slots[0].upgraded || g_player.slots[1].upgraded) ? 1 : 0,
+        // perk ownership as a bit string across all perk types
+        char pbits[MAX_PERK_TYPES + 1];
+        for (int i = 0; i < MAX_PERK_TYPES; i++)
+            pbits[i] = '0' + (char)player_perk_level(i);
+        pbits[MAX_PERK_TYPES] = '\0';
+        int any_upgraded = 0;
+        for (int i = 0; i < MAX_WEAPON_SLOTS; i++)
+            if (g_player.slots[i].upgraded) any_upgraded = 1;
+        printf("AUTOTEST SYSTEMS perks=%s doors=%d/%d hexforge=%d grenades=%d\n",
+               pbits, doors_open, g.map.door_count, any_upgraded,
                g_player.grenades);
     }
 

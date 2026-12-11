@@ -157,7 +157,7 @@ void world_update(float dt)
             st->roll_t -= dt;
             if (st->roll_t <= 0)
             {
-                st->offer_t = MYSTERY_OFFER_TIME;
+                st->offer_t = g_tun.box_offer_time;
                 sfx_play("box_open", 0.9f, 1.0f);
             }
         }
@@ -243,24 +243,21 @@ void world_draw(const GameMap *m)
         }
     }
 
-    // ---- perk machines ----
+    // ---- perk machines (config-driven: perks.cfg texture + glow) ----
+    for (int i = 0; i < m->perk_count; i++)
     {
-        static const char *perk_tex[PERK_TYPE_COUNT] = {
-            "perk_quick", "perk_double", "perk_speed", "perk_jugg" };
-        static const Color perk_glow[PERK_TYPE_COUNT] = {
-            { 90, 200, 255, 255 }, { 255, 160, 60, 255 },
-            { 120, 220, 120, 255 }, { 220, 60, 60, 255 } };
-        for (int i = 0; i < m->perk_count; i++)
-        {
-            const PerkMachine *p = &m->perks[i];
-            Vector3 at = { p->pos.x, p->pos.y + 1.0f, p->pos.z };
-            draw_textured_box(at, (Vector3){ 0.9f, 2.0f, 0.6f },
-                              assets_tex(perk_tex[p->type]), WHITE);
-            float pulse = 0.5f + 0.5f * sinf(g.time * 2.4f + i);
-            Color glow = perk_glow[p->type];
-            glow.a = (unsigned char)(90 + 120 * pulse);
-            DrawCubeWires(at, 0.98f, 2.08f, 0.68f, glow);
-        }
+        const PerkMachine *p = &m->perks[i];
+        const PerkDef *pd = perks_get(p->type);
+        if (!pd) continue;
+        Vector3 at = { p->pos.x, p->pos.y + 1.0f, p->pos.z };
+        draw_textured_box(at, (Vector3){ 0.9f, 2.0f, 0.6f },
+                          assets_tex(pd->tex), WHITE);
+        float pulse = 0.5f + 0.5f * sinf(g.time * 2.4f + i);
+        Color glow = pd->glow;
+        // fully doubled machines go dim; upgradeable ones pulse brighter
+        if (perk_owned_double(p->type)) pulse *= 0.25f;
+        glow.a = (unsigned char)(90 + 120 * pulse);
+        DrawCubeWires(at, 0.98f, 2.08f, 0.68f, glow);
     }
 
     // ---- Pack-a-Punch machine ----
@@ -338,7 +335,7 @@ void world_draw(const GameMap *m)
             const WeaponDef *def = weapons_get(st->offer_weapon);
             if (def)
             {
-                float rise = clampf(1.0f - st->offer_t / MYSTERY_OFFER_TIME + 0.2f, 0.15f, 1.0f);
+                float rise = clampf(1.0f - st->offer_t / g_tun.box_offer_time + 0.2f, 0.15f, 1.0f);
                 float bob = 0.06f * sinf(g.time * 3.0f);
                 Vector3 at = { loc->pos.x, loc->pos.y + 0.45f + rise * 0.55f + bob, loc->pos.z };
                 float size = 0.5f + 0.2f * def->vm_len;
@@ -357,5 +354,91 @@ void world_draw(const GameMap *m)
                 DrawCube(at, 0.10f, 0.10f, 0.4f + 0.4f * def->vm_len, def->tint);
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mystery box location logic (Snow Drop): the box starts at one random
+// location per map, moves after a random number of uses (config range),
+// and Fire Sale makes every location active and the box dirt cheap.
+// ---------------------------------------------------------------------------
+static bool s_firesale = false;
+static float s_firesale_t = 0.0f;
+
+bool firesale_active(void) { return s_firesale; }
+float firesale_time_left(void) { return s_firesale_t; }
+void firesale_start(void)
+{
+    s_firesale = true;
+    s_firesale_t = g_tun.firesale_time;
+    sfx_play("box_jingle", 1.0f, 1.3f);
+}
+
+void firesale_update(float dt)
+{
+    if (!s_firesale) return;
+    s_firesale_t -= dt;
+    if (s_firesale_t <= 0.0f) s_firesale = false;
+}
+
+void world_reset_boxes(void)
+{
+    s_firesale = false;
+    s_firesale_t = 0.0f;
+    for (int i = 0; i < g.map.mbox_count; i++)
+    {
+        g_mbox[i].active = false;
+        g_mbox[i].roll_t = g_mbox[i].offer_t = 0.0f;
+        g_mbox[i].offer_weapon = -1;
+        g_mbox[i].uses = 0;
+        g_mbox[i].move_after = GetRandomValue(g_tun.box_move_uses_min,
+                                              g_tun.box_move_uses_max);
+    }
+    if (g.map.mbox_count > 0)
+        g_mbox[GetRandomValue(0, g.map.mbox_count - 1)].active = true;
+}
+
+int box_cost_now(void)
+{
+    return s_firesale ? g_tun.firesale_cost : g_tun.box_cost;
+}
+
+bool box_nearest(float max_dist, int *out_idx, Vector3 *out_pos)
+{
+    int best = -1;
+    float bd = max_dist;
+    for (int i = 0; i < g.map.mbox_count; i++)
+    {
+        if (!g_mbox[i].active && !s_firesale) continue;
+        float d = Vector3Distance(g.map.mboxes[i].pos, g_player.pos);
+        if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return false;
+    if (out_idx) *out_idx = best;
+    if (out_pos) *out_pos = g.map.mboxes[best].pos;
+    return true;
+}
+
+void box_start_roll(int idx)
+{
+    if (idx < 0 || idx >= g.map.mbox_count) return;
+    MysteryBoxState *st = &g_mbox[idx];
+    st->roll_t = g_tun.box_roll_time;
+    st->offer_weapon = weapons_random_box_pick();
+    st->uses++;
+    // time to move? shut this one and pick a different location
+    if (st->uses >= st->move_after && g.map.mbox_count > 1)
+    {
+        st->roll_t = 0;
+        st->offer_t = 0;
+        st->offer_weapon = -1;
+        st->active = false;
+        int next;
+        do { next = GetRandomValue(0, g.map.mbox_count - 1); }
+        while (next == idx);
+        g_mbox[next].active = true;
+        g_mbox[next].uses = 0;
+        g_mbox[next].move_after = GetRandomValue(g_tun.box_move_uses_min,
+                                                  g_tun.box_move_uses_max);
     }
 }

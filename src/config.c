@@ -128,3 +128,179 @@ void settings_save(const Settings *s)
     fprintf(f, "show_fps = %d\n",        s->show_fps ? 1 : 0);
     fclose(f);
 }
+
+// ---------------------------------------------------------------------------
+// Core gameplay tunables (assets/game.cfg). Every value has a sane fallback
+// so a missing or partially-edited file never breaks the game.
+// ---------------------------------------------------------------------------
+GameTunables g_tun;
+
+static void tun_defaults(void)
+{
+    memset(&g_tun, 0, sizeof(g_tun));
+    g_tun.pts_per_hit = 10;
+    g_tun.pts_per_kill = 60;
+    g_tun.hits_to_down = 2;
+    g_tun.hurt_flash_time = 1.0f;
+    g_tun.box_cost = 950;
+    g_tun.box_roll_time = 4.0f;
+    g_tun.box_offer_time = 10.0f;
+    g_tun.box_move_uses_min = 4;
+    g_tun.box_move_uses_max = 8;
+    g_tun.firesale_cost = 10;
+    g_tun.firesale_time = 30.0f;
+    g_tun.lucky_shift = 0.20f;
+    g_tun.lucky_shift_double = 0.40f;
+    g_tun.hexforge_cost = 5000;
+    g_tun.hex_damage_mult = 2.5f;
+    g_tun.hex_mag_bonus_div = 2;
+    g_tun.hex_reserve_mult = 2.0f;
+    g_tun.hex_rpm_mult = 1.2f;
+    g_tun.hex_reload_mult = 0.85f;
+    g_tun.fire_burn_dps = 40.0f;
+    g_tun.fire_burn_time = 3.0f;
+    g_tun.fire_cone_range = 4.0f;
+    g_tun.fire_cone_angle = 30.0f;
+    g_tun.deadwire_radius = 4.0f;
+    g_tun.deadwire_share = 0.5f;
+    g_tun.greedy_pts_per_shot = 10;
+    g_tun.runner_start_round = 10;
+    g_tun.runner_chance_base = 0.25f;
+    g_tun.runner_chance_per_round = 0.05f;
+    g_tun.runner_chance_max = 0.75f;
+    g_tun.runner_speed_min = 5.8f;     // > normal sprint (5.58), < Stams (6.2)
+    g_tun.runner_speed_max = 6.1f;
+    g_tun.bulwark_hits[0] = 4;         g_tun.bulwark_hits[1] = 6;
+    g_tun.quickfizz_reload[0] = 0.55f; g_tun.quickfizz_reload[1] = 0.35f;
+    g_tun.twintrigger_rpm[0] = 1.3f;   g_tun.twintrigger_rpm[1] = 1.6f;
+    g_tun.mend_delay[0] = 10.0f;       g_tun.mend_delay[1] = 5.0f;
+    g_tun.mend_regen_time = 3.0f;
+    g_tun.stams_sprint[0] = 6.2f;      g_tun.stams_sprint[1] = 7.0f;
+    g_tun.pointcrater_hit_single = 20;
+    g_tun.pointcrater_kill_single = 120;
+    g_tun.secondwind_collapse_time = 10.0f;
+    g_tun.hoarder_slots[0] = 3;         g_tun.hoarder_slots[1] = 4;
+    g_tun.hawkeye_head[0] = 0.25f;      g_tun.hawkeye_head[1] = 0.50f;
+    g_tun.hawkeye_spread[0] = 0.75f;   g_tun.hawkeye_spread[1] = 0.55f;
+    g_tun.powerup_drop_chance = 0.03f;
+    g_tun.instakill_time = 30.0f;
+    g_tun.powerup_weight_instakill = 4;
+    g_tun.powerup_weight_maxammo = 3;
+    g_tun.powerup_weight_firesale = 1;
+    g_tun.bodies_default_level = 2;
+}
+
+static float cfg_pair(const char *v, float a, float b)   // "a b" or single
+{
+    float out[2];
+    int n = cfg_floats(v, out, 2);
+    if (n >= 2) return out[1];
+    if (n == 1) return out[0];
+    return b;
+}
+
+void tunables_load(const char *path)
+{
+    tun_defaults();
+    FILE *f = fopen(path, "rb");
+    if (!f)
+    {
+        TraceLog(LOG_WARNING, "TUNABLES: cannot open %s (using defaults)", path);
+        return;
+    }
+    char section[64] = "", key[64], value[192];
+    int r;
+    while ((r = cfg_read(f, section, sizeof(section), key, sizeof(key),
+                         value, sizeof(value))) != 0)
+    {
+        if (r != 1) continue;
+        float fv = strtof(value, NULL);
+        int   iv = atoi(value);
+
+        if (strcmp(section, "economy") == 0)
+        {
+            if      (strcmp(key, "points_per_hit") == 0)  g_tun.pts_per_hit = iv;
+            else if (strcmp(key, "points_per_kill") == 0) g_tun.pts_per_kill = iv;
+        }
+        else if (strcmp(section, "health") == 0)
+        {
+            if      (strcmp(key, "hits_to_down") == 0)    g_tun.hits_to_down = clampi(iv, 1, 10);
+            else if (strcmp(key, "hurt_flash_time") == 0) g_tun.hurt_flash_time = fv;
+        }
+        else if (strcmp(section, "mystery_box") == 0)
+        {
+            if      (strcmp(key, "cost") == 0)        g_tun.box_cost = iv;
+            else if (strcmp(key, "roll_time") == 0)   g_tun.box_roll_time = fv;
+            else if (strcmp(key, "offer_time") == 0)  g_tun.box_offer_time = fv;
+            else if (strcmp(key, "move_uses_min") == 0) g_tun.box_move_uses_min = iv;
+            else if (strcmp(key, "move_uses_max") == 0) g_tun.box_move_uses_max = iv;
+            else if (strcmp(key, "firesale_cost") == 0) g_tun.firesale_cost = iv;
+            else if (strcmp(key, "firesale_time") == 0) g_tun.firesale_time = fv;
+            else if (strcmp(key, "lucky_shift") == 0)  g_tun.lucky_shift = fv;
+            else if (strcmp(key, "lucky_shift_double") == 0) g_tun.lucky_shift_double = fv;
+        }
+        else if (strcmp(section, "hexforge") == 0)
+        {
+            if      (strcmp(key, "cost") == 0)             g_tun.hexforge_cost = iv;
+            else if (strcmp(key, "damage_mult") == 0)      g_tun.hex_damage_mult = fv;
+            else if (strcmp(key, "mag_bonus_div") == 0)    g_tun.hex_mag_bonus_div = clampi(iv, 1, 10);
+            else if (strcmp(key, "reserve_mult") == 0)     g_tun.hex_reserve_mult = fv;
+            else if (strcmp(key, "rpm_mult") == 0)         g_tun.hex_rpm_mult = fv;
+            else if (strcmp(key, "reload_mult") == 0)      g_tun.hex_reload_mult = fv;
+            else if (strcmp(key, "fire_burn_dps") == 0)    g_tun.fire_burn_dps = fv;
+            else if (strcmp(key, "fire_burn_time") == 0)    g_tun.fire_burn_time = fv;
+            else if (strcmp(key, "fire_cone_range") == 0)  g_tun.fire_cone_range = fv;
+            else if (strcmp(key, "fire_cone_angle") == 0)  g_tun.fire_cone_angle = fv;
+            else if (strcmp(key, "deadwire_radius") == 0)  g_tun.deadwire_radius = fv;
+            else if (strcmp(key, "deadwire_share") == 0)   g_tun.deadwire_share = fv;
+            else if (strcmp(key, "greedy_pts_per_shot") == 0) g_tun.greedy_pts_per_shot = iv;
+        }
+        else if (strcmp(section, "runners") == 0)
+        {
+            if      (strcmp(key, "start_round") == 0)        g_tun.runner_start_round = iv;
+            else if (strcmp(key, "chance_base") == 0)        g_tun.runner_chance_base = fv;
+            else if (strcmp(key, "chance_per_round") == 0)   g_tun.runner_chance_per_round = fv;
+            else if (strcmp(key, "chance_max") == 0)         g_tun.runner_chance_max = fv;
+            else if (strcmp(key, "speed_min") == 0)          g_tun.runner_speed_min = fv;
+            else if (strcmp(key, "speed_max") == 0)          g_tun.runner_speed_max = fv;
+        }
+        else if (strcmp(section, "perks") == 0)
+        {
+            if      (strcmp(key, "bulwark_hits") == 0)         { g_tun.bulwark_hits[0] = iv; }
+            else if (strcmp(key, "bulwark_hits_single") == 0) g_tun.bulwark_hits[0] = iv;
+            else if (strcmp(key, "bulwark_hits_double") == 0) g_tun.bulwark_hits[1] = iv;
+            else if (strcmp(key, "quickfizz_reload_single") == 0) g_tun.quickfizz_reload[0] = fv;
+            else if (strcmp(key, "quickfizz_reload_double") == 0) g_tun.quickfizz_reload[1] = fv;
+            else if (strcmp(key, "twintrigger_rpm_single") == 0)  g_tun.twintrigger_rpm[0] = fv;
+            else if (strcmp(key, "twintrigger_rpm_double") == 0)  g_tun.twintrigger_rpm[1] = fv;
+            else if (strcmp(key, "mend_delay_single") == 0)   g_tun.mend_delay[0] = fv;
+            else if (strcmp(key, "mend_delay_double") == 0)   g_tun.mend_delay[1] = fv;
+            else if (strcmp(key, "mend_regen_time") == 0)     g_tun.mend_regen_time = fv;
+            else if (strcmp(key, "stams_sprint_single") == 0) g_tun.stams_sprint[0] = fv;
+            else if (strcmp(key, "stams_sprint_double") == 0) g_tun.stams_sprint[1] = fv;
+            else if (strcmp(key, "pointcrater_hit_single") == 0)  g_tun.pointcrater_hit_single = iv;
+            else if (strcmp(key, "pointcrater_kill_single") == 0) g_tun.pointcrater_kill_single = iv;
+            else if (strcmp(key, "secondwind_collapse_time") == 0) g_tun.secondwind_collapse_time = fv;
+            else if (strcmp(key, "hoarder_slots_single") == 0) g_tun.hoarder_slots[0] = iv;
+            else if (strcmp(key, "hoarder_slots_double") == 0) g_tun.hoarder_slots[1] = iv;
+            else if (strcmp(key, "hawkeye_head_single") == 0)  g_tun.hawkeye_head[0] = fv;
+            else if (strcmp(key, "hawkeye_head_double") == 0)  g_tun.hawkeye_head[1] = fv;
+            else if (strcmp(key, "hawkeye_spread_single") == 0) g_tun.hawkeye_spread[0] = fv;
+            else if (strcmp(key, "hawkeye_spread_double") == 0) g_tun.hawkeye_spread[1] = fv;
+        }
+        else if (strcmp(section, "powerups") == 0)
+        {
+            if      (strcmp(key, "drop_chance") == 0)          g_tun.powerup_drop_chance = fv;
+            else if (strcmp(key, "instakill_time") == 0)       g_tun.instakill_time = fv;
+            else if (strcmp(key, "weight_instakill") == 0)    g_tun.powerup_weight_instakill = iv;
+            else if (strcmp(key, "weight_maxammo") == 0)       g_tun.powerup_weight_maxammo = iv;
+            else if (strcmp(key, "weight_firesale") == 0)      g_tun.powerup_weight_firesale = iv;
+        }
+        else if (strcmp(section, "bodies") == 0)
+        {
+            if (strcmp(key, "default_level") == 0) g_tun.bodies_default_level = clampi(iv, 0, 6);
+        }
+    }
+    fclose(f);
+    TraceLog(LOG_INFO, "TUNABLES: loaded %s", path);
+}

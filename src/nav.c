@@ -375,8 +375,14 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
                     int nd = s_dist[nc * NAV_MAX_LEVELS + nl];
                     if (nd == NAV_INF) continue;
                     // match the zombie's height so we do not lure it onto
-                    // a ledge it cannot actually stand on
-                    if (fabsf(s_ground[nc][nl] - pos.y) > 1.0f) continue;
+                    // a ledge it cannot actually stand on. Levels BELOW the
+                    // feet within the legal drop are fine: a zombie on a
+                    // bunker roof above the player has INF distance up top
+                    // (the player-rooted field cannot climb up to it), and
+                    // the only escape is to fall off the edge toward the
+                    // trench floor - which the physics allows.
+                    float gd = s_ground[nc][nl] - pos.y;
+                    if (gd > 1.0f || gd < -NAV_MAX_DROP) continue;
                     // must be reachable in a straight line - the nearest
                     // reached cell is often on the far side of the wall the
                     // zombie is pressed against

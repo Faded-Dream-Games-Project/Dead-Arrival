@@ -252,17 +252,19 @@ bool map_load(GameMap *m, const char *path)
         }
         else if (strcmp(key, "perk") == 0)
         {
-            // perk = x y z type   (quick | double | speed | jugg)
+            // perk = x y z perk_id   (id from assets/perks.cfg, e.g. bulwark)
             if (cfg_floats(value, fv, 3) == 3 && m->perk_count < MAX_PERKS)
             {
-                PerkType t = PERK_QUICK;
                 const char *sp = strrchr(value, ' ');
-                const char *type = sp ? sp + 1 : value;
-                if      (strcmp(type, "double") == 0) t = PERK_DOUBLE;
-                else if (strcmp(type, "speed")  == 0) t = PERK_SPEED;
-                else if (strcmp(type, "jugg")   == 0) t = PERK_JUGG;
-                else if (strcmp(type, "quick")  != 0)
-                    TraceLog(LOG_WARNING, "MAP %s:%d: unknown perk type '%s'", m->file, lineno, type);
+                char id[64] = "";
+                if (sp) snprintf(id, sizeof(id), "%s", sp + 1);
+                int t = perks_find(id);
+                if (t < 0)
+                {
+                    TraceLog(LOG_WARNING, "MAP %s:%d: unknown perk id '%s'",
+                             m->file, lineno, id);
+                    continue;
+                }
                 PerkMachine *p = &m->perks[m->perk_count++];
                 p->pos = (Vector3){ fv[0], fv[1], fv[2] };
                 p->type = t;
