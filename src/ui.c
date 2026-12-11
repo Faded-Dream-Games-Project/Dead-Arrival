@@ -69,7 +69,20 @@ static void menu_nav(int total)
 // 4 invert Y, 5 show fps, 6 fullscreen, 7 back)
 // ---------------------------------------------------------------------------
 enum { SET_ROW_SENS = 0, SET_ROW_FOV, SET_ROW_MASTER, SET_ROW_SFX,
-       SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_FULLSCREEN, SET_ROW_BACK, SET_ROWS };
+       SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_FULLSCREEN, SET_ROW_BODIES,
+       SET_ROW_BACK, SET_ROWS };
+
+static const char *bodies_level_name(int lvl)
+{
+    switch (lvl)
+    {
+        case 0: return "NONE";
+        case 1: return "FEW";
+        case 2: return "NORMAL";
+        case 3: return "MANY";
+        default: return "HORDE";
+    }
+}
 
 static void settings_apply_fullscreen(void)
 {
@@ -96,6 +109,16 @@ static void settings_adjust(int row, int dir)
             break;
         case SET_ROW_INVERT:     if (dir != 0) g_settings.invert_y = !g_settings.invert_y; break;
         case SET_ROW_FPS:        if (dir != 0) g_settings.show_fps = !g_settings.show_fps; break;
+        case SET_ROW_BODIES:
+            if (dir != 0)
+            {
+                int b = g_settings.bodies;
+                if (b < 0) b = corpses_level();       // first touch: from default
+                b = clampi(b + dir, 0, 4);
+                g_settings.bodies = b;
+                corpses_set_level(b);
+            }
+            break;
         case SET_ROW_FULLSCREEN:
             if (dir != 0)
             {
@@ -259,7 +282,7 @@ void ui_draw(void)
 
             Rectangle r = { W / 2.0f - 160, H / 2 - 40.0f, 320, 46 };
             const char *items[5] = {
-                "SOLO",
+                "SINGLE PLAYER",
                 "MULTIPLAYER  [COMING SOON]",
                 "SETTINGS",
                 "EXTRAS",
@@ -338,6 +361,10 @@ void ui_draw(void)
             snprintf(rows[SET_ROW_INVERT], 64, "Invert mouse Y      < %s >", g_settings.invert_y ? "ON" : "OFF");
             snprintf(rows[SET_ROW_FPS], 64, "Show FPS            < %s >", g_settings.show_fps ? "ON" : "OFF");
             snprintf(rows[SET_ROW_FULLSCREEN], 64, "Fullscreen          < %s >", g_settings.fullscreen ? "ON" : "OFF");
+            {
+                int bl = g_settings.bodies >= 0 ? g_settings.bodies : corpses_level();
+                snprintf(rows[SET_ROW_BODIES], 64, "Bodies              < %s >", bodies_level_name(bl));
+            }
             snprintf(rows[SET_ROW_BACK], 64, "BACK  (settings save automatically)");
 
             Vector2 m = GetMousePosition();
@@ -396,7 +423,7 @@ void ui_draw(void)
             draw_centered_text("PAUSED", H / 2 - 170, 44, RAYWHITE);
 
             Rectangle r = { W / 2.0f - 140, H / 2 - 70.0f, 280, 46 };
-            const char *items[4] = { "RESUME", "SETTINGS", "QUIT TO MENU", "EXIT GAME" };
+            const char *items[4] = { "RESUME THE CARNAGE", "SETTINGS", "QUIT TO MENU", "EXIT GAME" };
             for (int i = 0; i < 4; i++)
             {
                 if (ui_button(items[i], r, true, i, 4))

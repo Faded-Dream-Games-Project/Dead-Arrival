@@ -138,6 +138,9 @@ typedef struct Settings {
     float volume_sfx;       // 0..1
     bool  fullscreen;
     bool  show_fps;
+    int   bodies;           // 0 none .. 4 horde (persistent corpses)
+    int   difficulty;       // 0 normal, 1 hard (Snow Drop hard mode)
+    int   key_shake;        // flashlight-shake key (rebindable)
 } Settings;
 
 void settings_load(Settings *s);
