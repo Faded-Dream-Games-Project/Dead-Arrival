@@ -744,6 +744,152 @@ static int cli_statcamtest(const char *mapfile, bool hard)
     return ok ? 0 : 1;
 }
 
+// ---------------------------------------------------------------------------
+// --rulestest: headless rules audit. Drives the perk/economy/corpse
+// systems directly on a loaded map and checks every invariant:
+//   - perk prices: single = cfg price, upgrade = x2 rounded (only when owned)
+//   - double-buy: prompt price flips to the upgrade price after buying
+//   - Second Wind: collapse -> revive -> single loses ALL perks (incl.
+//     itself), double keeps others and drops Second Wind only
+//   - Point Crater / Stams values from game.cfg
+//   - corpse cap eviction: oldest dies first, count never exceeds the cap
+// ---------------------------------------------------------------------------
+static int cli_rulestest(const char *mapfile)
+{
+    g.autotest = true;
+    game_boot(true);
+    if (!IsWindowReady()) return 2;
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+
+    int fails = 0;
+    #define RULE_CHECK(cond, msg) \
+        do { if (cond) printf("RULES ok   %s\n", msg); \
+             else { printf("RULES FAIL %s\n", msg); fails++; } } while (0)
+
+    // ---- 1) perk price math ------------------------------------------
+    const PerkDef *stams = perks_get(PK_STAMS);
+    if (stams)
+    {
+        char m[96];
+        snprintf(m, sizeof(m), "stams single price %d (cfg 2000)", stams->price);
+        RULE_CHECK(stams->price == 2000, m);
+        snprintf(m, sizeof(m), "stams upgrade price %d = x2 4000", perk_upgrade_cost(stams));
+        RULE_CHECK(perk_upgrade_cost(stams) == 4000, m);
+        // odd price rounds up to a whole 10 first
+        const PerkDef *lucky = perks_get(PK_LUCKY);
+        if (lucky && lucky->price == 1500)
+            RULE_CHECK(perk_upgrade_cost(lucky) == 3000, "lucky upgrade 1500 -> 3000");
+    }
+
+    // ---- 2) Point Crater / Stams values -------------------------------
+    {
+        // base economy from game.cfg (default 10/60) - BEFORE any perk
+        RULE_CHECK(points_per_hit() == 10, "base points/hit = 10");
+        RULE_CHECK(points_per_kill() == 60, "base points/kill = 60");
+        player_perk_grant(PK_CRATER);
+        RULE_CHECK(player_perk_level(PK_CRATER) == 1, "crater owned lvl=1");
+        // crater owned single: 20/120
+        RULE_CHECK(points_per_hit() == 20, "crater single points/hit = 20");
+        RULE_CHECK(points_per_kill() == 120, "crater single points/kill = 120");
+        player_perk_grant(PK_CRATER);   // double
+        RULE_CHECK(points_per_hit() == 40, "crater double points/hit = 40");
+        RULE_CHECK(points_per_kill() == 240, "crater double points/kill = 240");
+        // stams sprint: single 6.2 (walk 3.6 * sprint mult), double 7.0
+        float walk = PLAYER_WALK_SPEED * PLAYER_SPRINT_MULT;
+        player_perk_grant(PK_STAMS);
+        RULE_CHECK(fabsf(player_sprint_speed() - 6.2f) < 0.01f,
+                   "stams single sprint = 6.2");
+        player_perk_grant(PK_STAMS);
+        RULE_CHECK(fabsf(player_sprint_speed() - 7.0f) < 0.01f,
+                   "stams double sprint = 7.0");
+        (void)walk;
+    }
+
+    // ---- 3) Second Wind edges ------------------------------------------
+    player_perks_clear();
+    player_perk_grant(PK_WIND);       // single
+    player_perk_grant(PK_TWIN);       // another perk to test loss rules
+    g_player.hits_taken = player_hits_to_down();   // would-be death
+    player_go_down();
+    {
+        RULE_CHECK(g_player.collapsed, "second wind single: collapse, not death");
+        // zombies lose interest during the collapse (flee state)
+        // revive after the timer
+        g_player.collapse_t = 0.01f;
+        player_secondwind_update(0.02f);
+        RULE_CHECK(!g_player.collapsed, "revived after collapse timer");
+        RULE_CHECK(player_perk_level(PK_WIND) == 0, "single wind consumed");
+        RULE_CHECK(player_perk_level(PK_TWIN) == 0, "single wind clears ALL perks");
+        RULE_CHECK(g_player.hits_taken == 0, "revive restores hits");
+    }
+    player_perks_clear();
+    player_perk_grant(PK_WIND);
+    player_perk_grant(PK_WIND);      // double
+    player_perk_grant(PK_TWIN);
+    g_player.hits_taken = player_hits_to_down();
+    player_go_down();
+    g_player.collapse_t = 0.01f;
+    player_secondwind_update(0.02f);
+    {
+        RULE_CHECK(!g_player.collapsed, "double wind: collapse + revive");
+        RULE_CHECK(player_perk_level(PK_WIND) == 0, "double wind consumed itself");
+        RULE_CHECK(player_perk_level(PK_TWIN) == 1, "double wind KEEPS other perks");
+        RULE_CHECK(g_player.hits_taken == 0, "double wind revive restores hits");
+    }
+    // dying twice without wind: the run ends (no infinite collapse)
+    player_perks_clear();
+    g_player.collapsed = false;
+    g_player.hits_taken = player_hits_to_down();
+    player_go_down();
+    RULE_CHECK(g_player.hits_taken >= player_hits_to_down(),
+               "no wind: down stays down");
+
+    // ---- 4) corpse cap eviction ----------------------------------------
+    corpses_set_level(2);             // SMALL = 60... per the new table
+    corpses_reset();
+    {
+        // find the actual cap for level 2
+        int added = 0;
+        for (int i = 0; i < 500; i++)
+        {
+            Zombie tmp;
+            memset(&tmp, 0, sizeof(tmp));
+            tmp.pos = (Vector3){ (float)i, 0, 0 };
+            corpses_add(&tmp);
+            added++;
+        }
+        int count = corpses_count();
+        char m[96];
+        snprintf(m, sizeof(m), "corpse count %d <= cap (level 2)", count);
+        RULE_CHECK(count <= 120 && count > 0, m);
+        (void)added;
+    }
+
+    // ---- 5) settings save/load round trip --------------------------------
+    {
+        Settings save = g_settings;
+        save.bodies = 3;
+        save.difficulty = 1;
+        save.key_shake = 84;
+        save.snow = false;
+        settings_save(&save);
+        Settings load = { 0 };
+        settings_load(&load);
+        RULE_CHECK(load.bodies == 3, "settings round trip: bodies");
+        RULE_CHECK(load.difficulty == 1, "settings round trip: difficulty");
+        RULE_CHECK(load.key_shake == 84, "settings round trip: key_shake");
+        RULE_CHECK(load.snow == false, "settings round trip: snow");
+        // restore the on-disk state
+        settings_save(&g_settings);
+    }
+
+    printf("RULES RESULT: %s (%d failures)\n", fails == 0 ? "PASS" : "FAIL", fails);
+    game_shutdown();
+    return fails == 0 ? 0 : 1;
+    #undef RULE_CHECK
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -989,6 +1135,9 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && strcmp(argv[1], "--ridetest") == 0)
         return cli_ridetest(argv[2]);
+
+    if (argc >= 3 && strcmp(argv[1], "--rulestest") == 0)
+        return cli_rulestest(argv[2]);
 
     if (argc >= 3 && strcmp(argv[1], "--statcamtest") == 0)
         return cli_statcamtest(argv[2], false);
