@@ -267,6 +267,12 @@ void ui_update(void)
                 }
                 if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE))
                     game_end_to_menu();
+                // after the full camera tour the run restarts on its own
+                if (g.stats_t >= RUNEND_CAM_TIME)
+                {
+                    g.restart_available = false;
+                    game_restart_map();
+                }
             }
             else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
                      IsKeyPressed(KEY_ESCAPE))
@@ -518,15 +524,38 @@ void ui_draw(void)
 
             if (orbit)
             {
-                // orbit the death spot: camera circles above the player
-                // so the battlefield (and the horde) stays visible
-                float a = g.stats_t * 0.35f;
-                float r = 9.0f;
-                Vector3 c = g_player.pos;
-                g_camera.position.x = c.x + cosf(a) * r;
-                g_camera.position.z = c.z + sinf(a) * r;
-                g_camera.position.y = c.y + 5.5f;
-                g_camera.target = c;
+                // POI cutting: every few seconds the camera jumps to a new
+                // point of interest - the active mystery box, each perk
+                // machine, spawn points - panning slowly across it
+                Vector3 pois[24];
+                int np = 0;
+                // the active mystery box location(s)
+                for (int i = 0; i < g.map.mbox_count && np < 24; i++)
+                    if (g_mbox[i].active || firesale_active())
+                        pois[np++] = g.map.mboxes[i].pos;
+                // every perk machine
+                for (int i = 0; i < g.map.perk_count && np < 24; i++)
+                    pois[np++] = g.map.perks[i].pos;
+                // the Hexforge machine
+                if (g.map.has_pap && np < 24)
+                    pois[np++] = g.map.pap_pos;
+                // spawn points (zombie entry landmarks)
+                for (int i = 0; i < g.map.spawn_count && np < 24; i += 2)
+                    pois[np++] = g.map.spawns[i].pos;
+                // the death spot is always the last POI
+                if (np < 24) pois[np++] = g_player.pos;
+
+                float cut_len = RUNEND_CAM_TIME / 8.0f;    // 8 cuts over 30s
+                int cut = (int)(g.stats_t / cut_len);
+                float cut_t = (g.stats_t - cut * cut_len) / cut_len;
+
+                Vector3 poi = (np > 0) ? pois[cut % np] : g_player.pos;
+                // slow pan across the POI + a pull-back
+                float pan = cut_t * 3.0f;
+                g_camera.position.x = poi.x + 7.0f + pan;
+                g_camera.position.y = poi.y + 4.2f;
+                g_camera.position.z = poi.z + 7.0f - pan * 0.5f;
+                g_camera.target = poi;
 
                 // keep the world alive under the camera
                 DrawRectangle(0, 0, W, H, (Color){ 20, 0, 0, 90 });

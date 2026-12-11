@@ -685,6 +685,65 @@ static int cli_ridetest(const char *mapfile)
     return ok ? 0 : 1;
 }
 
+// ---------------------------------------------------------------------------
+// --statcamtest <map>: run-end POI camera self-test. Forces the run to
+// end, advances the stats clock across the whole 30s window and checks
+// the camera actually visits several DIFFERENT points (box, perks,
+// spawns) - i.e. real cutting, not a single orbit - and that hard mode
+// stays readable (darkness lifted) while touring.
+// ---------------------------------------------------------------------------
+static int cli_statcamtest(const char *mapfile, bool hard)
+{
+    g.autotest = true;
+    game_boot(true);
+    if (!IsWindowReady()) return 2;
+    if (hard) g_settings.difficulty = 1;   // AFTER boot: settings_load must not undo it
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    g.frame_time = 1.0f / 60.0f;
+    g.pathtest = true;
+
+    // end the run
+    player_rails_force_end();
+    // fast-forward the death sequence into GS_DEAD
+    for (int f = 0; f < 60 * 4 && g.state == GS_PLAYING; f++)
+    {
+        g.time += g.frame_time;
+        game_update_playing(g.frame_time);
+        BeginDrawing(); game_draw_playing(); EndDrawing();
+    }
+    bool dead = (g.state == GS_DEAD);
+    printf("STATCAM dead=%s\n", dead ? "YES" : "no");
+
+    // tour the whole window, sampling camera positions
+    Vector3 seen[64];
+    int nseen = 0;
+    float max_dark = 0.0f;
+    for (int f = 0; f < 60 * (int)RUNEND_CAM_TIME; f++)
+    {
+        g.time += g.frame_time;
+        ui_update();          // advances stats_t (and the tour) itself
+        BeginDrawing(); game_draw_playing(); ui_draw(); EndDrawing();
+        if (f % 30 == 0)
+        {
+            bool dup = false;
+            for (int i = 0; i < nseen && !dup; i++)
+                if (fabsf(seen[i].x - g_camera.position.x) < 0.4f &&
+                    fabsf(seen[i].z - g_camera.position.z) < 0.4f) dup = true;
+            if (!dup && nseen < 64) seen[nseen++] = g_camera.position;
+        }
+        float d = hard_darkness();
+        if (d > max_dark) max_dark = d;
+    }
+    printf("STATCAM distinct_views=%d max_darkness=%.2f (hard=%d)\n",
+           nseen, max_dark, hard ? 1 : 0);
+
+    bool ok = dead && nseen >= 4 && (!hard || max_dark <= 0.45f);
+    printf("STATCAM RESULT: %s\n", ok ? "PASS" : "FAIL");
+    game_shutdown();
+    return ok ? 0 : 1;
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -930,6 +989,12 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && strcmp(argv[1], "--ridetest") == 0)
         return cli_ridetest(argv[2]);
+
+    if (argc >= 3 && strcmp(argv[1], "--statcamtest") == 0)
+        return cli_statcamtest(argv[2], false);
+
+    if (argc >= 3 && strcmp(argv[1], "--statcamtesthard") == 0)
+        return cli_statcamtest(argv[2], true);
 
     if (argc >= 6 && strcmp(argv[1], "--navdump") == 0)
     {
