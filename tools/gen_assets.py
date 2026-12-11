@@ -254,6 +254,35 @@ def tex_pap(size):
     d.text((size // 2 - 11, 3 * size // 4), "P", fill=hot)
     return img
 
+def tex_hexforge(size):
+    """Hexforge: dark iron press with a witch-orange hex core."""
+    img = blend(noise_image(size, (40, 36, 46), 10, 95),
+                value_noise(size, 7, 96), 0.5)
+    d = ImageDraw.Draw(img)
+    # iron plates + rivets
+    d.rectangle([6, 6, size - 7, size - 7], outline=(22, 20, 26), width=8)
+    for x in (6, size // 2, size - 7):
+        d.line([(x, 6), (x, size - 7)], fill=(54, 50, 58), width=3)
+    r = random.Random(97)
+    for _ in range(24):
+        rx, ry = r.randint(14, size - 15), r.randint(14, size - 15)
+        d.ellipse([rx - 3, ry - 3, rx + 3, ry + 3], fill=(66, 62, 70))
+    # hexagonal core window with molten rim
+    hex_hot = (255, 150, 40)
+    cx, cy = size // 2, size // 2 - 8
+    import math as _m
+    pts = [(cx + 56 * _m.cos(_m.pi / 3 * i - _m.pi / 6),
+            cy + 56 * _m.sin(_m.pi / 3 * i - _m.pi / 6)) for i in range(6)]
+    d.polygon(pts, fill=(28, 12, 6))
+    inner = [((px + cx) / 2, (py + cy) / 2) for px, py in pts]
+    d.polygon(inner, outline=hex_hot, width=5)
+    for i in range(3):   # pulsing core bars
+        yy = cy - 18 + i * 18
+        d.line([(cx - 30, yy), (cx + 30, yy)],
+               fill=(255, 190, 90) if i % 2 else hex_hot, width=5)
+    d.text((size // 2 - 11, 3 * size // 4), "X", fill=hex_hot)
+    return img
+
 def tex_door(size):
     """Buyable door: heavy planks with iron bands."""
     img = tex_wood(size, (96, 72, 48), 128, (48, 34, 22), vertical=True, seed=94)
@@ -314,10 +343,22 @@ def gen_textures():
     out["mystery_box"]  = tex_mystery_box(S)
 
     # perk machines (panel, glow, letter)
-    out["perk_quick"]  = tex_perk_machine(S, (36, 70, 92),  (120, 220, 255), "Q", 71)
-    out["perk_double"] = tex_perk_machine(S, (110, 62, 22), (255, 170, 70),  "D", 72)
-    out["perk_speed"]  = tex_perk_machine(S, (34, 88, 44),  (130, 235, 140), "S", 73)
-    out["perk_jugg"]   = tex_perk_machine(S, (104, 30, 30), (255, 90, 80),   "J", 74)
+    out["perk_mend"]    = tex_perk_machine(S, (36, 70, 92),  (120, 220, 255), "M", 71)
+    out["perk_twin"]    = tex_perk_machine(S, (110, 62, 22), (255, 170, 70),  "T", 72)
+    out["perk_quicks"]  = tex_perk_machine(S, (34, 88, 44),  (130, 235, 140), "Q", 73)
+    out["perk_bulwark"] = tex_perk_machine(S, (104, 30, 30), (255, 90, 80),   "B", 74)
+    out["perk_stams"]   = tex_perk_machine(S, (58, 40, 104), (200, 120, 255), "S", 175)
+    out["perk_crater"]  = tex_perk_machine(S, (100, 84, 20), (255, 220, 90),  "P", 176)
+    out["perk_lucky"]   = tex_perk_machine(S, (18, 88, 66),  (120, 255, 180), "L", 177)
+    out["perk_wind"]    = tex_perk_machine(S, (40, 78, 120), (150, 200, 255), "W", 178)
+    out["perk_hoarder"] = tex_perk_machine(S, (92, 72, 36),  (255, 200, 120), "H", 179)
+    out["perk_hawkeye"] = tex_perk_machine(S, (70, 24, 70), (255, 120, 255), "E", 180)
+    # legacy ids kept so older maps/mods still resolve
+    out["perk_quick"]  = out["perk_mend"]
+    out["perk_double"] = out["perk_twin"]
+    out["perk_speed"]  = out["perk_quicks"]
+    out["perk_jugg"]   = out["perk_bulwark"]
+    out["hexforge"]    = tex_hexforge(S)
     out["pap"]         = tex_pap(S)
     out["door"]        = tex_door(S)
 
@@ -599,8 +640,10 @@ def main():
              "roof_stone", "floor_stone", "floor_grass", "floor_mud", "trench_wall",
              "grave_dirt", "sandbag", "curtain_red", "seat_red", "bark_dark",
              "leaves_dark", "headstone", "zombie_skin", "zombie_cloth",
-             "wallbuy_chalk", "mystery_box", "perk_quick", "perk_double",
-             "perk_speed", "perk_jugg", "pap", "door"]
+             "wallbuy_chalk", "mystery_box", "perk_mend", "perk_twin",
+             "perk_quicks", "perk_bulwark", "perk_stams", "perk_crater",
+             "perk_lucky", "perk_wind", "perk_hoarder", "perk_hawkeye",
+             "hexforge", "pap", "door"]
     snds = ["shot_pistol", "shot_smg", "shot_rifle", "shot_ar", "shot_shotgun",
             "shot_sniper", "shot_lmg", "shot_special", "reload", "reload_end",
             "dry_fire", "weapon_switch", "knife", "knife_hit", "hitmarker",

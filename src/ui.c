@@ -500,22 +500,34 @@ void ui_draw_hud(void)
         int aw = MeasureText(buf, 36);
         DrawText(buf, W - aw - 26, H - 60, 36,
                  s->ammo == 0 ? (Color){ 230, 60, 60, 255 } : RAYWHITE);
-        char nbuf[64];
+        char nbuf[80];
         weapon_display_name(s, nbuf, sizeof(nbuf));
         int nw = MeasureText(nbuf, 18);
-        DrawText(nbuf, W - nw - 26, H - 20, 18, (Color){ 170, 170, 176, 255 });
-
-        // second slot indicator
-        if (g_player.slots[1 - g_player.cur_slot].def >= 0)
+        // Hexforged names glow in the variant's colour
+        Color name_col = (Color){ 170, 170, 176, 255 };
+        if (s->upgraded)
         {
-            const WeaponDef *od = weapons_get(g_player.slots[1 - g_player.cur_slot].def);
-            if (od)
-            {
-                snprintf(buf, sizeof(buf), "[%d] %s%s", 1 - g_player.cur_slot + 1,
-                         g_player.slots[1 - g_player.cur_slot].upgraded ? "* " : "", od->name);
-                int ow = MeasureText(buf, 14);
-                DrawText(buf, W - ow - 26, H - 84, 14, (Color){ 130, 130, 136, 255 });
-            }
+            Color vc = hexforge_variant_color(s->variant);
+            float pulse = 0.75f + 0.25f * sinf(g.time * 4.0f);
+            name_col = (Color){ (unsigned char)(vc.r * pulse),
+                                (unsigned char)(vc.g * pulse),
+                                (unsigned char)(vc.b * pulse), 255 };
+        }
+        DrawText(nbuf, W - nw - 26, H - 20, 18, name_col);
+
+        // other slots indicator (up to Hoarder's Hooch count)
+        for (int i = 0; i < g_player.slot_count; i++)
+        {
+            if (i == g_player.cur_slot) continue;
+            if (g_player.slots[i].def < 0) continue;
+            const WeaponDef *od = weapons_get(g_player.slots[i].def);
+            if (!od) continue;
+            snprintf(buf, sizeof(buf), "[%d] %s%s", i + 1,
+                     g_player.slots[i].upgraded ? "* " : "", od->name);
+            int ow = MeasureText(buf, 14);
+            // stack the carried weapons above the ammo counter
+            DrawText(buf, W - ow - 26, H - 84 - (i > 1 ? 16 : 0), 14,
+                     (Color){ 130, 130, 136, 255 });
         }
 
         // reload bar

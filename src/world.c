@@ -260,13 +260,13 @@ void world_draw(const GameMap *m)
         DrawCubeWires(at, 0.98f, 2.08f, 0.68f, glow);
     }
 
-    // ---- Pack-a-Punch machine ----
+    // ---- Hexforge machine (replaces Pack-a-Punch) ----
     if (m->has_pap)
     {
         Vector3 at = { m->pap_pos.x, m->pap_pos.y + 1.1f, m->pap_pos.z };
-        draw_textured_box(at, (Vector3){ 1.3f, 2.2f, 0.8f }, assets_tex("pap"), WHITE);
+        draw_textured_box(at, (Vector3){ 1.3f, 2.2f, 0.8f }, assets_tex("hexforge"), WHITE);
         float pulse = 0.5f + 0.5f * sinf(g.time * 3.2f);
-        Color glow = { 255, 180, 60, (unsigned char)(100 + 120 * pulse) };
+        Color glow = { 255, 150, 40, (unsigned char)(100 + 120 * pulse) };
         DrawCubeWires(at, 1.38f, 2.28f, 0.88f, glow);
     }
 
