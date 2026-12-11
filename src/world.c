@@ -301,23 +301,31 @@ void world_draw(const GameMap *m)
             DrawCube(glow, 0.02f, 0.7f, 1.0f, glow_col);
     }
 
-    // ---- mystery boxes ----
+    // ---- mystery boxes (only the location that currently holds the box;
+    //      during a Fire Sale every location shows one) ----
     Texture2D *box_tex = assets_tex("mystery_box");
     for (int i = 0; i < m->mbox_count; i++)
     {
         const MysteryBoxLoc *loc = &m->mboxes[i];
         MysteryBoxState *st = &g_mbox[i];
+        bool show = st->active || firesale_active();
+        if (!show) continue;
 
         // box body
         draw_textured_box(loc->pos, (Vector3){ 1.1f, 0.7f, 0.75f }, box_tex, WHITE);
 
         // beacon: bobbing glowing shard in a wire cage above the box, so the
-        // box reads as special/interactable from anywhere on the map
+        // box reads as special/interactable from anywhere on the map.
+        // Fire Sale beacons burn orange so every box is easy to spot.
+        Color beacon_wire = firesale_active()
+            ? (Color){ 255, 160, 60, 255 } : (Color){ 90, 200, 255, 255 };
+        Color beacon_core = firesale_active()
+            ? (Color){ 255, 200, 120, 255 } : (Color){ 150, 220, 255, 255 };
         {
             float bob = 0.10f * sinf(g.time * 2.2f + i * 1.3f);
             Vector3 at = { loc->pos.x, loc->pos.y + 1.15f + bob, loc->pos.z };
-            DrawCubeWires(at, 0.55f, 1.1f, 0.55f, (Color){ 90, 200, 255, 255 });
-            DrawCube(at, 0.16f, 0.30f, 0.16f, (Color){ 150, 220, 255, 255 });
+            DrawCubeWires(at, 0.55f, 1.1f, 0.55f, beacon_wire);
+            DrawCube(at, 0.16f, 0.30f, 0.16f, beacon_core);
         }
 
         // glowing seam when active

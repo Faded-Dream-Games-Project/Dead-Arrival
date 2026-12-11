@@ -635,6 +635,24 @@ void particles_spawn_debris(Vector3 at, int n);
 void world_init(void);
 void world_reset_boxes(void);       // random mystery box start location
 int  hexforge_roll_variant(bool is_auto);   // Hexforge variant roll
+
+// corpses (corpses.c) - "Bodies" setting: persistent dead zombies
+void corpses_reset(void);
+void corpses_add(const Zombie *z);
+void corpses_update(float dt);
+void corpses_draw(void);
+int  corpses_count(void);
+void corpses_set_level(int level);   // 0 none .. 4 horde
+int  corpses_level(void);
+
+// power-up drops (powerups.c)
+void powerups_reset(void);
+void powerups_maybe_drop(Vector3 at);   // called on zombie death
+void powerups_update(float dt);
+void powerups_draw(void);
+const char *powerup_name(int kind);
+Color powerup_color(int kind);
+bool instakill_active(void);   // Hexforge variant roll
 void world_unload(void);
 void world_draw(const GameMap *m);
 void world_update(float dt);
@@ -654,6 +672,10 @@ extern MysteryBoxState g_mbox[MAX_MYSTERY_BOXES];
 int  box_cost_now(void);
 void box_start_roll(int idx);
 bool box_nearest(float max_dist, int *out_idx, Vector3 *out_pos);
+bool firesale_active(void);
+float firesale_time_left(void);
+void firesale_start(void);
+void firesale_update(float dt);
 
 // ---------------------------------------------------------------------------
 // UI & game flow

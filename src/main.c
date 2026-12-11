@@ -26,6 +26,9 @@ void game_start_map(const char *file)
     world_reset_boxes();   // mystery box starts at a random location
     particles_reset();
     zombies_reset();
+    powerups_reset();
+    corpses_reset();
+    corpses_set_level(corpses_level());
     nav_build(&g.map);      // walkability grid for zombie pathfinding
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
@@ -76,6 +79,8 @@ void game_update_playing(float dt)
     zombies_update(dt, g_player.hp > 0);
     world_update(dt);
     particles_update(dt);
+    powerups_update(dt);
+    corpses_update(dt);
 }
 
 void game_draw_playing(void)
@@ -84,8 +89,10 @@ void game_draw_playing(void)
 
     BeginMode3D(g_camera);
         world_draw(&g.map);
+        corpses_draw();
         zombies_draw();
         player_draw_grenades();
+        powerups_draw();
         particles_draw();
         player_draw_viewmodel(g.frame_time);
     EndMode3D();

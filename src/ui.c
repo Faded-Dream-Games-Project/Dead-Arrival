@@ -481,6 +481,33 @@ void ui_draw_hud(void)
         }
     }
 
+    // ---- power-up banners (top center, under the round) ----
+    {
+        int by = 26;
+        if (instakill_active())
+        {
+            const char *txt = "INSTAKILL";
+            int tw = MeasureText(txt, 22);
+            DrawText(txt, W / 2 - tw / 2, by, 22, (Color){ 255, 70, 60, 255 });
+            by += 26;
+        }
+        if (firesale_active())
+        {
+            char fs[64];
+            snprintf(fs, sizeof(fs), "FIRE SALE  [%d]", box_cost_now());
+            int tw = MeasureText(fs, 22);
+            DrawText(fs, W / 2 - tw / 2, by, 22, (Color){ 255, 180, 40, 255 });
+            by += 26;
+        }
+        // Bodies warning: corpse cap nearly reached (perf hint)
+        if (corpses_level() >= 3 && corpses_count() > 48)
+        {
+            const char *txt = "many bodies on the floor";
+            int tw = MeasureText(txt, 14);
+            DrawText(txt, W / 2 - tw / 2, by, 14, (Color){ 200, 170, 120, 200 });
+        }
+    }
+
     // ---- grenades (next to ammo, bottom right) ----
     if (g_player.grenades > 0)
     {

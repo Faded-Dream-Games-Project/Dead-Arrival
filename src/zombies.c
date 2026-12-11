@@ -695,6 +695,8 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
     Zombie *z = &g_zombies[index];
     if (!z->active || z->state == ZSTATE_DYING) return;
 
+    // Instakill power-up: any damage kills
+    if (instakill_active()) dmg = z->hp + 1.0f;
     z->hp -= dmg;
     z->hit_flash = 1.0f;
     particles_spawn_blood(at, headshot ? 10 : 6);
@@ -711,6 +713,12 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
         particles_spawn_blood((Vector3){ z->pos.x, z->pos.y + 1.0f, z->pos.z }, 14);
         sfx_play_at("zombie_death", z->pos, 0.8f);
         if (headshot) sfx_play_at("headshot", at, 0.7f);
+
+        // Snow Drop: chance to drop a power-up at the corpse
+        powerups_maybe_drop(z->pos);
+
+        // remember the corpse for the Bodies setting
+        corpses_add(z);
     }
 }
 
