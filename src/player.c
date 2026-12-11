@@ -518,6 +518,10 @@ void player_fire_current(void)
             zombies_damage(hits[h].index, final,
                            Vector3Add(ray.position, Vector3Scale(d, hits[h].dist)),
                            hits[h].head, &killed, &kpos);
+            // Coldner: the shot freezes the target solid for a moment,
+            // then it moves again at a crawl while thawing
+            if (def->freeze)
+                zombies_apply_freeze(hits[h].index);
             remaining--;
             dmg *= 0.7f;    // falloff through each body
             any_hit = true;

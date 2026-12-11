@@ -954,3 +954,15 @@ void zombies_apply_firecone(Vector3 from, Vector3 dir)
         particles_spawn_sparks(Vector3Add(mid, (Vector3){ frand_range(-0.3f, 0.3f),
             frand_range(0.2f, 1.4f), frand_range(-0.3f, 0.3f) }), 3);
 }
+
+// Coldner: freeze the zombie solid; it thaws to a slow crawl, then normal
+void zombies_apply_freeze(int idx)
+{
+    if (idx < 0 || idx >= MAX_ZOMBIES) return;
+    Zombie *z = &g_zombies[idx];
+    if (!z->active || z->state == ZSTATE_DYING) return;
+    z->frozen_t = 1.6f;       // solid stop
+    z->slow_t   = 4.0f;       // crawl after thaw
+    z->hit_flash = fmaxf(z->hit_flash, 0.25f);
+    particles_spawn_sparks((Vector3){ z->pos.x, z->pos.y + 0.9f, z->pos.z }, 6);
+}

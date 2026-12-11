@@ -184,6 +184,7 @@ typedef struct WeaponDef {
     Color tint;             // viewmodel tint
     float vm_len;           // viewmodel length (m)
     float vm_barrel;        // barrel thickness
+    bool freeze;            // Coldner: bullets freeze zombies solid
 } WeaponDef;
 
 // Hexforge variants: rolled when packing a weapon; a repack rerolls
@@ -597,6 +598,7 @@ void game_explode_at(Vector3 pos);              // grenade detonation (AoE)
 void zombies_apply_explosion(Vector3 pos, float radius, float max_damage);
 void zombies_apply_deadwire(Vector3 at, float hit_dmg);   // Hexforge: Dead Wire
 void zombies_apply_firecone(Vector3 from, Vector3 dir);   // Hexforge: Fire Breather
+void zombies_apply_freeze(int idx);                        // Coldner
 
 // ---------------------------------------------------------------------------
 // Particles
