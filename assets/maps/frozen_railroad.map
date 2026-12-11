@@ -52,8 +52,9 @@ box = -6 -2.45 9.4 6 0.1 1.0 floor_concrete
 # ============================================================================
 # SUBWAY: the platform level (floor top at -2.6, ceiling at 0)
 # ============================================================================
-# ---- platform slab (the walkable station floor) ----
-box = 0 -3.1 0 24 0.5 40 floor_concrete
+# ---- platform slab (the walkable station floor; ends at the track lip,
+#      the track bed trench is open to the east of x=6) ----
+box = -3 -3.1 0 18 0.5 40 floor_concrete
 # ---- platform ceiling (underside of the street) ----
 box = 0 0 0 24 0.3 40 tile_subway
 
@@ -114,6 +115,10 @@ drop = 10 0 0
 #   train = z0 z1 period speed
 # ============================================================================
 train = -3.9 -3.1 95 22
+
+# ---- track capture lane: the east track bed (on-the-rails) ----
+#   track = x0 z0 x1 z1
+track = 6.4 -19 10.6 19
 
 # ============================================================================
 # PERKS, BOX, HEXFORGE, WALL BUYS

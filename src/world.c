@@ -469,7 +469,60 @@ static float s_train_t = 0.0f;     // countdown to the next pass
 static float s_train_x = 0.0f;     // current nose position (sweeps z)
 static bool s_train_live = false;
 
-void train_reset(void) { s_train_t = 6.0f; s_train_live = false; }
+// ON-THE-RAILS strike train: launched when the capture completes. It
+// crosses the whole map along the track lane at high speed and hits
+// the player hard enough to end the run.
+static float s_strike_x = -999.0f;
+static bool  s_strike_live = false;
+static float s_strike_speed = 60.0f;    // m/s - visibly VERY fast
+
+void train_reset(void) { s_train_t = 6.0f; s_train_live = false;
+    s_strike_x = -999.0f; s_strike_live = false; }
+
+void rails_train_strike(void)
+{
+    if (s_strike_live) return;
+    s_strike_live = true;
+    s_strike_x = -80.0f;
+    // arrival roar: the only warning
+    sfx_play_at("zombie_land", g_player.pos, 1.0f);
+}
+
+void rails_strike_update(float dt, const GameMap *m)
+{
+    if (!s_strike_live) return;
+    s_strike_x += s_strike_speed * dt;
+
+    // hits the captured player wherever they stand on the lane
+    if (player_on_rails() &&
+        g_player.pos.x > s_strike_x - 1.5f && g_player.pos.x < s_strike_x + 2.0f)
+    {
+        s_strike_live = false;          // the run ends - the train moves on
+        player_rails_force_end();
+    }
+    // also flattens zombies on the way through (it IS a train)
+    zombies_train_sweep(m->train_z0, m->train_z1, s_strike_x - 1.0f, s_strike_x + 20.0f);
+
+    if (s_strike_x > 90.0f)
+        s_strike_live = false;
+}
+
+void rails_strike_draw(const GameMap *m)
+{
+    if (!s_strike_live) return;
+    float z = (m->train_z0 + m->train_z1) * 0.5f;
+    for (int car = 0; car < 2; car++)
+    {
+        float x = s_strike_x - car * 14.0f;
+        DrawCube((Vector3){ x, 1.8f, z }, 13.0f, 3.0f, 2.8f, (Color){ 70, 82, 92, 255 });
+        DrawCube((Vector3){ x, 2.4f, z + 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ x, 2.4f, z - 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ x, 0.7f, z }, 13.0f, 0.4f, 2.9f, (Color){ 150, 40, 40, 255 });
+    }
+    // bright headlight so the player SEES it hit them
+    DrawCube((Vector3){ s_strike_x + 6.8f, 2.2f, z }, 0.8f, 1.2f, 2.2f,
+             (Color){ 255, 255, 220, 255 });
+}
 
 void train_update(float dt, const GameMap *m)
 {

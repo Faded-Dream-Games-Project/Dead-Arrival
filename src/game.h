@@ -438,6 +438,11 @@ typedef struct GameMap {
     float train_period;                // seconds between passes
     float train_speed;                 // m/s
 
+    // track capture lanes: "track = x0 z0 x1 z1" areas. Standing on one
+    // starts the on-the-rails capture (frozen, HUD hidden, train hit)
+    float tracks[4][4];                 // x0 z0 x1 z1 per lane
+    int   track_count;
+
     // runtime mesh cache (one mesh per box, tiled UVs)
     Mesh  meshes[MAX_MAP_BOXES];
     bool  mesh_built;
@@ -596,7 +601,15 @@ typedef struct Player {
     // Second Wind: collapse instead of going down
     float   collapse_t;    // >0 while collapsed
     bool    collapsed;
+
+    // on-the-rails capture (Frozen Railroad): standing on a track lane
+    float   rails_t;       // >0 while captured (grows to RAILS_TIME)
 } Player;
+
+#define RAILS_TIME        10.0f    // seconds until the express hits
+float player_rails_capture(void);   // >0 while on the rails (1..0)
+void player_rails_force_end(void);  // the train hit: end the run
+bool player_on_rails(void);
 
 // hit-based health helpers (player.c)
 void player_go_down(void);             // down or Second Wind collapse
@@ -676,6 +689,9 @@ void world_reset_boxes(void);       // random mystery box start location
 void train_reset(void);             // Frozen Railroad event state
 void train_update(float dt, const GameMap *m);
 void train_draw(const GameMap *m);
+void rails_train_strike(void);          // launch the on-the-rails express
+void rails_strike_update(float dt, const GameMap *m);
+void rails_strike_draw(const GameMap *m);
 int  hexforge_roll_variant(bool is_auto);   // Hexforge variant roll
 
 // corpses (corpses.c) - "Bodies" setting: persistent dead zombies

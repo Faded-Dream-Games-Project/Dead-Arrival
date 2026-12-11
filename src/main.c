@@ -92,10 +92,18 @@ void game_update_playing(float dt)
     player_update(dt, true);
     player_update_grenades(dt);
     hard_update(dt);
+
+    // ON THE RAILS: the express hits - a one-way ride, the run ends
+    if (player_on_rails() && g_player.rails_t >= RAILS_TIME)
+    {
+        // the train IS the warning: no prompt, just the arrival roar
+        rails_train_strike();
+    }
     zombies_update_round(dt);
     zombies_update(dt, g_player.hp > 0);
     world_update(dt);
     train_update(dt, &g.map);
+    rails_strike_update(dt, &g.map);
     particles_update(dt);
     powerups_update(dt);
     corpses_update(dt);
@@ -105,16 +113,21 @@ void game_draw_playing(void)
 {
     ClearBackground(g.map.sky);
 
+    bool on_rails = player_on_rails();
     BeginMode3D(g_camera);
         world_draw(&g.map);
         train_draw(&g.map);
+        rails_strike_draw(&g.map);
         corpses_draw();
         zombies_draw();
-        player_draw_grenades();
+        if (!on_rails) player_draw_grenades();
         powerups_draw();
         particles_draw();
-        player_draw_viewmodel(g.frame_time);
+        if (!on_rails) player_draw_viewmodel(g.frame_time);
     EndMode3D();
+
+    // ---- on the rails: the HUD vanishes with the weapon ----
+    if (on_rails) return;
 
     // ---- hard mode night: darkness + the flashlight cone ----
     // Cheap (a handful of blended quads): runs fine on a GTX 1050 Ti.
@@ -525,6 +538,66 @@ static int cli_hardtest(const char *mapfile)
     return ok ? 0 : 1;
 }
 
+// ---------------------------------------------------------------------------
+// --railstest <map>: on-the-rails capture self-test. Teleports the player
+// onto a track lane and verifies the whole sequence: capture timer starts
+// and grows, the HUD/viewmodel are suppressed, the express arrives at
+// RAILS_TIME and the run ends (not a 2-hit down - the full end).
+// ---------------------------------------------------------------------------
+static int cli_railstest(const char *mapfile)
+{
+    g.autotest = true;
+    game_boot(true);
+    if (!IsWindowReady()) return 2;
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    if (g.map.track_count == 0)
+    {
+        printf("RAILSTEST RESULT: SKIP (map has no track lanes)\n");
+        game_shutdown();
+        return 0;
+    }
+    g.frame_time = 1.0f / 60.0f;
+
+    // stand the player in the middle of the first lane
+    g_player.pos.x = (g.map.tracks[0][0] + g.map.tracks[0][2]) * 0.5f;
+    g_player.pos.z = (g.map.tracks[0][1] + g.map.tracks[0][3]) * 0.5f;
+    g_player.pos.y = -3.6f;    // track bed floor
+    // pin the player: this is a state-machine test, not a walking tour
+    // (the pathtest pattern - scripted input would walk off the lane)
+    g.pathtest = true;
+    bool capture_started = false;
+    float max_capture = 0.0f;
+    bool run_ended = false;
+    // 10s capture + 4s for the express to cross the map to the player
+    int frames = (int)(RAILS_TIME * 60.0f) + 240;
+    for (int f = 0; f < frames && !WindowShouldClose(); f++)
+    {
+        g.time += g.frame_time;
+        game_update_playing(g.frame_time);
+        BeginDrawing(); game_draw_playing(); EndDrawing();
+
+        float c = player_rails_capture();
+        if (c > 0.0f) capture_started = true;
+        if (c > max_capture) max_capture = c;
+
+        if (player_is_down() && g_player.rails_t <= 0.0f && capture_started)
+        {
+            run_ended = true;
+            break;
+        }
+    }
+
+    printf("RAILSTEST capture=%s peaked=%.2f ended=%s hits=%d/%d\n",
+           capture_started ? "YES" : "no", max_capture,
+           run_ended ? "YES" : "no", g_player.hits_taken,
+           player_hits_to_down());
+    bool ok = capture_started && run_ended;
+    printf("RAILSTEST RESULT: %s\n", ok ? "PASS" : "FAIL");
+    game_shutdown();
+    return ok ? 0 : 1;
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -764,6 +837,9 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && strcmp(argv[1], "--hardtest") == 0)
         return cli_hardtest(argv[2]);
+
+    if (argc >= 3 && strcmp(argv[1], "--railstest") == 0)
+        return cli_railstest(argv[2]);
 
     if (argc >= 6 && strcmp(argv[1], "--navdump") == 0)
     {

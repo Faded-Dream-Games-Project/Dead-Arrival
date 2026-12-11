@@ -98,6 +98,8 @@ static void player_move(float dt)
     float move_mult = wdef ? wdef->move_mult : 1.0f;
     float speed = PLAYER_WALK_SPEED * (sprint ? PLAYER_SPRINT_MULT : 1.0f)
                                  * (g_player.ads ? 0.6f : 1.0f) * move_mult;
+    // on the rails: barely any movement
+    if (player_on_rails()) speed = 0.35f;
 
     // basis vectors (yaw)
     float sy = sinf(g_player.yaw), cy = cosf(g_player.yaw);
@@ -271,6 +273,32 @@ void player_damage_hit(void)
 bool player_is_down(void)
 {
     return g_player.hits_taken >= player_hits_to_down();
+}
+
+// ---------------------------------------------------------------------------
+// On-the-rails capture (Frozen Railroad): jumping down onto the track
+// bed freezes you in place - HUD and weapon hidden, only a slow shuffle.
+// After RAILS_TIME seconds the express hits and the run ends.
+// ---------------------------------------------------------------------------
+float player_rails_capture(void)
+{
+    if (g_player.rails_t <= 0.0f) return 0.0f;
+    return clampf(g_player.rails_t / RAILS_TIME, 0.0f, 1.0f);
+}
+
+bool player_on_rails(void)
+{
+    return g_player.rails_t > 0.0f;
+}
+
+void player_rails_force_end(void)
+{
+    // the train hit: not a "down" - the run ends outright
+    g_player.hits_taken = player_hits_to_down();
+    g_player.hp = 0;
+    g_player.dead_t = 0.001f;
+    g_player.rails_t = 0.0f;
+    sfx_play("player_death", 0.9f, 1.0f);
 }
 
 int points_per_hit(void)
@@ -1059,6 +1087,29 @@ void player_update(float dt, bool input_enabled)
 
     // Second Wind collapse countdown
     player_secondwind_update(dt);
+
+    // on-the-rails capture: standing inside a track lane starts the timer
+    // (leaving the lane cancels it - but you can barely move)
+    if (!player_is_down())
+    {
+        bool on_lane = false;
+        for (int i = 0; i < g.map.track_count && !on_lane; i++)
+        {
+            float x0 = g.map.tracks[i][0], z0 = g.map.tracks[i][1];
+            float x1 = g.map.tracks[i][2], z1 = g.map.tracks[i][3];
+            on_lane = (g_player.pos.x >= fminf(x0, x1) && g_player.pos.x <= fmaxf(x0, x1) &&
+                       g_player.pos.z >= fminf(z0, z1) && g_player.pos.z <= fmaxf(z0, z1));
+        }
+        if (on_lane)
+        {
+            float was = g_player.rails_t;
+            g_player.rails_t += dt;
+            if (was <= 0.0f)
+                sfx_play_at("zombie_rise", g_player.pos, 1.0f);   // rumble underfoot
+        }
+        else if (g_player.rails_t > 0.0f)
+            g_player.rails_t = 0.0f;
+    }
 
     if (g_player.points > g_player.max_points) g_player.max_points = g_player.points;
 
