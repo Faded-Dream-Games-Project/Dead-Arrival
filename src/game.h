@@ -138,9 +138,10 @@ typedef struct Settings {
     float volume_sfx;       // 0..1
     bool  fullscreen;
     bool  show_fps;
-    int   bodies;           // 0 none .. 4 horde (persistent corpses)
+    int   bodies;           // 0 none .. 6 Your High (persistent corpses)
     int   difficulty;       // 0 normal, 1 hard (Snow Drop hard mode)
     int   key_shake;        // flashlight-shake key (rebindable)
+    bool  snow;             // light snowfall on snow maps
 } Settings;
 
 void settings_load(Settings *s);
@@ -427,6 +428,8 @@ typedef struct GameMap {
     PerkMachine perks[MAX_PERKS];       int perk_count;
     bool has_pap;                       // Hexforge machine present
     Vector3 pap_pos;
+
+    bool  snow;                         // light snowfall on this map
 
     // Frozen Railroad train event: a subway train periodically thunders
     // along the tracks, killing every zombie on them (and the player!)

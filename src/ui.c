@@ -70,7 +70,7 @@ static void menu_nav(int total)
 // ---------------------------------------------------------------------------
 enum { SET_ROW_SENS = 0, SET_ROW_FOV, SET_ROW_MASTER, SET_ROW_SFX,
        SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_FULLSCREEN, SET_ROW_BODIES,
-       SET_ROW_BACK, SET_ROWS };
+       SET_ROW_SNOW, SET_ROW_BACK, SET_ROWS };
 
 static const char *bodies_level_name(int lvl)
 {
@@ -129,6 +129,7 @@ static void settings_adjust(int row, int dir)
                 settings_apply_fullscreen();
             }
             break;
+        case SET_ROW_SNOW:       if (dir != 0) g_settings.snow = !g_settings.snow; break;
         default: break;
     }
 }
@@ -438,6 +439,7 @@ void ui_draw(void)
                     draw_centered_text("WARNING: this will slowly kill your FPS",
                                        470, 16, (Color){ 255, 120, 90, 255 });
             }
+            snprintf(rows[SET_ROW_SNOW], 64, "Snowfall            < %s >", g_settings.snow ? "ON" : "OFF");
             snprintf(rows[SET_ROW_BACK], 64, "BACK  (settings save automatically)");
 
             Vector2 m = GetMousePosition();

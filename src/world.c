@@ -175,6 +175,8 @@ void world_update(float dt)
     }
 }
 
+static void snow_update_draw(float dt);   // defined at the bottom of world.c
+
 void world_draw(const GameMap *m)
 {
     ensure_material();
@@ -367,6 +369,9 @@ void world_draw(const GameMap *m)
             }
         }
     }
+
+    // light snowfall pass (camera-relative, settings-togglable)
+    snow_update_draw(g.frame_time);
 }
 
 // ---------------------------------------------------------------------------
@@ -536,4 +541,47 @@ void train_draw(const GameMap *m)
     // headlight cone on the lead car (bright - the only light in hard!)
     DrawCube((Vector3){ s_train_x + 6.8f, 2.2f, z }, 0.8f, 1.2f, 2.2f,
              (Color){ 255, 255, 220, 255 });
+}
+
+// ---------------------------------------------------------------------------
+// Light snowfall (maps with snow = 1, toggleable in settings).
+// Camera-relative flakes that wrap around the player - no per-flake
+// collision, cheap enough for any GPU.
+// ---------------------------------------------------------------------------
+#define SNOW_FLAKES 220
+
+typedef struct Flake { float ox, oy, oz; float fall; float sway; } Flake;
+static Flake s_flakes[SNOW_FLAKES];
+static bool s_flakes_init = false;
+
+static void snow_init(void)
+{
+    for (int i = 0; i < SNOW_FLAKES; i++)
+    {
+        s_flakes[i].ox = frand_range(-14.0f, 14.0f);
+        s_flakes[i].oy = frand_range(0.0f, 12.0f);
+        s_flakes[i].oz = frand_range(-14.0f, 14.0f);
+        s_flakes[i].fall = frand_range(0.9f, 1.6f);
+        s_flakes[i].sway = frand_range(0.0f, 6.28f);
+    }
+    s_flakes_init = true;
+}
+
+static void snow_update_draw(float dt)
+{
+    if (!g.map.snow || !g_settings.snow) return;
+    if (!s_flakes_init) snow_init();
+
+    for (int i = 0; i < SNOW_FLAKES; i++)
+    {
+        Flake *f = &s_flakes[i];
+        f->oy -= f->fall * dt;
+        f->sway += dt * 0.8f;
+        if (f->oy < -1.0f) f->oy = 12.0f;    // wrap to the top
+        Vector3 at = { g_player.pos.x + f->ox + sinf(f->sway) * 0.4f,
+                       g_player.pos.y + f->oy,
+                       g_player.pos.z + f->oz };
+        DrawCube(at, 0.045f, 0.045f, 0.045f,
+                 (Color){ 240, 244, 255, 180 });
+    }
 }

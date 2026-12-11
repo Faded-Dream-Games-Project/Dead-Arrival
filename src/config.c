@@ -88,6 +88,7 @@ void settings_load(Settings *s)
     s->bodies       = -1;         // -> g_tun.bodies_default_level when applied
     s->difficulty   = 0;          // normal
     s->key_shake    = KEY_T;      // flashlight shake key
+    s->snow         = true;       // snowfall on winter maps
 
     char path[512];
     snprintf(path, sizeof(path), "%s/settings.ini", ASSETS_DIR);
@@ -110,6 +111,7 @@ void settings_load(Settings *s)
         else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), 0, 6);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), 0, 1);
         else if (strcmp(key, "key_shake") == 0)     s->key_shake    = atoi(value);
+        else if (strcmp(key, "snow") == 0)           s->snow         = cfg_bool(value);
     }
     fclose(f);
 }
@@ -135,6 +137,7 @@ void settings_save(const Settings *s)
     fprintf(f, "bodies = %d\n",          s->bodies);
     fprintf(f, "difficulty = %d\n",      s->difficulty);
     fprintf(f, "key_shake = %d\n",       s->key_shake);
+    fprintf(f, "snow = %d\n",             s->snow ? 1 : 0);
     fclose(f);
 }
 

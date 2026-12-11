@@ -270,6 +270,10 @@ bool map_load(GameMap *m, const char *path)
                 p->type = t;
             }
         }
+        else if (strcmp(key, "snow") == 0)
+        {
+            m->snow = atoi(value) != 0;
+        }
         else if (strcmp(key, "train") == 0)
         {
             // train = z0 z1 period speed   (kills anything on the tracks)
