@@ -31,6 +31,13 @@ jobs:
       - name: Map discovery check
         run: ./build/dead_arrival --list-maps
 
+      - name: Reachtest + hardtest (all maps)
+        run: |
+          for m in assets/maps/*.map; do
+            name=$(basename "$m" .map)
+            xvfb-run -a ./build/dead_arrival --reachtest "$name.map"
+          done
+          xvfb-run -a ./build/dead_arrival --hardtest theater.map
       - name: Headless autotest (all maps)
         run: |
           mkdir -p artifacts
