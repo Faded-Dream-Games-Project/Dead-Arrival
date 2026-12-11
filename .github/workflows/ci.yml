@@ -38,6 +38,11 @@ jobs:
             xvfb-run -a ./build/dead_arrival --reachtest "$name.map"
           done
           xvfb-run -a ./build/dead_arrival --hardtest theater.map
+          xvfb-run -a ./build/dead_arrival --rulestest theater.map
+          xvfb-run -a ./build/dead_arrival --railstest frozen_railroad.map
+          xvfb-run -a ./build/dead_arrival --ridetest frozen_railroad.map
+          xvfb-run -a ./build/dead_arrival --statcamtest theater.map
+          xvfb-run -a ./build/dead_arrival --statcamtesthard theater.map
       - name: Headless autotest (all maps)
         run: |
           mkdir -p artifacts

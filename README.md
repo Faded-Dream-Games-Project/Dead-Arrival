@@ -66,10 +66,18 @@ and survive as many rounds as the horde allows.
 | Space | Jump |
 | R | Reload |
 | 1 / 2 / Q | Switch weapon |
-| F | Interact (buy, mystery box, doors, perks, Pack-a-Punch, rebuild boards) |
+| F | Interact (buy, mystery box, doors, perks, board the train, rebuild boards) |
 | V | Knife |
 | G | Throw grenade |
+| T | Shake the flashlight (hard mode recharge; rebindable in settings) |
+| Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
 | Esc | Pause |
+
+Mind the tracks on Frozen Railroad: if you end up on the rails your weapon and
+HUD vanish and you can barely move - get off before the express arrives. A
+shuttle train sometimes stops at the platform; board it with F for a ride to
+the far station. The run-end tour visits the map's points of interest for 30 s
+(kills, headshots, max points held) and then restarts on its own.
 
 ## Building
 

@@ -41,11 +41,39 @@ Crater behind doors).
 **Self-tests** — `--reachtest`, `--pathtest`, `--autotest` per map, `--hardtest`
 (drain-to-floor, shake-recharge, darkness). CI runs all of them.
 
+### Second pass (this update)
+- **On the rails**: jumping down onto the tracks hides the weapon and the whole
+  HUD and freezes you to a slow shuffle; after 10 s a visibly fast express
+  arrives (arrival roar is the only warning) and the hit ENDS the run - straight
+  to the stats camera, Ctrl+R restarts, full reset to round 1 (`--railstest`).
+- **Boarding ride**: a shuttle stops at the platform with the arrival sound and
+  waits; board with F - weapons and HUD stay on the train; zombies chase it at
+  12 (faster than runners 6.1, slower than the train 22) and can never catch
+  it; the ride ends at the far station. Non-boarders are left behind unharmed
+  (`--ridetest`). The 95 s sweep train STAYS: it runs the east express lane
+  while the shuttle stops on the platform walkway - separate lanes, no
+  conflict.
+- **Run-end camera**: instead of one orbit, the 30 s tour cuts every ~3.75 s
+  between POIs (active box, each perk machine, Hexforge, spawn landmarks, the
+  death spot) with a slow pan; the run auto-restarts after the tour; hard mode
+  keeps the tour lit and readable (`--statcamtest`, `--statcamtesthard`).
+- **Winter theme on every map**: outdoor maps build up a snow layer over the
+  first ~4 minutes + seeded snowy trees behind windows/openings; enclosed maps
+  get white sill drifts; all cheap static draws behind the Snowfall toggle.
+- **Rules audit** (`--rulestest`, 0 failures): perk prices (2000/4000, odd
+  rounding 1500->3000), double-buy only when owned, base points 10/60, Point
+  Crater 20/120/40/240, Stams sprint 6.2/7.0, Second Wind single (consumes
+  itself + clears all) vs double (keeps the others), no-wind stays down, corpse
+  cap eviction, settings round-trip.
+
 ### Unfinished / not implemented (honest list)
-- Train **boarding ride** (handoff's "player boards, rides to another station") — the
-  train currently only sweeps and kills; no boarding.
-- On-rails **capture** (HUD/weapon hidden, 10s warning) — not implemented; the train
-  hits for 2 hits instead.
-- Run-end camera "cuts between POIs" — a single orbit is used instead.
-- Multiplayer, skins, in-game editor — still COMING SOON / planned as before.
-- perk_lucky texture id renamed from legacy ids — legacy aliases still generated.
+- Boarding-ride **station zones**: the spec's "spawn zones switch to the
+  destination station" is approximated - the player simply steps off at
+  station B and zone-following spawns react to where they are; there is no
+  scripted zone-lock event.
+- Ride **camera work**: the ride moves the player in first person; no special
+  interior view or seat animation.
+- Multiplayer, skins, in-game editor - still COMING SOON / planned as before.
+- Winter **window scenery is bounds-based**: trees scatter across the outdoor
+  band rather than being authored per-window (per-window framing would need
+  map authoring support).
