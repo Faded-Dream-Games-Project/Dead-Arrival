@@ -146,5 +146,15 @@ void corpses_draw(void)
                           c->pos.z - fwd.x * 0.35f };
         DrawCube(arm1, 0.42f, 0.10f, 0.14f, tint);
         DrawCube(arm2, 0.42f, 0.10f, 0.14f, tint);
+
+        // hard night: faint ember ring under each body so the pile of
+        // the fallen stays findable in the dark
+        if (hard_mode())
+        {
+            float g = hard_glow();
+            DrawCube((Vector3){ c->pos.x, c->pos.y + 0.02f, c->pos.z },
+                     0.8f, 0.02f, 0.8f,
+                     (Color){ 120, 90, 60, (unsigned char)(90 * g) });
+        }
     }
 }

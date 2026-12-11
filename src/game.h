@@ -281,7 +281,31 @@ typedef struct GameTunables {
     int   powerup_weight_firesale;
     // [bodies]
     int   bodies_default_level;
+    // [hard]
+    float hard_hp_mult;
+    float hard_speed_cap_add;
+    float hard_darkness;
+    float flash_drain;
+    float flash_charge;
+    float flash_flicker;
+    float flash_min_bright;
+    float hard_glow_strength;
 } GameTunables;
+
+bool hard_mode(void);               // current run uses hard mode
+float hard_glow(void);              // objective glow strength multiplier
+void hard_reset(bool hard);         // start of run
+void hard_update(float dt);
+float hard_zombie_hp_mult(void);
+float hard_zombie_speed_cap_add(void);
+int   hard_runner_start_round(void);
+float hardflash_charge(void);       // 0..100 battery
+float hardflash_brightness(void);   // cone brightness incl. floor/flicker
+bool  hardflash_flickering(void);
+int   hardflash_shakes(void);
+float hard_darkness(void);          // night overlay strength
+void hard_draw_night(void);         // darkness + flashlight cone overlay
+void hard_test_press_shake(void);   // --hardtest shake injection
 
 extern GameTunables g_tun;
 void tunables_load(const char *path);
@@ -687,6 +711,7 @@ typedef enum {
     GS_SPLASH = 0,
     GS_MENU,
     GS_MAPSELECT,
+    GS_DIFFICULTY,      // Snow Drop: Normal / Hard before a run
     GS_SETTINGS,
     GS_EXTRAS,
     GS_PLAYING,

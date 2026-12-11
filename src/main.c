@@ -32,6 +32,7 @@ void game_start_map(const char *file)
     nav_build(&g.map);      // walkability grid for zombie pathfinding
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
+    hard_reset(g_settings.difficulty == 1);
     g.round = 0;
     g.round_active = false;
     g.round_break_t = 3.5f;    // short grace period before round 1
@@ -89,6 +90,7 @@ void game_update_playing(float dt)
 
     player_update(dt, true);
     player_update_grenades(dt);
+    hard_update(dt);
     zombies_update_round(dt);
     zombies_update(dt, g_player.hp > 0);
     world_update(dt);
@@ -110,6 +112,13 @@ void game_draw_playing(void)
         particles_draw();
         player_draw_viewmodel(g.frame_time);
     EndMode3D();
+
+    // ---- hard mode night: darkness + the flashlight cone ----
+    // Cheap (a handful of blended quads): runs fine on a GTX 1050 Ti.
+    // The flashlight is the ONLY light: a cone in front of the camera;
+    // everything else fades toward pitch black with distance.
+    if (hard_darkness() > 0.01f)
+        hard_draw_night();
 
     ui_draw_hud();
 }
@@ -444,6 +453,75 @@ static int cli_pathtest(const char *mapfile, int seconds, const char *outpng)
 // not a geometry bug). Pure BFS flow-field queries - no zombie simulation,
 // so it is fast and deterministic.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// --hardtest: hard mode self-test (no input):
+//   1. battery drains to zero and brightness falls to the configured floor
+//   2. simulated shake presses restore charge, with a short flicker
+//   3. darkness overlay strength is in the configured range
+// ---------------------------------------------------------------------------
+static int cli_hardtest(const char *mapfile)
+{
+    g.autotest = true;
+    g_settings.difficulty = 1;       // force HARD for this test
+    game_boot(true);
+    if (!IsWindowReady()) return 2;
+
+    game_start_map(mapfile);
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    g.frame_time = 1.0f / 60.0f;
+
+    bool hard_ok = hard_mode();
+    printf("HARDTEST hard_mode=%s\n", hard_ok ? "ON" : "OFF");
+
+    // 1) drain: run with no input until charge hits zero
+    int drain_frames = 0;
+    while (hardflash_charge() > 0.01f && drain_frames < 60 * 300)
+    {
+        g.time += g.frame_time;
+        game_update_playing(g.frame_time);
+        BeginDrawing(); game_draw_playing(); EndDrawing();
+        drain_frames++;
+    }
+    float b_floor = hardflash_brightness();
+    printf("HARDTEST drained in %.1fs: charge=%.1f brightness=%.3f (floor %.3f)\n",
+           drain_frames / 60.0f, hardflash_charge(), b_floor,
+           g_tun.flash_min_bright);
+    bool floor_ok = (b_floor <= g_tun.flash_min_bright + 0.02f) && b_floor > 0.0f;
+
+    // 2) shake: simulate the keypress; each press adds charge + flicker
+    float before = hardflash_charge();
+    int presses = 0;
+    while (hardflash_charge() < 60.0f && presses < 20)
+    {
+        // hard_update reads IsKeyPressed; the test injects the press
+        // directly through the same shake_press() path
+        hard_test_press_shake();
+        for (int k = 0; k < 6; k++)   // a few frames between presses
+        {
+            g.time += g.frame_time;
+            game_update_playing(g.frame_time);
+            BeginDrawing(); game_draw_playing(); EndDrawing();
+        }
+        presses++;
+    }
+    float after = hardflash_charge();
+    printf("HARDTEST shake x%d: charge %.1f -> %.1f, flickering=%s\n",
+           presses, before, after, hardflash_flickering() ? "YES" : "no");
+    bool shake_ok = after > before + 5.0f;
+
+    // 3) darkness overlay value sanity
+    float d = hard_darkness();
+    bool dark_ok = d > 0.5f && d <= 1.0f;
+    printf("HARDTEST darkness=%.2f\n", d);
+
+    bool ok = hard_ok && floor_ok && shake_ok && dark_ok;
+    printf("HARDTEST RESULT: %s (hard=%d floor=%d shake=%d dark=%d)\n",
+           ok ? "PASS" : "FAIL", hard_ok, floor_ok, shake_ok, dark_ok);
+
+    game_shutdown();
+    return ok ? 0 : 1;
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -680,6 +758,9 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && strcmp(argv[1], "--reachtest") == 0)
         return cli_reachtest(argv[2]);
+
+    if (argc >= 3 && strcmp(argv[1], "--hardtest") == 0)
+        return cli_hardtest(argv[2]);
 
     if (argc >= 6 && strcmp(argv[1], "--navdump") == 0)
     {

@@ -168,7 +168,7 @@ void ui_update(void)
             {
                 switch (s_focus)
                 {
-                    case 0: g.state = GS_MAPSELECT; s_focus = 0; break;
+                    case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
                     case 1: /* multiplayer: coming soon */ break;
                     case 2: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
                     case 3: g.state = GS_EXTRAS; break;
@@ -187,6 +187,23 @@ void ui_update(void)
                 if (s_focus < g.map_count)
                 {
                     game_start_map(g.map_entries[s_focus].file);
+                }
+                else g.state = GS_MENU;
+            }
+        } break;
+
+        case GS_DIFFICULTY:
+        {
+            menu_nav(3);
+            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; break; }
+            if (ui_key_enter())
+            {
+                if (s_focus < 2)
+                {
+                    g_settings.difficulty = s_focus;
+                    settings_save(&g_settings);
+                    g.state = GS_MAPSELECT;
+                    s_focus = g.map_selected;
                 }
                 else g.state = GS_MENU;
             }
@@ -311,7 +328,7 @@ void ui_draw(void)
                 {
                     switch (i)
                     {
-                        case 0: g.state = GS_MAPSELECT; s_focus = 0; break;
+                        case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
                         case 2: g.state = GS_SETTINGS; s_focus = 0; break;
                         case 3: g.state = GS_EXTRAS; break;
                         case 4: g.want_quit = true; break;
@@ -362,6 +379,40 @@ void ui_draw(void)
             Rectangle back = { W / 2.0f - 100, H - 90.0f, 200, 42 };
             if (ui_button("BACK", back, true, g.map_count, g.map_count + 1))
                 g.state = GS_MENU;
+        } break;
+
+        case GS_DIFFICULTY:
+        {
+            draw_menu_background();
+            draw_centered_text("SELECT DIFFICULTY", 46, 36, RAYWHITE);
+            draw_centered_text("the choice is saved for your next runs too",
+                               92, 16, (Color){ 150, 150, 156, 255 });
+
+            Rectangle r = { W / 2.0f - 160, H / 2 - 40.0f, 320, 46 };
+            const char *items[3] = { "NORMAL", "HARD", "BACK" };
+            for (int i = 0; i < 3; i++)
+            {
+                if (ui_button(items[i], r, true, i, 3))
+                {
+                    if (i < 2)
+                    {
+                        g_settings.difficulty = i;
+                        settings_save(&g_settings);
+                        g.state = GS_MAPSELECT;
+                        s_focus = g.map_selected;
+                    }
+                    else g.state = GS_MENU;
+                }
+                r.y += 56;
+            }
+
+            if (g_settings.difficulty == 1)
+                draw_centered_text("HARD: tougher zombies, runners from round 1, "
+                                   "pitch-black night - your flashlight is the only light",
+                                   H / 2 + 140, 16, (Color){ 255, 120, 90, 255 });
+            else
+                draw_centered_text("NORMAL: the classic carnage",
+                                   H / 2 + 140, 16, (Color){ 150, 150, 156, 255 });
         } break;
 
         case GS_SETTINGS:
@@ -567,6 +618,23 @@ void ui_draw_hud(void)
             DrawText(lb, px + 8, H - 91, 18, (Color){ 20, 20, 24, 255 });
             px += 32;
         }
+    }
+
+    // ---- flashlight battery (hard mode, always findable in the dark) ----
+    if (hard_mode())
+    {
+        int bx = W / 2 - 90, by = H - 44;
+        DrawRectangle(bx - 4, by - 4, 188, 18, (Color){ 10, 10, 14, 220 });
+        // battery body: green -> orange -> red as it drains
+        float ch = hardflash_charge() / 100.0f;
+        Color bc = ch > 0.5f ? (Color){ 120, 220, 120, 255 }
+                : ch > 0.2f ? (Color){ 255, 200, 80, 255 }
+                            : (Color){ 255, 80, 60, 255 };
+        DrawRectangle(bx, by, (int)(180 * ch), 10, bc);
+        DrawRectangleLines(bx - 4, by - 4, 188, 18, (Color){ 60, 60, 66, 255 });
+        const char *hint = hardflash_flickering() ? "SHAKE!" : "";
+        if (ch < 0.25f || hardflash_flickering())
+            DrawText(hint, bx + 200, by - 8, 18, (Color){ 255, 120, 90, 255 });
     }
 
     // ---- power-up banners (top center, under the round) ----

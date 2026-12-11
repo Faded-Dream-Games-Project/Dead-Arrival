@@ -256,6 +256,8 @@ void world_draw(const GameMap *m)
         Color glow = pd->glow;
         // fully doubled machines go dim; upgradeable ones pulse brighter
         if (perk_owned_double(p->type)) pulse *= 0.25f;
+        // hard mode: machines keep a faint glow so objectives are findable
+        if (hard_mode()) pulse = fmaxf(pulse, hard_glow());
         glow.a = (unsigned char)(90 + 120 * pulse);
         DrawCubeWires(at, 0.98f, 2.08f, 0.68f, glow);
     }
@@ -266,6 +268,7 @@ void world_draw(const GameMap *m)
         Vector3 at = { m->pap_pos.x, m->pap_pos.y + 1.1f, m->pap_pos.z };
         draw_textured_box(at, (Vector3){ 1.3f, 2.2f, 0.8f }, assets_tex("hexforge"), WHITE);
         float pulse = 0.5f + 0.5f * sinf(g.time * 3.2f);
+        if (hard_mode()) pulse = fmaxf(pulse, hard_glow());
         Color glow = { 255, 150, 40, (unsigned char)(100 + 120 * pulse) };
         DrawCubeWires(at, 1.38f, 2.28f, 0.88f, glow);
     }
@@ -325,7 +328,8 @@ void world_draw(const GameMap *m)
             float bob = 0.10f * sinf(g.time * 2.2f + i * 1.3f);
             Vector3 at = { loc->pos.x, loc->pos.y + 1.15f + bob, loc->pos.z };
             DrawCubeWires(at, 0.55f, 1.1f, 0.55f, beacon_wire);
-            DrawCube(at, 0.16f, 0.30f, 0.16f, beacon_core);
+            float core = hard_mode() ? 0.16f + hard_glow() * 0.2f : 0.16f;
+            DrawCube(at, core, 0.30f, core, beacon_core);
         }
 
         // glowing seam when active

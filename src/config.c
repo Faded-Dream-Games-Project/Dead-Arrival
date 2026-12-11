@@ -197,6 +197,14 @@ static void tun_defaults(void)
     g_tun.powerup_weight_maxammo = 3;
     g_tun.powerup_weight_firesale = 1;
     g_tun.bodies_default_level = 2;
+    g_tun.hard_hp_mult = 1.5f;
+    g_tun.hard_speed_cap_add = 0.25f;
+    g_tun.hard_darkness = 0.92f;
+    g_tun.flash_drain = 1.6f;
+    g_tun.flash_charge = 7.0f;
+    g_tun.flash_flicker = 0.35f;
+    g_tun.flash_min_bright = 0.06f;
+    g_tun.hard_glow_strength = 0.45f;
 }
 
 static float cfg_pair(const char *v, float a, float b)   // "a b" or single
@@ -308,6 +316,17 @@ void tunables_load(const char *path)
         else if (strcmp(section, "bodies") == 0)
         {
             if (strcmp(key, "default_level") == 0) g_tun.bodies_default_level = clampi(iv, 0, 6);
+        }
+        else if (strcmp(section, "hard") == 0)
+        {
+            if      (strcmp(key, "zombie_hp_mult") == 0)        g_tun.hard_hp_mult = fv;
+            else if (strcmp(key, "zombie_speed_cap_add") == 0)  g_tun.hard_speed_cap_add = fv;
+            else if (strcmp(key, "night_darkness") == 0)        g_tun.hard_darkness = fv;
+            else if (strcmp(key, "flashlight_drain") == 0)      g_tun.flash_drain = fv;
+            else if (strcmp(key, "flashlight_charge") == 0)     g_tun.flash_charge = fv;
+            else if (strcmp(key, "flashlight_flicker") == 0)    g_tun.flash_flicker = fv;
+            else if (strcmp(key, "flashlight_min_bright") == 0) g_tun.flash_min_bright = fv;
+            else if (strcmp(key, "glow_strength") == 0)         g_tun.hard_glow_strength = fv;
         }
     }
     fclose(f);

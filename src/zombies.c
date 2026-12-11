@@ -26,7 +26,7 @@ int round_zombie_count(int round)
 
 float round_zombie_hp(int round)
 {
-    return 80.0f + 40.0f * round;
+    return (80.0f + 40.0f * round) * hard_zombie_hp_mult();
 }
 
 float round_zombie_speed(int round, bool *runner)
@@ -36,13 +36,13 @@ float round_zombie_speed(int round, bool *runner)
     // (3.6 * 1.55 = 5.58) but SLOWER than a single-buy Stams sprint (6.2),
     // so only a Stams player can outrun them.
     float runner_chance = 0.0f;
-    if (round >= g_tun.runner_start_round)
+    if (round >= hard_runner_start_round())
         runner_chance = fminf(g_tun.runner_chance_max,
             g_tun.runner_chance_base +
             g_tun.runner_chance_per_round * (round - g_tun.runner_start_round));
     *runner = (frand_range(0.0f, 1.0f) < runner_chance);
     if (*runner) return frand_range(g_tun.runner_speed_min, g_tun.runner_speed_max);
-    return fminf(1.9f, 0.9f + 0.06f * round);
+    return fminf(1.9f + hard_zombie_speed_cap_add(), 0.9f + 0.06f * round);
 }
 
 float round_spawn_interval(int round)
