@@ -77,10 +77,13 @@ static const char *bodies_level_name(int lvl)
     switch (lvl)
     {
         case 0: return "NONE";
-        case 1: return "FEW";
-        case 2: return "NORMAL";
-        case 3: return "MANY";
-        default: return "HORDE";
+        case 1: return "TINY";
+        case 2: return "SMALL";
+        case 3: return "MEDIUM";
+        case 4: return "HIGH";
+        case 5: return "INSANE";
+        case 6: return "YOUR HIGH";
+        default: return "YOUR HIGH";
     }
 }
 
@@ -114,7 +117,7 @@ static void settings_adjust(int row, int dir)
             {
                 int b = g_settings.bodies;
                 if (b < 0) b = corpses_level();       // first touch: from default
-                b = clampi(b + dir, 0, 4);
+                b = clampi(b + dir, 0, 6);
                 g_settings.bodies = b;
                 corpses_set_level(b);
             }
@@ -431,6 +434,9 @@ void ui_draw(void)
             {
                 int bl = g_settings.bodies >= 0 ? g_settings.bodies : corpses_level();
                 snprintf(rows[SET_ROW_BODIES], 64, "Bodies              < %s >", bodies_level_name(bl));
+                if (bl >= 5)
+                    draw_centered_text("WARNING: this will slowly kill your FPS",
+                                       470, 16, (Color){ 255, 120, 90, 255 });
             }
             snprintf(rows[SET_ROW_BACK], 64, "BACK  (settings save automatically)");
 

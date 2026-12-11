@@ -283,6 +283,88 @@ def tex_hexforge(size):
     d.text((size // 2 - 11, 3 * size // 4), "X", fill=hex_hot)
     return img
 
+def tex_tile_subway(size):
+    """Subway wall: grimy off-white tiles with a dark grime band."""
+    img = blend(noise_image(size, (150, 148, 140), 6, 141),
+                value_noise(size, 5, 142), 0.35)
+    d = ImageDraw.Draw(img)
+    step = size // 8
+    for y in range(0, size, step):           # tile grid
+        d.line([(0, y), (size, y)], fill=(105, 103, 98), width=2)
+    for x in range(0, size, step):
+        d.line([(x, 0), (x, size)], fill=(105, 103, 98), width=2)
+    r = random.Random(143)
+    for _ in range(30):                      # chipped + stained tiles
+        tx = r.randint(0, 7) * step
+        ty = r.randint(0, 7) * step
+        if r.random() < 0.3:
+            d.rectangle([tx + 2, ty + 2, tx + step - 2, ty + step - 2],
+                        fill=(r.randint(120, 165),) * 3)
+    d.rectangle([0, size - size // 3, size, size], fill=(70, 62, 55, 255))  # grime band
+    return img
+
+def tex_floor_concrete(size):
+    """Cold concrete platform floor with cracks and salt stains."""
+    img = blend(noise_image(size, (95, 95, 98), 9, 144),
+                value_noise(size, 4, 145), 0.45)
+    d = ImageDraw.Draw(img)
+    r = random.Random(146)
+    for _ in range(6):                       # cracks
+        x, y = r.randint(10, size - 10), r.randint(10, size - 10)
+        for _ in range(8):
+            nx, ny = x + r.randint(-18, 18), y + r.randint(-18, 18)
+            d.line([(x, y), (nx, ny)], fill=(60, 60, 62), width=2)
+            x, y = nx, ny
+    for _ in range(14):                       # white salt streaks
+        x = r.randint(0, size)
+        d.line([(x, r.randint(0, size // 2)), (x + r.randint(-6, 6), size)],
+               fill=(150, 150, 152, 120), width=2)
+    return img
+
+def tex_snow(size):
+    """Packed snow: bright with faint blue shadows."""
+    img = blend(noise_image(size, (225, 230, 240), 5, 147),
+                value_noise(size, 6, 148), 0.30)
+    d = ImageDraw.Draw(img)
+    r = random.Random(149)
+    for _ in range(40):
+        x, y = r.randint(0, size), r.randint(0, size)
+        rr = r.randint(4, 14)
+        d.ellipse([x - rr, y - rr, x + rr, y + rr],
+                  fill=(208, 214, 226, 255))  # boot prints / drifts
+    return img
+
+def tex_track_bed(size):
+    """Track bed: dark gravel with two wooden sleepers and rails."""
+    img = blend(noise_image(size, (55, 53, 50), 10, 150),
+                value_noise(size, 5, 151), 0.5)
+    d = ImageDraw.Draw(img)
+    for i in range(3):                        # sleepers
+        y = size // 6 + i * size // 3
+        d.rectangle([8, y, size - 8, y + size // 10],
+                    fill=(70, 52, 38, 255))
+    d.rectangle([size // 3 - 4, 0, size // 3 + 4, size],
+                fill=(120, 120, 125, 255))     # rail 1
+    d.rectangle([2 * size // 3 - 4, 0, 2 * size // 3 + 4, size],
+                fill=(120, 120, 125, 255))     # rail 2
+    return img
+
+def tex_train_side(size):
+    """Subway car side: steel with frosty windows."""
+    img = blend(noise_image(size, (70, 82, 92), 7, 152),
+                value_noise(size, 5, 153), 0.4)
+    d = ImageDraw.Draw(img)
+    for y in range(0, size, 6):               # brushed steel
+        d.line([(0, y), (size, y)], fill=(80, 92, 102, 255), width=1)
+    for i in range(3):                        # frosty windows
+        x = size // 12 + i * size // 3
+        d.rectangle([x, size // 4, x + size // 5, size // 2],
+                    fill=(160, 175, 190, 255))
+        d.rectangle([x, size // 4, x + size // 5, size // 2],
+                    outline=(40, 48, 56), width=3)
+    d.rectangle([0, size - 14, size, size], fill=(150, 40, 40, 255))  # red band
+    return img
+
 def tex_door(size):
     """Buyable door: heavy planks with iron bands."""
     img = tex_wood(size, (96, 72, 48), 128, (48, 34, 22), vertical=True, seed=94)
@@ -359,6 +441,12 @@ def gen_textures():
     out["perk_speed"]  = out["perk_quicks"]
     out["perk_jugg"]   = out["perk_bulwark"]
     out["hexforge"]    = tex_hexforge(S)
+    # Frozen Railroad (Snow Drop phase 4)
+    out["tile_subway"]  = tex_tile_subway(S)
+    out["floor_concrete"] = tex_floor_concrete(S)
+    out["snow"]         = tex_snow(S)
+    out["track_bed"]    = tex_track_bed(S)
+    out["train_side"]   = tex_train_side(S)
     out["pap"]         = tex_pap(S)
     out["door"]        = tex_door(S)
 
@@ -643,7 +731,8 @@ def main():
              "wallbuy_chalk", "mystery_box", "perk_mend", "perk_twin",
              "perk_quicks", "perk_bulwark", "perk_stams", "perk_crater",
              "perk_lucky", "perk_wind", "perk_hoarder", "perk_hawkeye",
-             "hexforge", "pap", "door"]
+             "hexforge", "tile_subway", "floor_concrete", "snow",
+             "track_bed", "train_side", "pap", "door"]
     snds = ["shot_pistol", "shot_smg", "shot_rifle", "shot_ar", "shot_shotgun",
             "shot_sniper", "shot_lmg", "shot_special", "reload", "reload_end",
             "dry_fire", "weapon_switch", "knife", "knife_hit", "hitmarker",

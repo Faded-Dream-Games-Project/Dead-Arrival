@@ -6,7 +6,8 @@
 // Caps are data in game.cfg ([bodies] default_level / levels list).
 #include "game.h"
 
-#define CORPSE_MAX      96          // absolute cap (matches level 4)
+#define CORPSE_MAX      500         // absolute cap (level 5 = 500; level 6
+                                    // "Your High" is uncapped by design)
 
 typedef struct Corpse {
     bool    active;
@@ -25,16 +26,17 @@ int corpses_count(void) { return s_count; }
 // capacity for the current Bodies level (data-driven)
 static int capacity_for(int level)
 {
-    // [0,8,24,64,96] for levels 0..4+; default_level comes from game.cfg
-    static const int caps[5] = { 0, 8, 24, 64, 96 };
+    // 7 levels per the Snow Drop spec: none, tiny, small, medium, high,
+    // insane, "Your High" (uncapped)
+    static const int caps[7] = { 0, 25, 60, 120, 250, 500, -1 };
     if (level < 0) return 0;
-    if (level > 4) level = 4;
-    return caps[level];
+    if (level > 6) level = 6;
+    return caps[level];      // -1 = unlimited
 }
 
 void corpses_set_level(int level)
 {
-    s_level = clampi(level, 0, 4);
+    s_level = clampi(level, 0, 6);
     // lowering the cap culls the oldest corpses immediately
     int cap = capacity_for(s_level);
     if (cap == 0) { corpses_reset(); return; }
@@ -65,11 +67,13 @@ void corpses_add(const Zombie *z)
 {
     if (!z || s_level < 0) return;           // setting not loaded yet
     int cap = capacity_for(s_level);
-    if (cap <= 0) return;
+    if (cap == 0) return;
+    // unlimited: grow the pool up to CORPSE_MAX, then recycle oldest
+    if (cap < 0) cap = CORPSE_MAX;
 
     // reuse the oldest slot when full
     int slot = -1;
-    if (s_count < cap)
+    if (s_count < cap && s_count < CORPSE_MAX)
     {
         for (int i = 0; i < CORPSE_MAX; i++)
             if (!s_corpses[i].active) { slot = i; break; }

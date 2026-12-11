@@ -454,3 +454,86 @@ void box_start_roll(int idx)
                                                   g_tun.box_move_uses_max);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Frozen Railroad: the train event. A subway train sweeps the track lane
+// every m->train_period seconds, killing every zombie standing on the
+// tracks (and the player, if they do not step off in time).
+// ---------------------------------------------------------------------------
+static float s_train_t = 0.0f;     // countdown to the next pass
+static float s_train_x = 0.0f;     // current nose position (sweeps z)
+static bool s_train_live = false;
+
+void train_reset(void) { s_train_t = 6.0f; s_train_live = false; }
+
+void train_update(float dt, const GameMap *m)
+{
+    if (!m->has_train) return;
+
+    if (!s_train_live)
+    {
+        s_train_t -= dt;
+        if (s_train_t <= 0.0f)
+        {
+            s_train_live = true;
+            s_train_x = -60.0f;            // enters from beyond the west portal
+            sfx_play("box_jingle", 1.0f, 0.4f);   // rumble stand-in
+        }
+        return;
+    }
+
+    s_train_x += m->train_speed * dt;
+
+    // sweep the track lane: everything between train_z0..train_z1 at the
+    // train's z position dies. The train runs along X; the lane spans Z.
+    // (The map's track lane is z in [train_z0, train_z1].)
+    float half_len = 30.0f;                // cars behind the nose
+    float zc = m->train_z0;               // the track centre line
+    (void)zc;
+
+    // kill zombies on the tracks while the train passes over their x
+    zombies_train_sweep(m->train_z0, m->train_z1,
+                        s_train_x - 2.0f, s_train_x + half_len);
+
+    // the player too - the tracks are lethal when the train is coming
+    if (!player_is_down() &&
+        g_player.pos.z >= m->train_z0 && g_player.pos.z <= m->train_z1 &&
+        g_player.pos.x >= s_train_x - 2.0f && g_player.pos.x <= s_train_x + half_len)
+    {
+        player_damage_hit();
+        player_damage_hit();
+    }
+
+    if (s_train_x > 60.0f)
+    {
+        s_train_live = false;
+        s_train_t = m->train_period;
+    }
+}
+
+void train_draw(const GameMap *m)
+{
+    if (!m->has_train || !s_train_live) return;
+
+    // lead car + three cars behind, all moving along +X
+    float z = m->train_z0;                 // track centre
+    for (int car = 0; car < 4; car++)
+    {
+        float x = s_train_x - car * 14.0f;
+        if (x < -70.0f) continue;
+        // body
+        DrawCube((Vector3){ x, 1.8f, z }, 13.0f, 3.0f, 2.8f,
+                 (Color){ 70, 82, 92, 255 });
+        // frosty window band
+        DrawCube((Vector3){ x, 2.4f, z + 1.42f }, 11.0f, 0.9f, 0.06f,
+                 (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ x, 2.4f, z - 1.42f }, 11.0f, 0.9f, 0.06f,
+                 (Color){ 160, 175, 190, 255 });
+        // red band
+        DrawCube((Vector3){ x, 0.7f, z }, 13.0f, 0.4f, 2.9f,
+                 (Color){ 150, 40, 40, 255 });
+    }
+    // headlight cone on the lead car (bright - the only light in hard!)
+    DrawCube((Vector3){ s_train_x + 6.8f, 2.2f, z }, 0.8f, 1.2f, 2.2f,
+             (Color){ 255, 255, 220, 255 });
+}

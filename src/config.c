@@ -107,7 +107,7 @@ void settings_load(Settings *s)
         else if (strcmp(key, "volume_sfx") == 0)    s->volume_sfx   = clampf(strtof(value, NULL), 0.0f, 1.0f);
         else if (strcmp(key, "fullscreen") == 0)    s->fullscreen   = cfg_bool(value);
         else if (strcmp(key, "show_fps") == 0)      s->show_fps     = cfg_bool(value);
-        else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), 0, 4);
+        else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), 0, 6);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), 0, 1);
         else if (strcmp(key, "key_shake") == 0)     s->key_shake    = atoi(value);
     }

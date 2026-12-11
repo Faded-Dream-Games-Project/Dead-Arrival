@@ -974,3 +974,29 @@ void zombies_apply_freeze(int idx)
     z->hit_flash = fmaxf(z->hit_flash, 0.25f);
     particles_spawn_sparks((Vector3){ z->pos.x, z->pos.y + 0.9f, z->pos.z }, 6);
 }
+
+// Frozen Railroad train sweep: everything in the z-band [z0,z1] whose x
+// falls behind the train nose dies instantly. Returns the kill count.
+int zombies_train_sweep(float z0, float z1, float nose_x, float tail_x)
+{
+    int kills = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+    {
+        Zombie *z = &g_zombies[i];
+        if (!z->active || z->state == ZSTATE_DYING) continue;
+        if (z->pos.z < z0 || z->pos.z > z1) continue;
+        if (z->pos.x < nose_x || z->pos.x > tail_x) continue;
+        int killed = 0;
+        Vector3 kpos = { 0 };
+        zombies_damage(i, 100000.0f, z->pos, false, &killed, &kpos);
+        kills++;
+    }
+    return kills;
+}
+
+bool zombie_on_tracks(int idx, float z0, float z1)
+{
+    if (idx < 0 || idx >= MAX_ZOMBIES) return false;
+    Zombie *z = &g_zombies[idx];
+    return z->active && z->pos.z >= z0 && z->pos.z <= z1;
+}

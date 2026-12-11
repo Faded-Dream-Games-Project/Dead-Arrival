@@ -188,6 +188,7 @@ typedef struct WeaponDef {
     float vm_len;           // viewmodel length (m)
     float vm_barrel;        // barrel thickness
     bool freeze;            // Coldner: bullets freeze zombies solid
+    float move_mult;        // move speed while held (1 = no penalty)
 } WeaponDef;
 
 // Hexforge variants: rolled when packing a weapon; a repack rerolls
@@ -427,6 +428,13 @@ typedef struct GameMap {
     bool has_pap;                       // Hexforge machine present
     Vector3 pap_pos;
 
+    // Frozen Railroad train event: a subway train periodically thunders
+    // along the tracks, killing every zombie on them (and the player!)
+    bool  has_train;
+    float train_z0, train_z1;           // track lane the train sweeps
+    float train_period;                // seconds between passes
+    float train_speed;                 // m/s
+
     // runtime mesh cache (one mesh per box, tiled UVs)
     Mesh  meshes[MAX_MAP_BOXES];
     bool  mesh_built;
@@ -626,6 +634,7 @@ void zombies_apply_explosion(Vector3 pos, float radius, float max_damage);
 void zombies_apply_deadwire(Vector3 at, float hit_dmg);   // Hexforge: Dead Wire
 void zombies_apply_firecone(Vector3 from, Vector3 dir);   // Hexforge: Fire Breather
 void zombies_apply_freeze(int idx);                        // Coldner
+int  zombies_train_sweep(float z0, float z1, float nose_x, float tail_x);
 
 // ---------------------------------------------------------------------------
 // Particles
@@ -661,6 +670,9 @@ void particles_spawn_debris(Vector3 at, int n);
 // ---------------------------------------------------------------------------
 void world_init(void);
 void world_reset_boxes(void);       // random mystery box start location
+void train_reset(void);             // Frozen Railroad event state
+void train_update(float dt, const GameMap *m);
+void train_draw(const GameMap *m);
 int  hexforge_roll_variant(bool is_auto);   // Hexforge variant roll
 
 // corpses (corpses.c) - "Bodies" setting: persistent dead zombies

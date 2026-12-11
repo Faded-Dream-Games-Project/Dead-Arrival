@@ -1,0 +1,139 @@
+# ============================================================================
+# Dead Arrival map: FROZEN RAILROAD
+# A dead subway station under a snow-locked rail yard. The tunnels are
+# pitch dark, the overland yard is buried in snow. A dead train sits on
+# the western tracks - mind the rails when the express comes through.
+# spawn_mode = drop -> zombies fall in from the frozen street above
+# ============================================================================
+name = Frozen Railroad
+desc = The last train never arrived
+author = Faded Dream
+spawn_mode = drop
+ambient = 120 130 145
+sky = 10 12 18
+player_spawn = 0 0 14 180
+
+# ---- rooms (drive zombie spawning + the buyable door flow) ----
+room = platform -8 -3.2 -26 8 3.2 26
+room = yard -12 0 -26 12 6 26
+
+# ============================================================================
+# OVERLAND: the frozen rail yard (open sky, heavy snow on everything)
+# ============================================================================
+# ---- yard floor: snow-covered concrete, top at 0 ----
+box = 0 -0.5 0 26 0.5 54 floor_concrete
+# ---- packed snow drifts along the edges (walkable, top at 0.4) ----
+box = -11.6 0 -20 2.8 0.4 20 snow
+box = 11.6 0 -20 2.8 0.4 20 snow
+box = -11.6 0 22 2.8 0.4 8 snow
+box = 11.6 0 22 2.8 0.4 8 snow
+
+# ---- yard perimeter walls ----
+box = 0 0 -27.4 26 5 0.8 tile_subway
+box = 0 0 27.4 26 5 0.8 tile_subway
+box = -13 0 0 0.8 5 54 tile_subway
+box = 13 0 0 0.8 5 54 tile_subway
+
+# ---- STAIRHOUSE: the shed covering the stairs down to the platform ----
+# sits mid-yard, open north + south
+box = -6 0 3 6 0.3 0.4 floor_concrete
+box = -6 3.4 3 6 0.4 6.4 roof_wood
+box = -9.1 0 3 0.5 3.4 6.4 wall_brick
+box = -2.9 0 3 0.5 3.4 6.4 wall_brick
+
+# ---- stairs: two flights down to the platform (drops -2.6 over 5 steps) ----
+box = -6 -0.45 5.4 6 0.1 1.0 floor_concrete
+box = -6 -0.95 6.4 6 0.1 1.0 floor_concrete
+box = -6 -1.45 7.4 6 0.1 1.0 floor_concrete
+box = -6 -1.95 8.4 6 0.1 1.0 floor_concrete
+box = -6 -2.45 9.4 6 0.1 1.0 floor_concrete
+
+# ============================================================================
+# SUBWAY: the platform level (floor top at -2.6, ceiling at 0)
+# ============================================================================
+# ---- platform slab (the walkable station floor) ----
+box = 0 -3.1 0 24 0.5 40 floor_concrete
+# ---- platform ceiling (underside of the street) ----
+box = 0 0 0 24 0.3 40 tile_subway
+
+# ---- track bed trench: east side of the platform, floor at -3.6 ----
+box = 8.5 -4.1 -20 5 0.5 40 track_bed
+# ---- far tunnel wall beyond the tracks ----
+box = 11.4 0 -20 0.8 8 40 tile_subway
+
+# ---- track edge lip: zombies climb up, players mind the gap ----
+box = 6.2 -3.05 -20 0.4 0.5 40 tile_subway
+
+# ---- platform columns ----
+box = -8 0 -18 1 3 1 tile_subway
+box = -8 0 18 1 3 1 tile_subway
+box = 3 0 0 1 3 1 tile_subway
+
+# ---- dividing wall between the yard (above) and the tunnel: none needed,
+#      the platform ceiling IS the street; but the shaft over the stairs is
+#      the only way down ----
+
+# ---- station signage blocks (decor) ----
+box = -11 0 -14 0.3 2 3.4 tile_subway
+box = -11 0 14 0.3 2 3.4 tile_subway
+
+# ============================================================================
+# DOORS (buyable) + barriers
+# ============================================================================
+# door from the yard down into the western plaza of the platform
+door = -6 -2.6 10.2 0 3 1000
+# door to the eastern maintenance alcove (Hexforge + wall buys)
+door = 4.5 -2.6 -14 3 3 1250
+
+# ---- barriers: boarded-up windows over the platform ----
+barrier = -8.1 -2.6 -8 1 2.4
+barrier = -8.1 -2.6 8 1 2.4
+barrier = -8.1 -2.6 20 1 2.4
+barrier = 0 0 -24 2 2.4
+barrier = 0 0 24 2 2.4
+
+# ============================================================================
+# ZOMBIE DROPS: from the frozen street above (yard level)
+# ============================================================================
+drop = -10 0 -22
+drop = -5 0 -22
+drop = 0 0 -22
+drop = 5 0 -22
+drop = 10 0 -22
+drop = -10 0 24
+drop = -5 0 24
+drop = 0 0 24
+drop = 5 0 24
+drop = 10 0 24
+drop = -10 0 0
+drop = 10 0 0
+
+# ============================================================================
+# THE TRAIN EVENT: every 95s a dead express thunders along the east tracks
+#   train = z0 z1 period speed
+# ============================================================================
+train = -3.9 -3.1 95 22
+
+# ============================================================================
+# PERKS, BOX, HEXFORGE, WALL BUYS
+# ============================================================================
+# perks: Stams + Mend on the open platform, Bulwark + Twin behind doors
+perk = -9.5 -2.6 -4 stams
+perk = -9.5 -2.6 12 mend
+perk = 9.5 -2.6 6 bulwark
+perk = 4.5 -2.6 -16.5 twin
+
+# mystery boxes: one at the yard shed, two on the platform
+mystery_box = -6 0 -1 270
+mystery_box = 2 -2.6 -24 180
+mystery_box = 2 -2.6 22 180
+
+# Hexforge: in the maintenance alcove behind the second door
+pap = 4.5 -2.6 -18
+
+# wall buys: spread from yard to platform
+wallbuy = -12.5 1.4 -8 1 kar98k 200
+wallbuy = 12.5 1.4 8 3 mp40 1200
+wallbuy = -11.2 -1.2 18 1 stg44 1800
+wallbuy = 5.8 -1.4 6 3 grenades 450
+wallbuy = 0 0.4 -26.6 0 trench_gun 1500

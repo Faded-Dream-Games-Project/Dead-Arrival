@@ -93,8 +93,11 @@ static void player_move(float dt)
         if (IsKeyDown(KEY_A)) strafe -= 1;
         sprint = IsKeyDown(KEY_LEFT_SHIFT) && fwd > 0 && !g_player.ads;
     }
+    // carried weapon weight (Decimator-class heavies slow you down)
+    const WeaponDef *wdef = weapons_get(g_player.slots[g_player.cur_slot].def);
+    float move_mult = wdef ? wdef->move_mult : 1.0f;
     float speed = PLAYER_WALK_SPEED * (sprint ? PLAYER_SPRINT_MULT : 1.0f)
-                                 * (g_player.ads ? 0.6f : 1.0f);
+                                 * (g_player.ads ? 0.6f : 1.0f) * move_mult;
 
     // basis vectors (yaw)
     float sy = sinf(g_player.yaw), cy = cosf(g_player.yaw);

@@ -24,6 +24,7 @@ void game_start_map(const char *file)
 
     world_init();
     world_reset_boxes();   // mystery box starts at a random location
+    train_reset();
     particles_reset();
     zombies_reset();
     powerups_reset();
@@ -94,6 +95,7 @@ void game_update_playing(float dt)
     zombies_update_round(dt);
     zombies_update(dt, g_player.hp > 0);
     world_update(dt);
+    train_update(dt, &g.map);
     particles_update(dt);
     powerups_update(dt);
     corpses_update(dt);
@@ -105,6 +107,7 @@ void game_draw_playing(void)
 
     BeginMode3D(g_camera);
         world_draw(&g.map);
+        train_draw(&g.map);
         corpses_draw();
         zombies_draw();
         player_draw_grenades();

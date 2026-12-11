@@ -32,6 +32,7 @@ static void weapon_defaults(WeaponDef *w)
     w->start_weapon = 0;
     w->tint = (Color){ 70, 70, 74, 255 };
     w->vm_len = 0.55f; w->vm_barrel = 0.05f;
+    w->move_mult = 1.0f;
     snprintf(w->sound, sizeof(w->sound), "shot_pistol");
 }
 
@@ -108,6 +109,7 @@ int weapons_load(const char *path)
                                     (unsigned char)fv[2], 255 };
         }
         else if (strcmp(key, "freeze") == 0)         cur.freeze = atoi(value) != 0;
+        else if (strcmp(key, "move_mult") == 0)       cur.move_mult = strtof(value, NULL);
         else if (strcmp(key, "vm_len") == 0)       cur.vm_len = strtof(value, NULL);
         else if (strcmp(key, "vm_barrel") == 0)    cur.vm_barrel = strtof(value, NULL);
     }

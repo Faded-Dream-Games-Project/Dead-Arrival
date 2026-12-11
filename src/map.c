@@ -270,6 +270,18 @@ bool map_load(GameMap *m, const char *path)
                 p->type = t;
             }
         }
+        else if (strcmp(key, "train") == 0)
+        {
+            // train = z0 z1 period speed   (kills anything on the tracks)
+            if (cfg_floats(value, fv, 4) == 4)
+            {
+                m->has_train = true;
+                m->train_z0 = fv[0];
+                m->train_z1 = fv[1];
+                m->train_period = fv[2];
+                m->train_speed = fv[3];
+            }
+        }
         else if (strcmp(key, "pap") == 0 && cfg_floats(value, fv, 3) == 3)
         {
             // pap = x y z   (Pack-a-Punch machine, one per map)
