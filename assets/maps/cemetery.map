@@ -104,6 +104,10 @@ box = 16 0 -16 1.6 0.45 0.9 grave_dirt
 box = 16 0 -16.65 0.7 0.95 0.22 headstone
 grave = 16 0.45 -16
 
+# ---- quiet corners ------------------------------------------------------
+grave = -21 0.45 -21
+grave = 21 0.45 21
+
 # ---- Snow Drop revamp: WEST MAUSOLEUM (enterable, x -20..-12) ----
 # floor + roof
 box = -16 -0.5 -14 9 0.5 8 floor_stone

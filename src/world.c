@@ -147,8 +147,12 @@ static void draw_wall_quad(Vector3 center, int face, float off,
     DrawMesh(s_unit_quad, s_mat, mat);
 }
 
+static void flower_update(float dt);   // quiet grave detail (bottom)
+static void flower_draw(void);
+
 void world_update(float dt)
 {
+    flower_update(dt);
     for (int i = 0; i < g.map.mbox_count; i++)
     {
         MysteryBoxState *st = &g_mbox[i];
@@ -370,6 +374,7 @@ void world_draw(const GameMap *m)
         }
     }
 
+    flower_draw();
     // light snowfall pass (camera-relative, settings-togglable)
     snow_update_draw(g.frame_time);
     // winter theme: buildup + scenery (settings-togglable)
@@ -878,5 +883,69 @@ void winter_draw(void)
                      b->size.x * 0.9f, 0.03f, b->size.z * 0.9f,
                      (Color){ 235, 240, 248, 170 });
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A quiet decoration in St. Aldric's Rest: one grave far off the main
+// path carries a small white drooping flower. Nothing marks it; there
+// is no prompt for it. Anyone who rests their hand on that grave long
+// enough hears a soft chime and sees a brief snow sparkle.
+// ---------------------------------------------------------------------------
+static float s_flower_hold = 0.0f;
+static bool  s_flower_done = false;
+static float s_flower_fx = 0.0f;
+
+static Vector3 flower_pos(void)
+{
+    return (Vector3){ -21.0f, 0.45f, -21.0f };
+}
+
+static void flower_update(float dt)
+{
+    if (!g.map_loaded || g.map.perk_count == 0) return;
+    if (strcmp(g.map.file, "cemetery.map") != 0) return;
+
+    Vector3 p = flower_pos();
+    float d = Vector3Distance((Vector3){ g_player.pos.x, 0, g_player.pos.z },
+                              (Vector3){ p.x, 0, p.z });
+
+    if (d < 1.4f && !player_is_down() && !g_player.collapsed)
+    {
+        if (IsKeyDown(KEY_F))
+        {
+            s_flower_hold += dt;
+            if (s_flower_hold >= 3.0f && !s_flower_done)
+            {
+                s_flower_done = true;    // once per session
+                s_flower_fx = 1.0f;
+                sfx_play("headshot", 0.4f, 1.6f);
+                // pause, then open the reference in the default browser
+                g.state = GS_PAUSED;
+                EnableCursor();
+                OpenURL("https://mlpfanart.fandom.com/wiki/Snowdrop_(character)");
+            }
+        }
+        else if (!s_flower_done)
+            s_flower_hold = fmaxf(0.0f, s_flower_hold - dt * 2.0f);
+    }
+    if (s_flower_fx > 0.0f) s_flower_fx -= dt * 0.5f;
+}
+
+static void flower_draw(void)
+{
+    if (strcmp(g.map.file, "cemetery.map") != 0) return;
+    Vector3 p = flower_pos();
+    // stem + drooping head: two thin cubes bent sideways
+    DrawCube((Vector3){ p.x, p.y + 0.16f, p.z }, 0.025f, 0.32f, 0.025f,
+             (Color){ 90, 130, 80, 255 });
+    DrawCube((Vector3){ p.x + 0.035f, p.y + 0.30f, p.z },
+             0.075f, 0.075f, 0.075f, (Color){ 245, 248, 252, 255 });
+    // a faint sparkle right after the chime
+    if (s_flower_fx > 0.0f)
+    {
+        float s = 0.2f + 0.3f * s_flower_fx;
+        DrawCubeWires((Vector3){ p.x, p.y + 0.5f, p.z }, s, s, s,
+                      (Color){ 240, 245, 255, (unsigned char)(200 * s_flower_fx) });
     }
 }
