@@ -716,7 +716,15 @@ typedef struct Game {
     bool  autotest;
     bool  pathtest;        // --pathtest: stationary player, reachability run
     bool  want_quit;
+
+    // run-end stats camera: after death the camera orbits the battlefield
+    // for RUNEND_CAM_TIME seconds while the stats stay readable
+    float stats_t;         // time since the run ended
+    bool  restart_available;
 } Game;
+
+#define RUNEND_CAM_TIME   30.0f
+bool game_restart_map(void);            // Ctrl+R during the run-end camera
 
 extern Game g;
 extern Player g_player;

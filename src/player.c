@@ -1057,6 +1057,8 @@ void player_update(float dt, bool input_enabled)
     // Second Wind collapse countdown
     player_secondwind_update(dt);
 
+    if (g_player.points > g_player.max_points) g_player.max_points = g_player.points;
+
     // HUD health derived from hits taken
     {
         int maxh = player_hits_to_down();

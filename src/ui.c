@@ -232,7 +232,23 @@ void ui_update(void)
 
         case GS_DEAD:
         {
-            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE))
+            // run-end stats camera: orbit the battlefield for a while so
+            // the player can read the stats over the scene, then the
+            // classic full-screen panel takes over
+            g.stats_t += g.frame_time;
+            if (g.restart_available)
+            {
+                if (IsKeyPressed(KEY_R) && (IsKeyDown(KEY_LEFT_CONTROL) ||
+                                            IsKeyDown(KEY_RIGHT_CONTROL)))
+                {
+                    g.restart_available = false;
+                    if (game_restart_map()) return;   // back to GS_PLAYING
+                }
+                if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE))
+                    game_end_to_menu();
+            }
+            else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+                     IsKeyPressed(KEY_ESCAPE))
                 game_end_to_menu();
         } break;
     }
@@ -439,15 +455,60 @@ void ui_draw(void)
 
         case GS_DEAD:
         {
-            DrawRectangle(0, 0, W, H, (Color){ 20, 0, 0, 200 });
-            draw_centered_text("GAME OVER", H / 2 - 120, 56, (Color){ 220, 40, 40, 255 });
+            bool orbit = g.stats_t < RUNEND_CAM_TIME;
+
+            if (orbit)
+            {
+                // orbit the death spot: camera circles above the player
+                // so the battlefield (and the horde) stays visible
+                float a = g.stats_t * 0.35f;
+                float r = 9.0f;
+                Vector3 c = g_player.pos;
+                g_camera.position.x = c.x + cosf(a) * r;
+                g_camera.position.z = c.z + sinf(a) * r;
+                g_camera.position.y = c.y + 5.5f;
+                g_camera.target = c;
+
+                // keep the world alive under the camera
+                DrawRectangle(0, 0, W, H, (Color){ 20, 0, 0, 90 });
+            }
+            else
+            {
+                DrawRectangle(0, 0, W, H, (Color){ 20, 0, 0, 200 });
+            }
+
+            // stats card: readable in both phases, panel is fully readable
+            // (dark card backing) even while the orbit camera runs
+            int cw = 420;
+            Rectangle card = { W / 2.0f - cw / 2.0f, H / 2.0f - 150, (float)cw, 240 };
+            DrawRectangleRec(card, orbit ? (Color){ 12, 2, 2, 170 }
+                                        : (Color){ 12, 2, 2, 220 });
+            DrawRectangleLinesEx(card, 2, (Color){ 120, 20, 20, 255 });
+
+            draw_centered_text("GAME OVER", H / 2 - 128, 46, (Color){ 220, 40, 40, 255 });
             snprintf(buf, sizeof(buf), "You survived to round %d", g.round);
-            draw_centered_text(buf, H / 2 - 40, 28, RAYWHITE);
-            snprintf(buf, sizeof(buf), "%d kills   -   %d points earned", g_player.kills, g_player.points);
-            draw_centered_text(buf, H / 2 + 4, 22, (Color){ 200, 200, 206, 255 });
+            draw_centered_text(buf, H / 2 - 70, 26, RAYWHITE);
+            snprintf(buf, sizeof(buf), "%d kills   -   %d points earned",
+                     g_player.kills, g_player.points);
+            draw_centered_text(buf, H / 2 - 36, 22, (Color){ 200, 200, 206, 255 });
+            snprintf(buf, sizeof(buf), "%d headshots   -   most points held %d",
+                     g_player.headshots, g_player.max_points);
+            draw_centered_text(buf, H / 2 - 8, 18, (Color){ 170, 170, 176, 255 });
             if (g.round >= g.best_round)
-                draw_centered_text("NEW BEST ROUND!", H / 2 + 44, 22, (Color){ 255, 210, 90, 255 });
-            draw_centered_text("[ENTER] back to menu", H - 120, 18, (Color){ 150, 150, 156, 255 });
+                draw_centered_text("NEW BEST ROUND!", H / 2 + 26, 22,
+                                   (Color){ 255, 210, 90, 255 });
+
+            if (orbit)
+            {
+                snprintf(buf, sizeof(buf), "[CTRL+R] restart   -   [ENTER] back to menu   -   camera %.0fs",
+                         RUNEND_CAM_TIME - g.stats_t);
+                draw_centered_text(buf, H - 120, 18, (Color){ 220, 200, 180, 255 });
+            }
+            else
+            {
+                draw_centered_text("[ENTER] back to menu", H - 120, 18,
+                                   (Color){ 150, 150, 156, 255 });
+            }
         } break;
 
         case GS_PLAYING: break;   // HUD drawn separately via ui_draw_hud()

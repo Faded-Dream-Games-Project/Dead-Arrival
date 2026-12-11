@@ -37,9 +37,21 @@ void game_start_map(const char *file)
     g.round_break_t = 3.5f;    // short grace period before round 1
     g.state = GS_PLAYING;
     s_death_timer = 0;
+    g.stats_t = 0.0f;
+    g.restart_available = false;
     DisableCursor();
     sfx_play("round_start", 0.9f, 1.0f);
     TraceLog(LOG_INFO, "GAME: started map '%s' (%s)", g.map.name, file);
+}
+
+// Ctrl+R from the run-end camera: restart the same map from round 1
+bool game_restart_map(void)
+{
+    if (!g.map_loaded || !g.cur_map_file[0]) return false;
+    char file[MAX_NAME];
+    snprintf(file, sizeof(file), "%s", g.cur_map_file);
+    game_start_map(file);
+    return true;
 }
 
 void game_end_to_menu(void)
@@ -68,6 +80,8 @@ void game_update_playing(float dt)
             g.state = GS_DEAD;
             EnableCursor();
             if (g.round > g.best_round) g.best_round = g.round;
+            g.stats_t = 0.0f;
+            g.restart_available = true;
         }
         player_update(dt, false);
         return;
