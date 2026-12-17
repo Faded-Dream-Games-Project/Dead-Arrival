@@ -45,13 +45,21 @@ blender -b --factory-startup --python-exit-code 1 -P tools/build_crew.py
 
 The game expects one GLB per equipment ID. Meshes use vertex colour, +Y up and a local origin for the first-person view. The gallery computes each pivot from the mesh bounds. Run `./build/dead_arrival --shifttest` to check the model imports and shaders.
 
+## The Last Transfer
+
+Open `Last_Transfer.blend` in Blender 4.3 and press Space. At 24 fps the timeline follows a complete 62-second circuit. The markers at frames 1, 373, 745 and 1117 show the stops at Central, Foundry, Central and Rime Basin. The four door panels have their own animation tracks. Roofs are hidden for overhead inspection. The station uses vertex colours with simple colour blocks for the game collision geometry. The game applies its own textures, snow and lighting.
+
+Rebuild the scenery and set pieces before assembling the Blender study. Save manual edits separately before regenerating. The runtime reads the exported GLBs and uses `src/transit.c` for movement and boarding. The first-person interaction poses live in `src/crew.c`.
+
 ## Snow Drop scenery and sound
 
-The following commands rebuild the shipped assets. Use Blender 4.3 with NumPy and the glTF exporter for the first three commands. Rebuilding the audio bank requires Python 3, FFmpeg and SoX on the command path. The game plays the committed WAVs directly. See the [foley sources](foley/README.md) for recording credits and licensing.
+The following commands rebuild the shipped assets. Use Blender 4.3 with NumPy and the glTF exporter for the Blender commands. Rebuilding the audio bank requires Python 3, FFmpeg and SoX on the command path. The game plays the committed WAVs directly. See the [foley sources](foley/README.md) for recording credits and licensing.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/bake_winter.py
 blender -b --factory-startup --python-exit-code 1 -P tools/build_scenery.py
+blender -b --factory-startup --python-exit-code 1 -P tools/build_setpieces.py
+blender -b --factory-startup --python-exit-code 1 -P tools/build_transfer.py
 blender -b --factory-startup --python-exit-code 1 -P tools/title.py
 python3 tools/gen_assets.py --sounds
 python3 tools/gen_assets.py --check

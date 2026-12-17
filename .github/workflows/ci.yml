@@ -37,6 +37,9 @@ jobs:
             name=$(basename "$m" .map)
             xvfb-run -a ./build/dead_arrival --reachtest "$name.map"
           done
+          xvfb-run -a ./build/dead_arrival --transfertest
+          xvfb-run -a ./build/dead_arrival --shifttest
+          xvfb-run -a ./build/dead_arrival --snowtest
           xvfb-run -a ./build/dead_arrival --hardtest theater.map
           xvfb-run -a ./build/dead_arrival --rulestest theater.map
           xvfb-run -a ./build/dead_arrival --railstest frozen_railroad.map
@@ -46,16 +49,19 @@ jobs:
       - name: Headless autotest (all maps)
         run: |
           mkdir -p artifacts
-          for m in theater cemetery trenches; do
+          for m in theater cemetery trenches frozen_railroad; do
             xvfb-run -a -s "-screen 0 1280x720x24" \
               ./build/dead_arrival --autotest "$m.map" 1800 "artifacts/$m.png"
           done
 
       - name: Zombie pathfinding test (all maps)
         run: |
-          for m in theater cemetery trenches; do
+          for m in theater cemetery trenches frozen_railroad; do
+            # Give walkers time to cover the longest route from the far terminal.
+            seconds=120
+            if [ "$m" = frozen_railroad ]; then seconds=220; fi
             xvfb-run -a -s "-screen 0 1280x720x24" \
-              ./build/dead_arrival --pathtest "$m.map" 75 "artifacts/path_$m.png"
+              ./build/dead_arrival --pathtest "$m.map" "$seconds" "artifacts/path_$m.png"
           done
 
       - name: Upload screenshots

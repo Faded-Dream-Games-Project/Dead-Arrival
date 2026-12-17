@@ -17,7 +17,7 @@ void winter_update(float dt) { scene.elapsed += dt; }
 
 // Floor contact field at 8 texels/m. The red and green channels keep the
 // surface and the lower platform independent even when their XZ overlap.
-#define CONTACT_SIZE 512
+#define CONTACT_SIZE 1280
 static void shade_box(Color *pixels, Vector3 pos, Vector3 size)
 {
     if (size.y < .23f || pos.y > .18f || pos.y < -3.2f) return;
@@ -25,15 +25,15 @@ static void shade_box(Color *pixels, Vector3 pos, Vector3 size)
     if (pos.y + size.y < -2.5f && pos.y < -2.9f) return;
     float w = size.x * .5f, d = size.z * .5f;
     float radius = fminf(1.35f, .22f + size.y * .53f);
-    int left = clampi((int)((pos.x-w-radius+32)*8), 0, CONTACT_SIZE);
-    int right = clampi((int)((pos.x+w+radius+32)*8)+1, 0, CONTACT_SIZE);
-    int bottom = clampi((int)((pos.z-d-radius+32)*8), 0, CONTACT_SIZE);
-    int top = clampi((int)((pos.z+d+radius+32)*8)+1, 0, CONTACT_SIZE);
+    int left = clampi((int)((pos.x-w-radius+80)*8), 0, CONTACT_SIZE);
+    int right = clampi((int)((pos.x+w+radius+80)*8)+1, 0, CONTACT_SIZE);
+    int bottom = clampi((int)((pos.z-d-radius+80)*8), 0, CONTACT_SIZE);
+    int top = clampi((int)((pos.z+d+radius+80)*8)+1, 0, CONTACT_SIZE);
     for (int j = bottom; j < top; j++)
         for (int i = left; i < right; i++)
         {
-            float x = fmaxf(0, fabsf((i+.5f)*.125f-32-pos.x)-w);
-            float z = fmaxf(0, fabsf((j+.5f)*.125f-32-pos.z)-d);
+            float x = fmaxf(0, fabsf((i+.5f)*.125f-80-pos.x)-w);
+            float z = fmaxf(0, fabsf((j+.5f)*.125f-80-pos.z)-d);
             float a = fmaxf(0, 1-sqrtf(x*x+z*z)/radius);
             Color *p = &pixels[j*CONTACT_SIZE+i];
             unsigned char *ch = pos.y < -2 ? &p->g : &p->r;
@@ -47,6 +47,7 @@ static Texture2D bake_contacts(const GameMap *m)
     for (int i = 0; i < m->box_count; ++i)
     {
         const MapBox *b = &m->boxes[i];
+        if (!strcmp(b->tex,"platform_guard")) continue;
         if (b->pos.y + b->size.y <= .1f && b->pos.y >= -.5f) continue;
         shade_box(img.data, b->pos, b->size);
     }
@@ -67,6 +68,8 @@ void scenery_load(const GameMap *m)
     sh.locs[SHADER_LOC_MAP_OCCLUSION] = GetShaderLocation(sh, "contacts");
     scene.shader = sh;
     scene.contacts = bake_contacts(m);
+    float lower=m->junction ? -3.f : -2.61f;
+    SetShaderValue(sh,GetShaderLocation(sh,"lowerFloor"),&lower,SHADER_UNIFORM_FLOAT);
     scene.mode  = GetShaderLocation(sh, "mode");
     scene.eye   = GetShaderLocation(sh, "eye");
     scene.frost = GetShaderLocation(sh, "frost");
@@ -102,7 +105,7 @@ void scenery_draw(const GameMap *m, Material surface, Mesh cube)
     {
         surface.shader = sh;
         surface.maps[MATERIAL_MAP_OCCLUSION].texture = scene.contacts;
-        float snow = (m->snow && g_settings.snow) ? clampf(scene.elapsed / 240.f, 0, 1) : 0;
+        float snow = (m->snow && g_settings.snow && !m->junction) ? clampf(scene.elapsed / 240.f, 0, 1) : 0;
         SetShaderValue(sh, scene.eye, &g_camera.position, SHADER_UNIFORM_VEC3);
         SetShaderValue(sh, scene.frost, &snow, SHADER_UNIFORM_FLOAT);
         int mode = 0;
@@ -112,6 +115,7 @@ void scenery_draw(const GameMap *m, Material surface, Mesh cube)
     for (int i = 0; i < m->box_count; i++)
     {
         const MapBox *b = &m->boxes[i];
+        if (!strcmp(b->tex,"platform_guard")) continue;
         surface.maps[MATERIAL_MAP_DIFFUSE].texture = *assets_tex(b->tex);
         Matrix mat = MatrixTranslate(b->pos.x, b->pos.y + b->size.y * .5f, b->pos.z);
         DrawMesh(m->meshes[i], surface, mat);

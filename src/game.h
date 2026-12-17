@@ -97,6 +97,7 @@ static inline float board_height(int k) { return .29f + .283f*k; }
 
 #define KNIFE_RANGE          1.9f
 #define KNIFE_DAMAGE         60
+#define DRINK_TIME           1.65f
 #define KNIFE_CD             0.6f
 
 #define ROUND_BREAK_TIME     8.0f
@@ -419,7 +420,7 @@ typedef struct Grenade {
 
 #define WALLBUY_GRENADES   (-2)  // special wallbuy: grenade refill
 
-#define MAX_LAMPS 12
+#define MAX_LAMPS 32
 typedef struct GameMap {
     char  file[MAX_NAME];
     char  name[48];
@@ -460,7 +461,8 @@ typedef struct GameMap {
     // boarding ride: "ride_train = ax az bx bz period wait" - a train
     // that stops at station A (a), waits, then rides to station B (b)
     bool  has_ride;
-    Vector3 ride_a, ride_b;             // station stop points (x, 0, z)
+    Vector3 ride_a, ride_b, ride_c;             // station stop points (x, 0, z)
+    bool junction;                     // split service to two terminal lines
     float ride_period;                  // seconds between arrivals
     float ride_wait;                    // boarding window at the station
     int   ride_zone_a, ride_zone_b;     // room indices of each station
@@ -628,6 +630,8 @@ typedef struct Player {
     int     footstep;
     float   bob_t;
     float   recoil;        // decaying camera kick
+    float   drink_t;
+    int     drink_type, drink_machine;
     float   knife_t;
     float   interact_cd;
     bool    ads;           // aiming down sights
@@ -655,6 +659,8 @@ bool player_riding_train(void);
 void ride_reset(void);
 void ride_update(float dt);
 void ride_draw(void);
+void ride_hud(void);
+const char *ride_destination(void);
 void winter_reset(void);             // Snow Drop winter theme state
 void winter_update(float dt);
 
@@ -856,6 +862,8 @@ void crew_load(void);
 void crew_unload(void);
 int crew_count(void);
 bool crew_ready(void);
+void crew_train(Vector3 pos,float yaw,float opened);
+void crew_dispense(void);
 void crew_draw_body(void);
 bool crew_hands(int idx, float dt);
 void crew_offer(int idx,Vector3 position,float width);

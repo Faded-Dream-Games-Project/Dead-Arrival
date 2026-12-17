@@ -199,7 +199,7 @@ bool zombie_model_draw(const Zombie *z, Color tint)
                                                .14f*crouch));
     }
     draw_pose(pos, z->yaw, ColorLerp(tint, flash, z->hit_flash*0.7f), clip, phase, crouch, z->outfit,
-              clampf(z->frozen_t/.24f,0,1));
+              fmaxf(clampf(z->frozen_t/.21f,0,1), .48f*clampf(z->slow_t/.55f,0,1)));
     return true;
 }
 

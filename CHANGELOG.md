@@ -1,5 +1,13 @@
 # Changelog
 
+## The Last Transfer (`snow-drop-revival`)
+
+- Rebuilt Frozen Railroad with a track-free ticket hall, two branching passenger routes and a snowy freight promenade. The car runs through rounds with or without a passenger.
+- Added the memorial walk, Midnight Salon and Relay 07. All ten soda types are present on every map.
+- Animated the dispenser, drinking gesture, knife and hinged chest. Removed the floating box marker. Paid offers finish before the chest moves.
+- Blacked out the world beyond the Hard flashlight beam and kept blue frost visible during the Coldner slowdown.
+- Added five sound effects, a Blender transit scene and interaction tests. Removed obsolete map entries that the loader skipped as unknown.
+
 ## Snow Drop Update (unreleased, `snow-drop-update` branch)
 
 **Perks — all new, config-driven** (`assets/perks.cfg`, machine ids used by maps):

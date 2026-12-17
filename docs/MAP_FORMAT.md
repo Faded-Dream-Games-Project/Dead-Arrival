@@ -18,7 +18,7 @@ Box positions are the **bottom center** of the box; sizes are full extents.
 | `spawn_mode` | `barriers`, `graves` or `drop` (see below) |
 | `ambient` | `r g b` (0-255) tint over all world textures — the lighting mood |
 | `sky` | `r g b` sky and distance fog colour |
-| `lamp` | `x y z radius r g b` point light position, radius in metres and colour channels from 0 to 255. Up to 12 per map. |
+| `lamp` | `x y z radius r g b` point light position, radius in metres and colour channels from 0 to 255. Up to 32 per map. |
 | `snow` | Set to `1` for snowfall, winter ambience and gradual frost. |
 | `player_spawn` | `x y z yaw_degrees` — where the player starts, yaw 0 faces -X, 90 faces -Z |
 
@@ -96,11 +96,7 @@ A mystery box (950 points, random weapon, 10 s to take it). Position is the
 **center** of the box (for a 0.7 m tall box on a floor at y=0 use y=0.35).
 Multiple boxes are allowed.
 
-```
-wallbuy = x y z face grenades [price]
-```
-
-Grenade refill station (default 450 points, fills you up to 4 grenades).
+Only an active location can charge the player. Fire Sale temporarily opens every site. Keep about 2.3 m clear across the X axis and allow the hinged lid to swing back toward negative Z.
 
 ## Rooms and buyable doors
 
@@ -131,11 +127,7 @@ and the zombies). Doors block the player exactly like boarded barriers.
 perk = x y z type
 ```
 
-A vending machine; `type` is one of `quick` (Quick Revive, 500 — faster
-health regen), `double` (Double Tap, 2000 — +30% fire rate), `speed`
-(Speed Cola, 3000 — ~half reload time), `jugg` (Juggernog, 2500 — +100 max
-health). One machine per type makes sense; position is the machine's base
-(floor level).
+Use an ID from `assets/perks.cfg`. The shipped maps each include `mend`, `twin`, `quicks`, `bulwark`, `stams`, `crater`, `lucky`, `wind`, `hoarder` and `hawkeye` once. The position is at floor level. Leave room to stand on a dispensing side along Z.
 
 ```
 pap = x y z
@@ -189,9 +181,18 @@ boxes. A few rules of thumb so the horde can actually reach the player:
   "centre" and "bottom" thinking in one map shifts geometry by half a box
   and embeds the spawn point in the floor.
 
-## Rail lanes on multiple levels
+## Train service
 
-`track = x0 z0 x1 z1 [max_y]` defines the rectangular area where the express train can trap the player. Add a fifth value to restrict the lane to players whose feet are at or below that height. Frozen Railroad uses `track = 6.4 -19 10.6 19 -3.1` so the upper yard remains walkable. Omitting the last value keeps the original all-heights behaviour.
+The following two lines define Frozen Railroad's passenger service. Put the junction after the two-stop line.
+
+```
+ride_train = 3.4 -11 -15.6 -51 7.5 8
+junction = 22.4 -3 -51
+```
+
+The first four values give the X and Z boarding points for Central and Foundry. In junction mode the final two values give travel and dwell time in seconds. The junction row adds the Rime Basin boarding point in XYZ, with a shared Y for all stops. The physical track centre is 3.4 metres west of each boarding point. The car follows a smooth turnout and opens doors on both sides. Match the route in `tools/build_scenery.py` and `tools/build_transfer.py` if you move a platform. The reserved box material `platform_guard` supplies collision behind the open railings.
+
+`track = x0 z0 x1 z1 [max_y]` defines the separate express hazard. Only players with feet at or below the optional Y limit are caught. The freight spur uses `track = -37 -73.7 37 -69.2 -3.4`. Omitting the last value keeps the original all-heights behaviour.
 
 ## Scenery and previews
 

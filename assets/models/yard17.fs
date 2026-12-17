@@ -32,9 +32,9 @@ void main()
             second=min(second,max(nearest,r));
             nearest=min(nearest,r);
         }
-        vec3 shell=vec3(.17,.53,.74)*(.61+light*.61);
+        vec3 shell=vec3(.093,.54,.97)*(.61+light*.61);
         shell+=vec3(.44,.55,.57)*(1.-smoothstep(.0,.061,second-nearest));
-        color=mix(color,shell*(.69+surface.g*.75),ice*.87);
+        color=mix(color,shell*(.69+surface.g*.75),ice*.92);
     }
     finalColor = vec4(color,1);
 }

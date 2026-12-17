@@ -637,6 +637,7 @@ void ui_draw_hud(void)
         return;
     }
 
+    ride_hud();
     // ---- crosshair ----
     int cx = W / 2, cy = H / 2;
     Color chc = (Color){ 230, 230, 230, 220 };

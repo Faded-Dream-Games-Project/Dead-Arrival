@@ -294,6 +294,18 @@ bool map_load(GameMap *m, const char *path)
                 m->ride_wait = fv[5];
             }
         }
+        else if (strcmp(key,"junction") == 0)
+        {
+            // Third platform X, common platform height, third platform Z.
+            if (m->has_ride && cfg_floats(value,fv,3)==3)
+            {
+                m->junction = true;
+                m->ride_c = (Vector3){fv[0],fv[1],fv[2]};
+                m->ride_a.y = m->ride_b.y = fv[1];
+                m->train_z0 = m->train_z1 = -71.5f;
+            }
+            else ok = false;
+        }
         else if (strcmp(key, "outdoor") == 0)
         {
             // outdoor = x0 y0 z0 x1 y1 z1  - the open-sky area of the map

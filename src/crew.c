@@ -4,10 +4,11 @@
 #include "rlgl.h"
 
 typedef struct {
+    Model car, leaf, can, blade;
     Model body, hem, glove[2], leg[2], props[MAX_WEAPONS];
     BoundingBox bounds[MAX_WEAPONS];
     Shader shader;
-    int eye, exposure, count;
+    int eye, exposure, enamel, count;
 } Crew;
 static Crew kit;
 static float blend;
@@ -29,8 +30,13 @@ static Model load_piece(const char *id)
 void crew_load(void)
 {
     kit.shader=LoadShader(ASSETS_DIR "/shaders/crew.vs",ASSETS_DIR "/shaders/crew.fs");
+    kit.enamel=GetShaderLocation(kit.shader,"enamel");
     kit.eye=GetShaderLocation(kit.shader,"eye");
     kit.exposure=GetShaderLocation(kit.shader,"exposure");
+    kit.car=load_piece("metro_car");
+    kit.leaf=load_piece("metro_leaf");
+    kit.can=load_piece("soda");
+    kit.blade=load_piece("winter_knife");
     kit.body=load_piece("warden");
     kit.hem=load_piece("hem");
     kit.glove[0]=load_piece("glove_l");
@@ -56,6 +62,7 @@ void crew_load(void)
 static void release(Model m) { if (m.meshes) UnloadModel(m); }
 void crew_unload(void)
 {
+    release(kit.car); release(kit.leaf); release(kit.can); release(kit.blade);
     release(kit.body);
     release(kit.hem);
     for (int i=0;i<2;i++) { release(kit.leg[i]); release(kit.glove[i]); }
@@ -76,6 +83,7 @@ static bool painted(Model m)
 
 bool crew_ready(void)
 {
+    if (!painted(kit.car) || !painted(kit.leaf) || !painted(kit.can) || !painted(kit.blade)) return false;
     if (!kit.count || !painted(kit.body) || !painted(kit.hem) || kit.eye < 0 || kit.exposure < 0) return false;
     for (int i=0; i<2; ++i)
         if (!painted(kit.leg[i]) || !painted(kit.glove[i])) return false;
@@ -115,7 +123,20 @@ static void display_item(int i, Vector3 center, float yaw,float width)
 void crew_offer(int i,Vector3 position,float width)
 {
     lighting(g_camera.position,1.08f);
-    display_item(i,position,g.time*1.4f,width);
+    display_item(i,position,-PI*.5f+.33f*sinf(g.time*1.7f),width);
+}
+
+void crew_train(Vector3 pos,float yaw,float opened)
+{
+    Matrix pose=at(MatrixRotateY(yaw),pos);
+    lighting(g_camera.position,1);
+    piece(kit.car,pose);
+    for (int s=-1;s<=1;s+=2)
+        for (int leaf=-1;leaf<=1;leaf+=2)
+        {
+            Matrix slide=MatrixTranslate(s*1.35f,0,leaf*(.488f+.96f*opened));
+            piece(kit.leaf,MatrixMultiply(slide,pose));
+        }
 }
 
 void crew_draw_body(void)
@@ -143,6 +164,84 @@ void crew_draw_body(void)
     }
 }
 
+static float ramp(float a, float b, float t)
+{
+    float f=clampf((t-a)/(b-a),0,1);
+    return f*f*(3-2*f);
+}
+
+static void soda(Matrix pose)
+{
+    const PerkDef *p=perks_get(g_player.drink_type);
+    if (!p) return;
+    Vector3 tint={p->glow.r/255.f,p->glow.g/255.f,p->glow.b/255.f};
+    SetShaderValue(kit.shader,kit.enamel,&tint,SHADER_UNIFORM_VEC3);
+    piece(kit.can,pose);
+}
+
+static Vector3 dispenser_pos(void)
+{
+    Vector3 p=g.map.perks[g_player.drink_machine].pos;
+    float side=g_player.pos.z>=p.z ? 1 : -1;
+    float t=DRINK_TIME-g_player.drink_t;
+    p.y+=.97f-.29f*ramp(.04f,.26f,t);
+    p.z+=side*(.35f+.105f*ramp(.18f,.33f,t));
+    return p;
+}
+
+void crew_dispense(void)
+{
+    if (g_player.drink_t<=0 || DRINK_TIME-g_player.drink_t>=.34f) return;
+    lighting(g_camera.position,1);
+    Vector3 p=dispenser_pos();
+    soda(at(MatrixIdentity(),p));
+}
+
+// A short sequence of poses in the foreground camera coordinates. Match the
+// dispenser position on screen for the hand-off, even at a custom world FOV.
+static void drink_pose(void)
+{
+    float t=DRINK_TIME-g_player.drink_t;
+    Vector3 origin=dispenser_pos();
+    Vector2 screen=GetWorldToScreen(origin,g_camera);
+    float pixels=2*.66f*tanf(57*DEG2RAD*.5f)/GetScreenHeight();
+    Vector3 start={clampf((screen.x-GetScreenWidth()*.5f)*pixels,-.4f,.42f),
+                   clampf((GetScreenHeight()*.5f-screen.y)*pixels,-.305f,.16f),-.66f};
+    float reach=ramp(.05f,.34f,t);
+    float pull=ramp(.34f,.78f,t);
+    float sip=ramp(.78f,1.12f,t)-ramp(1.25f,1.53f,t);
+    float lower=ramp(1.39f,DRINK_TIME,t);
+    Vector3 p=Vector3Lerp((Vector3){.32f,-.46f,-.4f},start,reach);
+    p=Vector3Lerp(p,(Vector3){.147f,-.075f,-.46f},pull);
+    p=Vector3Lerp(p,(Vector3){.043f,-.037f,-.241f},sip);
+    p.y-=.43f*lower;
+    float tilt=sip*(1.12f+.037f*sinf(t*30));
+    Matrix pose=at(MatrixMultiply(MatrixRotateX(tilt),MatrixRotateZ(.16f*pull+.44f*sip)),p);
+    piece(kit.glove[1],MatrixMultiply(MatrixTranslate(.012f,.081f,0),pose));
+    if (t>=.34f)
+    {
+        float depth=fmaxf(.48f,Vector3DotProduct(Vector3Subtract(origin,g_camera.position),
+                           Vector3Normalize(Vector3Subtract(g_camera.target,g_camera.position))));
+        float scale=lerpf(clampf(.66f*tanf(57*DEG2RAD*.5f)/(depth*tanf(g_camera.fovy*DEG2RAD*.5f)),.26f,1),
+                          1,ramp(.34f,.65f,t));
+        soda(MatrixMultiply(MatrixScale(scale,scale,scale),pose));
+    }
+}
+
+static void slash_pose(void)
+{
+    float t=1-g_player.knife_t/KNIFE_CD;
+    float rise=ramp(.02f,.26f,t), arc=ramp(.21f,.65f,t), fall=ramp(.63f,.99f,t);
+    Vector3 p={.36f-.51f*arc+.4f*fall,-.5f+.408f*rise-.38f*fall,-.50f-.12f*sinf(arc*PI)};
+    Matrix pose=MatrixMultiply(MatrixRotateX(-.49f),MatrixRotateZ(-.25f+1.66f*arc-.47f*fall));
+    pose=at(MatrixMultiply(pose,MatrixRotateY(.22f-.56f*arc)),p);
+    piece(kit.blade,pose);
+    // Keep the cuff leading back towards the lower edge of the frame.
+    Matrix hand=MatrixMultiply(MatrixTranslate(0,.035f,.002f),MatrixRotateZ(.51f*arc));
+    piece(kit.glove[1],at(hand,p));
+}
+
+
 // Foreground camera has its own field of view to keep the hands in frame
 // independently of the player's preferred world FOV.
 bool crew_hands(int idx,float dt)
@@ -154,20 +253,26 @@ bool crew_hands(int idx,float dt)
     blend=lerpf(blend,g_player.ads ? 1:0,clampf(dt*14,0,1));
     float dip=clampf(s->switch_t/.35f,0,1);
     if (s->reload_t>0) dip+=sinf(PI*clampf(s->reload_t/fmaxf(.01f,def->reload_time),0,1));
-    float swing=g_player.knife_t>0 ? sinf(PI*clampf(g_player.knife_t/KNIFE_CD,0,1)) : 0;
+    float conceal=0;
+    bool drinking=g_player.drink_t>0, slash=g_player.knife_t>0;
+    if (drinking) conceal=ramp(0,.14f,DRINK_TIME-g_player.drink_t)*ramp(0,.14f,g_player.drink_t);
+    if (slash) conceal=ramp(0,.09f,KNIFE_CD-g_player.knife_t)*ramp(0,.09f,g_player.knife_t);
     float kick=clampf(g_player.recoil,0,.115f);
     float walk=clampf(Vector2Length((Vector2){g_player.vel.x,g_player.vel.z})/4,0,1);
     float sway=walk*(1-.83f*blend);
-    float x=lerpf(compact?.18f:.226f,.016f,blend)+sinf(g_player.bob_t)*.011f*sway-.17f*swing;
+    float x=lerpf(compact?.18f:.226f,.016f,blend)+sinf(g_player.bob_t)*.011f*sway;
     float y=lerpf(compact?-.097f:-.15f,def->cls==WCLASS_SNIPER?-.204f:-.143f,blend)-dip*.136f+.012f*sway*cosf(g_player.bob_t*2)
-            +.003f*sinf(g.time*1.75f)+swing*.08f;
-    float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f-swing*.15f;
+            +.003f*sinf(g.time*1.75f)-.59f*conceal;
+    float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f;
     float yaw=lerpf(.183f,0,blend)+.31f*dip;
-    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f),MatrixRotateZ(-.32f*dip-.15f*swing));
+    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f),MatrixRotateZ(-.32f*dip));
     pose=at(MatrixMultiply(pose,MatrixRotateY(yaw)),(Vector3){x,y,z});
     Camera3D cam={{0,0,0},{0,0,-1},{0,1,0},57,CAMERA_PERSPECTIVE};
     BeginMode3D(cam);
-    lighting(cam.position,hard_mode()?(.38f+.39f*hardflash_brightness()):1);
+    lighting(cam.position,hard_mode()?(.61f*hardflash_brightness()):1);
+    if (slash) slash_pose();
+    else if (drinking) drink_pose();
+    if (conceal>=.99f) { EndMode3D(); return true; }
     piece(kit.props[idx],pose);
     piece(kit.glove[1],pose);
     float reach=compact?.049f:.244f;

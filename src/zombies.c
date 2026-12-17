@@ -215,6 +215,22 @@ void zombies_update_round(float dt)
                     if (!free_count) { s_spawn_timer = .14f; return; }
                     zombies_spawn(cand[pick % free_count], true);
                 }
+                else if (g.map.junction || g.map.spawn_mode==SPAWN_GRAVES)
+                {
+                    // Choose local entrances on long maps. A distant grave
+                    // beyond two walls can otherwise stall the first wave.
+                    int local[MAX_SPAWN_POINTS], n=0;
+                    float radius=g.map.junction ? 32 : 20;
+                    for (int i=0; i<g.map.spawn_count; ++i)
+                    {
+                        Vector3 p=g.map.spawns[i].pos;
+                        float distance=v3_dist_xz(p,g_player.pos);
+                        if (distance>5 && distance<radius && fabsf(p.y-g_player.pos.y)<2.1f)
+                            local[n++]=i;
+                    }
+                    if (g_player.riding) { s_spawn_timer=.3f; return; }
+                    zombies_spawn(n ? local[pick%n] : pick,false);
+                }
                 else
                     zombies_spawn(pick, false);
                 s_to_spawn--;
@@ -388,7 +404,7 @@ void zombies_update(float dt, bool player_alive)
             case ZSTATE_CHASE:
             {
                 if (!player_alive) break;
-                z->anim_t += dt * (z->runner ? 9.0f : 4.5f);
+                z->anim_t += dt * (z->runner ? 9.0f : 4.5f) * (z->slow_t>0 ? .6f : 1);
 
                 // the train is leaving: chase it flat-out (still slower
                 // than the train itself - they can never catch it)
@@ -564,11 +580,26 @@ void zombies_update(float dt, bool player_alive)
                     if (fabsf(z->pos.y - o->pos.y) > 1.2f) continue;
                     float dx = z->pos.x - o->pos.x, dz = z->pos.z - o->pos.z;
                     float d2 = dx * dx + dz * dz;
-                    if (d2 > 0.0001f && d2 < 0.65f * 0.65f)
+                    float spacing = dist < 3.0f ? .535f : .65f;
+                    if (d2 > 0.0001f && d2 < spacing * spacing)
                     {
                         float d = sqrtf(d2);
                         dir.x += dx / d * sep_w;
                         dir.z += dz / d * sep_w;
+                    }
+                }
+                // When a crowd pushes the front approach shut, peel around
+                // the flank until a space opens.
+                if (dist<3.2f && dy<1.2f && dist>.1f)
+                {
+                    float x=(g_player.pos.x-z->pos.x)/dist;
+                    float zdir=(g_player.pos.z-z->pos.z)/dist;
+                    float forward=dir.x*x+dir.z*zdir;
+                    if (forward<.45f)
+                    {
+                        float side=(i%2 ? 1.f : -1.f);
+                        dir.x=.3f*x+side*zdir;
+                        dir.z=.3f*zdir-side*x;
                     }
                 }
                 len = sqrtf(dir.x * dir.x + dir.z * dir.z);
@@ -642,7 +673,7 @@ void zombies_update(float dt, bool player_alive)
 
             case ZSTATE_ATTACK:
             {
-                if (!player_alive || g_player.collapsed) { z->state = ZSTATE_CHASE; break; }
+                if (!player_alive || g_player.collapsed || g_player.riding) { z->state = ZSTATE_CHASE; break; }
                 zombie_face(z, g_player.pos);
                 z->anim_t += dt * 5.0f;
                 z->attack_cd -= dt;
@@ -838,6 +869,7 @@ static Color zombie_body_tint(const Zombie *z)
         return (Color){ (unsigned char)lerpf(200, 150, f),
                         (unsigned char)lerpf(225, 235, f), 255, 255 };
     }
+    if (z->slow_t > 0) return ColorLerp(WHITE,(Color){104,189,255,255},clampf(z->slow_t/.45f,0,1));
     if (z->runner) return (Color){ 215, 105, 95, 255 };   // clearly red skin
     return WHITE;
 }

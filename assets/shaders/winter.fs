@@ -6,9 +6,9 @@ in vec3 tint;
 uniform sampler2D texture0, contacts;
 uniform vec3 eye;
 uniform vec4 horizon, ambient;
-uniform vec4 light[12], hue[12];
+uniform vec4 light[32], hue[32];
 uniform int count,mode;
-uniform float frost;
+uniform float frost, lowerFloor;
 out vec4 finalColor;
 
 float hash(vec2 p) {
@@ -56,8 +56,8 @@ void main(){
     vec3 raw=base*lum*(.81+dirt*.34)+vec3(.15,.12,.08)*spec;
     if(frost>0. && n.y>.78 && pos.y>-.1)
         raw=mix(raw,lum*vec3(.75,.83,.88),.65*smoothstep(1.-.7*frost,1.18-.7*frost,dirt));
-    vec2 ao=texture(contacts,pos.xz/64.+.5).rg;
-    float floorY=pos.y < -1.6 ? -2.61 : 0.;
+    vec2 ao=texture(contacts,pos.xz/160.+.5).rg;
+    float floorY=pos.y < -1.6 ? lowerFloor : 0.;
     float contact=floorY<0. ? ao.g : ao.r;
     float height=abs(pos.y-floorY);
     raw*=1.-.49*contact*(1.-smoothstep(.085,.54,height));

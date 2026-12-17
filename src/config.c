@@ -202,7 +202,7 @@ static void tun_defaults(void)
     g_tun.bodies_default_level = 2;
     g_tun.hard_hp_mult = 1.5f;
     g_tun.hard_speed_cap_add = 0.25f;
-    g_tun.hard_darkness = 0.92f;
+    g_tun.hard_darkness = 1.0f;
     g_tun.flash_drain = 1.6f;
     g_tun.flash_charge = 7.0f;
     g_tun.flash_flicker = 0.35f;

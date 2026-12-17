@@ -118,8 +118,16 @@ def pine(x, z, h, ground=0):
 
 def lamp(x,y,z,r,red,green,blue):
     glass = bulb if red > blue else ice
-    if level == 'theater' or (level == 'cemetery' and abs(z)<8 and abs(x)<5) or y<0 and level=='frozen_railroad':
-        ceiling = (5.6 if abs(z)<9 and abs(x)<13 else 3.2) if level=='theater' else (5 if y>0 else -.35)
+    if level == 'frozen_railroad':
+        if z < -57: pipe(x,-3,z,y-.19,.06,iron)
+        else:
+            top=8 if z>9 else (4 if z>1 else (1.36 if -44<z<-18 else 2.5))
+            pipe(x,y+.12,z,top,.032,iron)
+        box(x,y+.19,z,1.48,.21,.56,iron)
+        box(x,y,z,1.42,.19,.52,glass)
+        return
+    if level == 'theater' or (level == 'cemetery' and abs(z)<8 and abs(x)<5):
+        ceiling = (5.6 if abs(z)<9 and abs(x)<13 else (4 if x<-13 and z<-6 else 3.2)) if level=='theater' else (5 if y>0 else -.35)
         pipe(x,y+.14,z,ceiling,.022,iron)
         if y>3:
             for i in range(10):
@@ -137,12 +145,6 @@ def lamp(x,y,z,r,red,green,blue):
             pole((x,.36,z),(x,.36,9.85*(1 if z>0 else -1) if abs(z)>5 else 3.8*(1 if z>0 else -1)),.06,oak)
         else:
             x += .39
-    elif level=='frozen_railroad':
-        if x==-6:
-            pipe(x,y+.16,z,3.2,.03,iron)
-        else:
-            pole((x,y+.24,z),(x,y+.24,z-2.1),.065,iron)
-            pipe(x,y+.21,z,y+.37,.32,teal,.15)
     else:
         pipe(x,0,z,y-.19,.063,iron,.043)
         pipe(x,0,z,.35,.17,iron,.115)
@@ -193,7 +195,7 @@ def yard(rows):
                 box(xx,3.14,zz,1.14,.16,1.14,snow)
         for i in range(14):
             z = U(24,30)*sign
-            pine(i*4.05-27 + U(-.91,.91),z,U(7,15))
+            pine(i*4.05-27 + U(-.91,.91),z if sign>0 else z-16,U(7,15))
             pine(z,i*4.05-27+U(-1,1),U(7,15))
         for zz in (-16,16):
             pine(18.9*sign,zz,10.45)
@@ -396,77 +398,234 @@ def trenches(rows):
         cable((0,2.1,0),(d*12,2.89,5.25*d),.52)
 
 
-def station(rows):
-    for x in [1.18,2.82]:
-        box(x,.035,0,.114,.064,54,slate)
-        box(x,.071,0,.06,.014,54,ash)
-    for x in [8.14,9.86]:
-        box(x,-3.48,0,.152,.23,54,ash)
-    for i in range(-35,36):
-        box(2,.012,i*.763,2.47,.024,.165,oak)
-        box(9,-3.563,i*.763,2.96,.131,.207,oak)
-        box(5.57,-2.588,i*.763,.155,.019,.576,gold)
-    # Steel supports, roof trusses, paired catenaries.
-    for z in (-24,-16,-7,4,12,20,25):
-        for side in sides:
-            x=side*12.42
-            box(x,3.536,z,.344,7.07,.514,iron)
-            box(x,2.72,z,.46,.39,.61,brass)
-            pole((x,3.67,z),(x*.71,6.31,z),.14,iron)
-        for y in (6.28,7.19):
-            box(0,y,z,25,.16,.235,iron)
-        for j in range(24):
-            a=6.31+.8*(j%2)
-            pole((j-12,a,z),(j-11,13.42-a,z),.079,iron,n=4)
-        box(0,7.31,z,25.3,.102,.299,snow)
-        box(2,5.84,z,2.98,.105,.157,slate)
-    for x in (1,3):
-        zs=(-24,-16,-7,4,12,20,25)
-        for a,b in zip(zs,zs[1:]):
-            cable((x,5.86,a),(x,5.86,b),.475)
-            cable((x,6.28,a),(x,6.28,b),.182)
-    for x,y,z,r,*color in rows['lamp']:
-        if y>3:
-            pipe(x,3.43,z-2.1,6.27,.063,iron)
-            box(x,6.31,z-2.1,.14,.12,4.2,iron)
+def sign(text,x,y,z,w,ink=bulb,face=1):
+    h=min(1.19,w*.17)
+    box(x,y,z,w,h,.18,black)
     for s in sides:
-        for i in range(7):
-            z=-24+i*8
-            h = U(6.7,13.12)
-            box(s*17.24,h/2,z,7.23,h,7.81,choice([slate,oak,iron]))
-            box(s*17.24,h+.12,z,7.56,.37,7.98,snow)
-            for j in (-2.4,-.79,.79,2.4):
-                for k in range(int((h-3.74)/2.03)):
-                    box(s*13.58,k*2+4.72,z+j,.145,1.18,.92,bulb if U(0,1)>.78 else black)
-                    box(s*13.48,k*2+4.79,z+j,.068,.068,1.013,iron)
-        box(0,3.51,s*27.3,26,.4,1.32,snow)
-        for x in (-7.92,7.92):
-            box(x,3.48,s*26.75,1,7,1,slate)
-            box(x,7.09,s*26.75,1.26,.29,1.32,snow)
-            for y,col in ((5.09,bulb),(5.89,(255,53,24))):
-                pole((x,y,26.3*s),(x,y,26.09*s),.236,col,n=14)
-        box(0,4.98,26.77*s,15.12,2.17,.54,iron)
-        label('NORTH JUNCTION',0,4.98,26.46*s,11.44,bulb,-s)
-        for k in (.019,1.01):
-            box(-6,2.05+k,6.5+s*3.98,4.91,.083,.162,gold)
-        box(-6,2.585,6.5+s*3.98,4.93,.974,.14,teal)
-        label('PLATFORM  2',-6,2.6,6.5+s*4.076,3.64,snow,s)
-        for x in (-8.13,-3.87):
-            box(x,1.133,6.5,.39,.14,7.43,snow)
-        for z in (-18,-9,2,12,19):
-            box(s*4.48,-1.05,z,.7,.32,.66,teal)
-            box(s*4.48,-1.247,z,.72,.084,.68,gold)
-            box(s*3.29,-.41,z,1.9,.127,.493,iron)
-            box(s*3.29,-.498,z,1.71,.046,.265,ice)
-    for i in range(6):
-        box(-6,-.397-i*.41,3.96+i,3.94,.022,.059,gold)
-    pole((-6,4.41,9.72),(-6,4.41,10.36),1.091,iron,n=40)
-    pole((-6,4.41,10.36),(-6,4.41,10.4),.938,bulb,n=40)
-    for j in range(12):
-        a=j*pi/6
-        pole((-6+.75*sin(a),4.41+.75*cos(a),10.42),(-6+.89*sin(a),4.41+.89*cos(a),10.42),.037,black)
-    for x,y in [(-6.19,5.02),(-5.38,4.14)]:
-        pole((-6,4.41,10.44),(x,y,10.44),.042,black)
+        box(x,y+s*h*.49,z,w,.049,.21,brass)
+        box(x+s*w*.49,y,z,.055,h,.23,ink)
+    label(text,x,y,z+face*.12,w*.83,ink,face)
+
+
+def clock(x,y,z,r):
+    for radius,depth,c in [(1,.04,black),(.92,.12,brass),(.87,.15,(238,214,162))]:
+        pole((x,y,z-.18),(x,y,z+depth),radius*r,c,n=40)
+    for k in range(12):
+        a=k*tau/12
+        pole((x+.7*r*sin(a),y+.7*r*cos(a),z+.17),(x+.82*r*sin(a),y+.82*r*cos(a),z+.17),r*.022,iron)
+    for dx,dy in [(.36,.34),(-.21,.69)]:
+        pole((x,y,z+.2),(x+dx*r,y+dy*r,z+.2),.034*r,black)
+    pole((x,y,z+.2),(x,y,z+.25),.068*r,wine,n=12)
+
+
+def extensions(name):
+    if name=='cemetery':
+        for s in sides:
+            for x in (6,10):
+                box(s*x,1.67,-22.4,.74,3.34,.9,slate)
+                box(s*x,3.36,-22.4,1,.21,1,snow)
+            for i in range(9):
+                a=i*pi/9
+                pole((s*8+2*cos(a),3.12+1.12*sin(a),-22.4),
+                     (s*8+2*cos(a+pi/9),3.12+1.12*sin(a+pi/9),-22.4),.23,ash,n=8)
+            box(s*15,4.01,-34.5,13.4,.2,6.99,snow)
+            sign('MEMORIA',s*15,3.1,-31.25,4.1)
+            for z in range(-39,-21,3):
+                pine(s*U(23,26),z,U(7,14))
+            for x in range(1,23,4):
+                pine(s*x,-40-U(0,4),U(8,16))
+        box(0,5.21,-34.4,1.9,.26,1.9,brass)
+        box(0,6.02,-34.4,.27,1.54,.27,ash)
+        box(0,6.29,-34.4,1,.24,.25,ash)
+        for k in range(19):
+            x,z=U(-1.59,1.59),U(-33.42,-32.84)
+            pipe(x,.4,z,.58,.051,oak)
+            pipe(x,.58,z,.69,.038,bulb,.001)
+    if name=='theater':
+        sign('MIDNIGHT SALON',-23,2.77,-21.84,7.77)
+        for x in [-27,-19]:
+            for z in (-10,-18):
+                for h in [.22,.42,3.25,3.42,3.78]:
+                    box(x,h,z,.91,.095,.91,gold)
+                for d in sides:
+                    box(x+d*.29,1.9,z+.34,.049,3.16,.041,brass)
+        box(-23,1.1,-13.9,7.44,.115,2.63,brass)
+        box(-23,1.173,-13.9,7.35,.04,2.56,black)
+        for k in range(18):
+            x,z=U(-26,-20),U(-14.55,-13.25)
+            pipe(x,1.19,z,1.42,.066,choice([teal,wine,oak]))
+            pipe(x,1.42,z,1.54,.04,brass)
+        for z in range(-21,-6,2):
+            box(-23,3.91,z,18,.19,.3,oak)
+            for x in [-31.88,-13.64]:
+                box(x,1.99,z,.16,3.98,.25,oak)
+                box(x,2.43,z,.33,.41,.191,bulb)
+    if name=='trenches':
+        sign('RELAY  07',25,-.56,2.28,3.74)
+        sign('RELAY  07',25,-.56,-2.28,3.74,ice,-1)
+        for x in [22,28]:
+            for z in [-2,2]:
+                pipe(x,-2.65,z,3,.105,oak)
+                box(x,2.58,z,1.72,.16,.16,oak)
+                for dx in [-.65,.65]:
+                    pipe(x+dx,2.63,z,2.91,.068,teal)
+            for dx in [-.65,.65]:
+                cable((x+dx,2.95,-2),(x+dx,2.95,2),.42)
+                cable((x+dx,2.95,2),(x+dx,1.44,11.86),.85)
+        for z in [-10,10]:
+            for x in (21,25,30):
+                box(x,.09,z,4.1,.18,1.36,snow)
+        for i in range(10): pine(U(35,42),i*3-14,U(8,16))
+
+
+def railway(a,b,base,shade):
+    x,z=a
+    dx,dz=b[0]-x,b[1]-z
+    length=(dx*dx+dz*dz)**.5
+    rx,rz=-dz/length,dx/length
+    pole((x-rx*1.25,base+.038,z-rz*1.25),(x+rx*1.25,base+.038,z+rz*1.25),.095,oak,n=5)
+    for s in sides:
+        xx,zz=rx*s*.83,rz*s*.83
+        pole((x+xx,base+.153,z+zz),(b[0]+xx,base+.153,b[1]+zz),.083,shade,n=6)
+
+
+def station(rows):
+    mint=(70,170,165)
+    brick=(160,55,34)
+    # Travertine hall, raised copper cornices, coffered ribs and a suspended clock.
+    for s in sides:
+        for h,hh,c in [(.25,.5,iron),(.62,.096,brass),(2.93,.33,teal),(3.16,.046,gold),(6.5,.57,black)]:
+            box(s*27.93,h,31,.18,hh,44,c)
+            box(s*16.5,h,9.12,23,hh,.24,c)
+        for z in [15,25,37,47]:
+            for x in (9,20):
+                xx=s*x
+                for h,w,d,c in [(.41,1.48,.81,teal),(.84,1.57,.087,brass),(1.,1.26,.19,iron),
+                                (2.68,1.24,.23,teal),(2.87,1.23,.044,gold),(5.9,1.4,.29,brass),
+                                (6.14,1.7,.26,teal),(6.58,2.15,.62,iron)]:
+                    box(xx,h,z,w,d,w,c)
+                for side in sides:
+                    for side2 in sides:
+                        box(xx+side*.54,3.43,z+side2*.53,.083,5,.084,brass)
+                    box(xx,2.09,z+side*.564,.38,.72,.081,black)
+                    box(xx,2.09,z+side*.62,.18,.61,.077,bulb)
+                for off in (-1,1):
+                    pole((xx,5.72,z),(xx+4*off,7.74,z),.18,teal)
+            box(0,7.49,z,56,.57,.65,iron)
+            box(0,7.18,z,56,.054,.73,brass)
+        for x in [9,20,26]:
+            box(x*s,7.49,31,.36,1.04,44,teal)
+        for z in (21,40):
+            # Service counters, grilles and lit signs on the inner face.
+            x=22.79*s
+            box(x,1.58,z,.18,1.19,5.44,black)
+            for j in range(4):
+                zz=z-1.98+1.32*j
+                box(x-s*.11,1.58,zz,.07,1.02,1.22,teal)
+                box(x-s*.19,2,zz,.08,.08,1.2,bulb)
+            box(x-s*.17,1.01,z,.56,.14,5.85,brass)
+            sign('TICKETS',s*24.75,2.22,z+3.06,3.45)
+            for dx in [-2,0,2]:
+                box(s*14+dx,1.05,z,.088,.16,1.44,brass)
+        for x in [3.6,6]:
+            box(x*s,1.12,29,.97,.15,3.41,iron)
+            box(x*s,1.22,30.39,.59,.08,.28,mint)
+            box(x*s,1.22,27.61,.59,.08,.28,bulb)
+        for x in (2,7.53,12,23):
+            box(s*x,.011,31,.055,.018,43,brass)
+        for z in [14,23,35,43,51]:
+            box(s*14,.011,z,27.9,.018,.048,brass)
+        for x in [2.4,4.7]:
+            pole((s*x,7.96,24),(s*x,4.84,24),.036,brass)
+        for z in [15,24,34,44,50]:
+            for x in [5,14.4,22]:
+                box(x*s,7.33,z,.48,.16,5.7,black)
+                box(x*s,7.21,z,.28,.1,5.57,bulb if x==5 else ice)
+    sign('CENTRAL   /   SUBWAY',0,4.39,24,10.48)
+    sign('NORTH JUNCTION',0,4.42,9.21,10.2,ice)
+    clock(0,6.34,24,1.25)
+    sign('TICKET EXCHANGE',0,4.44,52.8,12,bulb,-1)
+    for x in [-19,-10,10,19]:
+        box(x,3.31,52.91,7,4.44,.21,iron)
+        for j in range(8):
+            box(x-3+j*.86,3.5,52.71,.69,3.16,.21,choice([teal,slate,(126,103,71)]))
+    for j in range(8):
+        box(0,-3+(j+1)*.375+.014,1.1+j,9.99,.023,.16,gold)
+    for x in [-4.78,4.78]:
+        pole((x,-1.7,1),(x,1.26,9),.064,brass)
+        for j in range(8):pipe(x,-3+(j+1)*.375,1.5+j,-1.51+j*.375,.027,iron)
+    # Rolling branch split. Rail centrelines match the spline in transit.c.
+    for s in sides:
+        def point(u):
+            f=max(0,min(1,(u-.21)/.58))
+            return (s*19*f*f*(3-2*f),-11-40*u)
+        for i in range(-7,60):
+            if s==1 and i<11:continue
+            railway(point(i/53),point((i+1)/53),-3,ash)
+        for k in range(7):
+            x,z=point(.235+k*.086)
+            box(x,1.92,z,7,.35,.29,iron)
+            box(x,1.71,z,2,.07,.29,bulb if s<0 else ice)
+        for z in [-5,-16,-23,-29,-35,-42,-49,-56]:
+            x=s*28
+            box(x,1.12,z,7.96,.28,.37,iron)
+            box(x,.96,z,3.34,.061,.32,ice if s>0 else bulb)
+            for off in (-3.81,3.81):
+                box(x+off,-1,z,.23,4.03,.39,iron)
+        for x in (9,18,23):
+            xx=s*x
+            box(xx,-1,-12,1,1,1,teal)
+            box(xx,-2.73,-12,1.23,.56,1.23,iron)
+        sign('A  /  FOUNDRY' if s<0 else 'B  /  RIME BASIN',s*13, .33,-17.6,7.2,bulb if s<0 else ice)
+        sign('FOUNDRY' if s<0 else 'RIME BASIN',s*28,.26,-18.46,6.1,bulb if s<0 else ice)
+        sign('CENTRAL',s*28,.16,-43.75,5,ice,-1)
+        sign('FOUNDRY' if s<0 else 'RIME BASIN',s*10,.46,-44.45,8.35,bulb if s<0 else ice,-1)
+        for z in [-17.62,-44.49]:
+            for x in [9,14]:
+                box(s*x,-1.61,z,5,.32,.11,brick if s<0 else teal)
+        for x in (5,13,25,34):
+            box(s*x,-.5,-55,1.08,.72,1.08,brick if s<0 else teal)
+            box(s*x,-2.72,-55,1.2,.56,1.2,iron)
+            box(s*x,1.84,-55,1.3,1.34,1.3,iron)
+        for z in [-53,-46,-15,-7]:
+            for x in [5,16,24]:
+                box(x*s,2.31,z,.44,.28,4,iron)
+                box(x*s,2.09,z,.27,.11,3.8,ice if s>0 else bulb)
+    # Platform fences, line colours, boarding strips and buffer stops.
+    for x,z,d,c in [(0,-11,1,bulb),(-19,-51,-1,bulb),(19,-51,-1,ice)]:
+        for side in sides:
+            xx=x+2.06*side
+            box(xx+side*.31,-2.981,z,.38,.024,12,c)
+            for i in range(25):
+                box(xx+side*.29,-2.963,z-6+i*.5,.34,.018,.106,iron)
+            for k in [-1,1]:
+                for i in range(5):pipe(xx,-3,z+k*(1+i*1.21),-1.97,.048,iron)
+                for h in [-2.64,-2.34,-1.97]:
+                    box(xx,h,z+k*3.43,.082,.083,4.91,brass if h>-2 else iron)
+        box(x,-2.43,z+d*5.92,4.25,1.11,.22,iron)
+        for i in range(12):box(x-1.87+i*.34,-2.25,z+d*6.05,.17,.48,.07,gold)
+        sign('01    CENTRAL' if x==0 else ('02    FOUNDRY' if x<0 else '03    RIME BASIN'),
+             x,.93,z+d*6.19,5.64,c,d)
+        for i in [-2,2]:
+            pipe(x+i,1.32,z+d*6.19,2.5,.048,iron)
+    # Freight promenade: steel gantries, snow and lit depot windows.
+    for i in range(94):
+        x=-37.6+.8*i
+        railway((x,-71.55),(x+.8,-71.55),-3.6,ash)
+    for x in range(-36,37,9):
+        box(x,-1,-74.03,8.93,2.7,.21,iron)
+        for k in range(-4,5):
+            box(x+k*.93,-.62,-73.87,.81,1.34,.097,choice([teal,slate,black,(158,93,37)]))
+        pine(x,-78,U(9,17),-3)
+        pipe(x,-3,-68,3.47,.108,slate)
+        if x<36:cable((x,3.28,-68),(x+9,3.28,-68),1.1,.033)
+        box(x,3.56,-68,1.47,.12,.51,snow)
+        box(x,3.38,-68,1.19,.18,.32,bulb)
+    for i in range(4):
+        x=-34+i*6
+        pipe(x,-2.85,-77,9+i*2,.87,brick)
+        for h in range(2,8+i*2,2):pipe(x,h,-77,h+.34,.89,ash)
+    for i in range(14):pine(U(39,46),-54-i*1.69,U(6,14),-3)
 
 
 def build(name, fn):
@@ -485,6 +644,7 @@ def build(name, fn):
             continue
         rows.setdefault(key,[]).append(list(map(float,fields)))
     fn(rows)
+    extensions(name)
     for row in rows['lamp']:
         lamp(*row)
     flush()
@@ -493,5 +653,6 @@ def build(name, fn):
           export_format='GLB', export_yup=True, export_animations=False)
 
 
-for name, fn in [('cemetery',yard),('theater',orpheum),('trenches',trenches),('frozen_railroad',station)]:
-    build(name,fn)
+if __name__ == '__main__':
+    for name, fn in [('cemetery',yard),('theater',orpheum),('trenches',trenches),('frozen_railroad',station)]:
+        build(name,fn)

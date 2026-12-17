@@ -151,6 +151,27 @@ static void draw_wall_quad(Vector3 center, int face, float off,
 static void flower_update(float dt);   // quiet grave detail (bottom)
 static void flower_draw(void);
 
+// Only relocate once the paid offer is resolved and the lid has shut.
+static void box_closed(int idx)
+{
+    MysteryBoxState *st=&g_mbox[idx];
+    if (!st->active) return;
+    if (st->uses >= st->move_after && g.map.mbox_count > 1)
+    {
+        st->roll_t = 0;
+        st->offer_t = 0;
+        st->offer_weapon = -1;
+        st->active = false;
+        int next;
+        do { next = GetRandomValue(0, g.map.mbox_count - 1); }
+        while (next == idx);
+        g_mbox[next].active = true;
+        g_mbox[next].uses = 0;
+        g_mbox[next].move_after = GetRandomValue(g_tun.box_move_uses_min,
+                                                  g_tun.box_move_uses_max);
+    }
+}
+
 void world_update(float dt)
 {
     flower_update(dt);
@@ -180,12 +201,26 @@ void world_update(float dt)
                 TraceLog(LOG_INFO, "BOX: offer expired");
             }
         }
-        st->lid_angle = lerpf(st->lid_angle, (st->roll_t > 0 || st->offer_t > 0) ? 1.0f : 0.0f,
-                              clampf(dt * 6.0f, 0, 1));
+        float before=st->lid_angle;
+        bool opening=st->roll_t>0 || st->offer_t>0;
+        st->lid_angle=clampf(before+dt*(opening?1.95f:-2.7f),0,1);
+        if (before>0 && st->lid_angle<=0)
+        {
+            sfx_play_at("box_latch",g.map.mboxes[i].pos,.72f);
+            box_closed(i);
+        }
     }
 }
 
 static void snow_update_draw(float dt);   // defined at the bottom of world.c
+
+static void chest_lid(Matrix hinge,float x,float y,float z,float w,float h,float d,Texture2D *tex,Color tint)
+{
+    Matrix piece=MatrixMultiply(MatrixScale(w,h,d),MatrixTranslate(x,y,z));
+    s_mat.maps[MATERIAL_MAP_DIFFUSE].texture=*tex;
+    s_mat.maps[MATERIAL_MAP_DIFFUSE].color=tint;
+    DrawMesh(s_unit_cube,s_mat,MatrixMultiply(piece,hinge));
+}
 
 void world_draw(const GameMap *m)
 {
@@ -270,7 +305,18 @@ void world_draw(const GameMap *m)
         DrawCube(Vector3Add(at, (Vector3){0,-0.945f,0}), 0.94f, .12f, 0.65f, (Color){31,36,39,255});
         DrawCube(Vector3Add(at, (Vector3){0,0.945f,0}), 0.94f, .12f, 0.65f, (Color){46,45,43,255});
         DrawCube(Vector3Add(at, (Vector3){0,0.895f,0}), 0.96f, .04f, 0.67f, glow);
+
+        // An open soda bay, visible from both faces.
+        for (int side=-1;side<=1;side+=2)
+        {
+            Vector3 tray=Vector3Add(at,(Vector3){0,-.31f,side*.319f});
+            DrawCube(tray,.57f,.37f,.062f,(Color){18,25,30,255});
+            DrawCube(Vector3Add(tray,(Vector3){0,-.15f,side*.065f}),.61f,.06f,.23f,(Color){97,93,76,255});
+            DrawCube(Vector3Add(tray,(Vector3){0,.18f,side*.034f}),.53f,.036f,.06f,pd->glow);
+            DrawCube(Vector3Add(tray,(Vector3){.36f,.25f,0}),.088f,.1f,.064f,pd->glow);
+        }
     }
+    crew_dispense();
 
     // ---- Hexforge machine (replaces Pack-a-Punch) ----
     if (m->has_pap)
@@ -316,65 +362,51 @@ void world_draw(const GameMap *m)
             DrawCube(glow, 0.02f, 0.7f, 1.0f, glow_col);
     }
 
-    // ---- mystery boxes (only the location that currently holds the box;
-    //      during a Fire Sale every location shows one) ----
+    // Long travel chest. Both end caps, the bands and the clasp follow
+    // the same rear hinge as the lid. Mark the seam only during a roll.
     Texture2D *box_tex = assets_tex("mystery_box");
-    for (int i = 0; i < m->mbox_count; i++)
+    for (int i=0;i<m->mbox_count;++i)
     {
-        const MysteryBoxLoc *loc = &m->mboxes[i];
-        MysteryBoxState *st = &g_mbox[i];
-        bool show = st->active || firesale_active();
-        if (!show) continue;
-
-        // box body
-        draw_textured_box(loc->pos, (Vector3){ 1.1f, 0.7f, 0.75f }, box_tex, WHITE);
-
-        // beacon: bobbing glowing shard in a wire cage above the box, so the
-        // box reads as special/interactable from anywhere on the map.
-        // Fire Sale beacons burn orange so every box is easy to spot.
-        Color beacon_wire = firesale_active()
-            ? (Color){ 255, 160, 60, 255 } : (Color){ 90, 200, 255, 255 };
-        Color beacon_core = firesale_active()
-            ? (Color){ 255, 200, 120, 255 } : (Color){ 150, 220, 255, 255 };
+        const MysteryBoxLoc *loc=&m->mboxes[i];
+        MysteryBoxState *st=&g_mbox[i];
+        if (!st->active && !firesale_active() && st->roll_t<=0 && st->offer_t<=0 && !st->lid_angle) continue;
+        Vector3 p=loc->pos;
+        Color bronze={149,103,54,255}, iron={42,42,45,255};
+        Color glow=firesale_active() ? (Color){255,137,38,255} : (Color){86,204,236,255};
+        draw_textured_box(p,(Vector3){2.18f,.64f,.83f},box_tex,WHITE);
+        DrawCube(Vector3Add(p,(Vector3){0,-.31f,0}),2.25f,.081f,.87f,iron);
+        DrawCube(Vector3Add(p,(Vector3){0,.32f,0}),2.1f,.041f,.79f,iron);
+        if (st->lid_angle>.015f)
         {
-            float bob = 0.10f * sinf(g.time * 2.2f + i * 1.3f);
-            Vector3 at = { loc->pos.x, loc->pos.y + 1.15f + bob, loc->pos.z };
-            DrawCubeWires(at, 0.55f, 1.1f, 0.55f, beacon_wire);
-            float core = hard_mode() ? 0.16f + hard_glow() * 0.2f : 0.16f;
-            DrawCube(at, core, 0.30f, core, beacon_core);
+            DrawCube(Vector3Add(p,(Vector3){0,.345f,0}),1.99f,.018f,.67f,glow);
+            DrawCube(Vector3Add(p,(Vector3){0,.36f,0}),1.91f,.02f,.59f,iron);
         }
-
-        // glowing seam when active
-        if (st->roll_t > 0 || st->offer_t > 0)
+        float open=st->lid_angle;
+        float angle=-1.85f*open*open*(3-2*open);
+        Matrix hinge=MatrixMultiply(MatrixRotateX(angle),MatrixTranslate(p.x,p.y+.335f,p.z-.41f));
+        chest_lid(hinge,0,.066f,.41f,2.24f,.15f,.89f,box_tex,(Color){186,144,105,255});
+        for (int sign=-1;sign<=1;sign+=2)
         {
-            float pulse = 0.6f + 0.4f * sinf(g.time * 8.0f);
-            Color glow = (Color){ 120, 200, 255, (unsigned char)(120 * pulse) };
-            DrawCubeWires((Vector3){ loc->pos.x, loc->pos.y + 0.4f, loc->pos.z },
-                          1.15f, 0.85f, 0.8f, glow);
-        }
-
-        // the weapon on offer rises out of the box
-        if (st->offer_t > 0)
-        {
-            const WeaponDef *def = weapons_get(st->offer_weapon);
-            if (def)
+            for (int k=0;k<2;k++)
             {
-                float rise = clampf(1.0f - st->offer_t / g_tun.box_offer_time + 0.2f, 0.15f, 1.0f);
-                float bob = 0.06f * sinf(g.time * 3.0f);
-                Vector3 at = { loc->pos.x, loc->pos.y + 0.45f + rise * 0.55f + bob, loc->pos.z };
-                crew_offer(st->offer_weapon,at,.77f);
+                float x=(k?.76f:1.074f)*sign;
+                DrawCube(Vector3Add(p,(Vector3){x,0,0}),.08f,.65f,.87f,bronze);
+                chest_lid(hinge,x,.065f,.41f,.085f,.188f,.93f,box_tex,bronze);
+                for (int side=-1;side<=1;side+=2)
+                    DrawCube(Vector3Add(p,(Vector3){x,.19f,side*.44f}),.04f,.04f,.022f,iron);
             }
+            DrawCube(Vector3Add(p,(Vector3){0,.157f,sign*.434f}),.245f,.269f,.055f,bronze);
+            DrawCube(Vector3Add(p,(Vector3){0,.157f,sign*.467f}),.082f,.11f,.028f,iron);
         }
-        else if (st->roll_t > 0)
+        chest_lid(hinge,0,-.028f,.887f,.149f,.26f,.052f,box_tex,bronze);
+        if ((st->offer_t>0 || st->roll_t>0) && open>.63f)
         {
-            // cycling: rapidly flipping weapon shapes
-            int idx = (int)(st->roll_t * 12.0f) % (crew_count() ? crew_count() : 1);
-            const WeaponDef *def = weapons_get(idx);
-            if (def)
-            {
-                Vector3 at = { loc->pos.x, loc->pos.y + 0.6f, loc->pos.z };
-                crew_offer(idx,at,.58f);
-            }
+            float t=clampf((open-.63f)/.37f,0,1);
+            int count=crew_count();
+            int idx=st->offer_t>0 ? st->offer_weapon : (int)(st->roll_t*8)% (count ? count : 1);
+            float rise=st->offer_t>0 ? clampf((g_tun.box_offer_time-st->offer_t)*2.8f,0,1) : 0;
+            Vector3 at=Vector3Add(p,(Vector3){0,.35f+t*(.4f+.32f*rise+.037f*sinf(g.time*4)),.1f});
+            crew_offer(idx,at,t*(.79f+.37f*rise));
         }
     }
 
@@ -413,6 +445,7 @@ void world_reset_boxes(void)
     s_firesale_t = 0.0f;
     for (int i = 0; i < g.map.mbox_count; i++)
     {
+        g_mbox[i].lid_angle = 0;
         g_mbox[i].active = false;
         g_mbox[i].roll_t = g_mbox[i].offer_t = 0.0f;
         g_mbox[i].offer_weapon = -1;
@@ -452,21 +485,7 @@ void box_start_roll(int idx)
     st->roll_t = g_tun.box_roll_time;
     st->offer_weapon = weapons_random_box_pick();
     st->uses++;
-    // time to move? shut this one and pick a different location
-    if (st->uses >= st->move_after && g.map.mbox_count > 1)
-    {
-        st->roll_t = 0;
-        st->offer_t = 0;
-        st->offer_weapon = -1;
-        st->active = false;
-        int next;
-        do { next = GetRandomValue(0, g.map.mbox_count - 1); }
-        while (next == idx);
-        g_mbox[next].active = true;
-        g_mbox[next].uses = 0;
-        g_mbox[next].move_after = GetRandomValue(g_tun.box_move_uses_min,
-                                                  g_tun.box_move_uses_max);
-    }
+    sfx_play_at("box_latch",g.map.mboxes[idx].pos,.81f);
 }
 
 // ---------------------------------------------------------------------------
@@ -520,16 +539,17 @@ void rails_strike_draw(const GameMap *m)
 {
     if (!s_strike_live) return;
     float z = (m->train_z0 + m->train_z1) * 0.5f;
+    float y = m->junction ? -3.6f : 0;
     for (int car = 0; car < 2; car++)
     {
         float x = s_strike_x - car * 14.0f;
-        DrawCube((Vector3){ x, 1.8f, z }, 13.0f, 3.0f, 2.8f, (Color){ 70, 82, 92, 255 });
-        DrawCube((Vector3){ x, 2.4f, z + 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
-        DrawCube((Vector3){ x, 2.4f, z - 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
-        DrawCube((Vector3){ x, 0.7f, z }, 13.0f, 0.4f, 2.9f, (Color){ 150, 40, 40, 255 });
+        DrawCube((Vector3){ x, y+1.8f, z }, 13.0f, 3.0f, 2.8f, (Color){ 70, 82, 92, 255 });
+        DrawCube((Vector3){ x, y+2.4f, z + 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ x, y+2.4f, z - 1.42f }, 11.0f, 0.9f, 0.06f, (Color){ 160, 175, 190, 255 });
+        DrawCube((Vector3){ x, y+0.7f, z }, 13.0f, 0.4f, 2.9f, (Color){ 150, 40, 40, 255 });
     }
     // bright headlight so the player SEES it hit them
-    DrawCube((Vector3){ s_strike_x + 6.8f, 2.2f, z }, 0.8f, 1.2f, 2.2f,
+    DrawCube((Vector3){ s_strike_x + 6.8f, y+2.2f, z }, 0.8f, 1.2f, 2.2f,
              (Color){ 255, 255, 220, 255 });
 }
 
@@ -644,6 +664,7 @@ static void snow_update_draw(float dt)
         Vector3 at = { g_player.pos.x + f->ox + sinf(f->sway) * 0.4f,
                        g_player.pos.y + f->oy,
                        g_player.pos.z + f->oz };
+        if (g.map.junction && (at.z>g.map.out_max.z || at.z<g.map.out_min.z || g_player.riding)) continue;
         if (at.y < g.map.out_min.y && g.map.has_train) continue;
         if (fabsf(at.x) < 5.3f && fabsf(at.z) < 8.3f && at.y < 5.4f &&
             g.map.spawn_mode == SPAWN_GRAVES) continue;
@@ -652,134 +673,6 @@ static void snow_update_draw(float dt)
                  (Color){ 227, 239, 250, (unsigned char)(96 + (i % 6) * 20) });
     }
 }
-
-// ---------------------------------------------------------------------------
-// Boarding ride: a train stops at station A, waits for the player to
-// board, then rides to station B. Zombies from the current zone chase
-// the train at a speed between runner (6.1) and the train (22) - they
-// can never catch it. Non-boarders are simply left behind.
-// ---------------------------------------------------------------------------
-typedef enum { RIDE_APPROACH, RIDE_WAITING, RIDE_RIDING } RideState;
-static int   s_ride_state = -1;     // -1 off (no train), else RideState
-static float s_ride_t = 0.0f;       // state timer
-static Vector3 s_ride_pos;
-
-bool ride_train_at_station(void)
-{
-    return g.map.has_ride && s_ride_state == RIDE_WAITING;
-}
-
-Vector3 ride_board_pos(void) { return g.map.ride_a; }
-
-float ride_speed_now(void)
-{
-    // the "train speed" zombies chase: faster than any runner (6.1),
-    // slower than the actual train (22) - they never catch it
-    return 12.0f;
-}
-
-bool player_try_board(void)
-{
-    if (!ride_train_at_station()) return false;
-    float d = Vector3Distance((Vector3){ g.map.ride_a.x, 0, g.map.ride_a.z },
-                              g_player.pos);
-    if (d > 3.2f) return false;
-    if (player_is_down() || player_on_rails()) return false;
-    g_player.riding = true;
-    s_ride_state = RIDE_RIDING;
-    s_ride_t = 0.0f;
-    s_ride_pos = g.map.ride_a;
-    sfx_play("door_open", 1.0f, 0.8f);
-    return true;
-}
-
-void ride_reset(void)
-{
-    s_ride_state = g.map.has_ride ? RIDE_APPROACH : -1;   // index into a countdown below
-    s_ride_t = 6.0f;                       // short first wait at the south platform
-    s_ride_pos = g.map.ride_a;
-}
-
-void ride_update(float dt)
-{
-    if (!g.map.has_ride) return;
-
-    // off-state countdown -> the train arrives at station A
-    if (s_ride_state == RIDE_APPROACH)
-    {
-        s_ride_t -= dt;
-        if (s_ride_t <= 0.0f)
-        {
-            s_ride_state = RIDE_WAITING;
-            s_ride_t = g.map.ride_wait;
-            sfx_play_at("box_jingle", g.map.ride_a, 1.0f);   // arrival
-        }
-        return;
-    }
-
-    if (s_ride_state == RIDE_WAITING)
-    {
-        s_ride_t -= dt;
-        if (s_ride_t <= 0.0f)
-        {
-            // leaves without the player - they are not harmed
-            s_ride_state = RIDE_APPROACH;
-            s_ride_t = g.map.ride_period;
-        }
-        return;
-    }
-
-    if (s_ride_state == RIDE_RIDING)
-    {
-        s_ride_t += dt;
-        float t = clampf(s_ride_t / 6.0f, 0.0f, 1.0f);
-        s_ride_pos = Vector3Lerp(g.map.ride_a, g.map.ride_b, t * t * (3 - 2 * t));
-        g_player.pos = s_ride_pos;
-        g_player.pos.y += 0.55f;
-        g_player.vel = (Vector3){ 0, 0, 0 };
-
-        if (t >= 1.0f)
-        {
-            // arrive: step off, the destination is now home
-            s_ride_state = RIDE_APPROACH;
-            s_ride_t = g.map.ride_period;
-            g_player.riding = false;
-            g_player.pos = (Vector3){ g.map.ride_b.x, 0.0f, g.map.ride_b.z };
-            sfx_play("door_open", 1.0f, 1.1f);
-        }
-    }
-}
-
-void ride_draw(void)
-{
-    if (!g.map.has_ride) return;
-    if (s_ride_state == RIDE_APPROACH || s_ride_state < 0) return;
-    Vector3 pos = (s_ride_state == RIDE_WAITING) ? g.map.ride_a : s_ride_pos;
-    Vector3 axis = Vector3Subtract(g.map.ride_b, g.map.ride_a);
-    Matrix train = MatrixMultiply(MatrixRotateY(atan2f(axis.x, axis.z)),
-                                   MatrixTranslate(pos.x, pos.y, pos.z));
-    ensure_cube();
-    ensure_material();
-    s_mat.maps[MATERIAL_MAP_DIFFUSE].texture = *assets_tex("train_side");
-    // Open-sided electric shuttle. The rider stands on the deck between posts.
-    for (int i = 0; i < 2; i++)
-    {
-        s_mat.maps[MATERIAL_MAP_DIFFUSE].color = i ? LIGHTGRAY : WHITE;
-        Matrix part = MatrixMultiply(MatrixScale(2.75f, i ? .24f : .52f, 7.4f),
-                                     MatrixTranslate(0, i ? 3.1f : .29f, 0));
-        DrawMesh(s_unit_cube, s_mat, MatrixMultiply(part, train));
-    }
-    for (int side = -1; side <= 1; side += 2)
-        for (int end = -1; end <= 1; end += 2)
-        {
-            Vector3 p = { side * 1.26f, 1.75f, end * 3.5f };
-            DrawCube(Vector3Transform(p, train), .14f, 2.6f, .14f, (Color){115,60,44,255});
-            p.y = 2.84f;
-            DrawCube(Vector3Transform(p, train), .19f, .21f, .19f, (Color){255,207,110,255});
-        }
-}
-
-bool player_riding_train(void) { return g_player.riding; }
 
 // ---------------------------------------------------------------------------
 // A quiet decoration in St. Aldric's Rest: one grave far off the main

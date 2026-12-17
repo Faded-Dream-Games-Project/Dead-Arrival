@@ -683,6 +683,7 @@ static int nearest_mbox(float max_dist)
     float bd = max_dist;
     for (int i = 0; i < g.map.mbox_count; i++)
     {
+        if (!g_mbox[i].active && !firesale_active() && g_mbox[i].offer_t<=0) continue;
         float d = Vector3Distance(g.map.mboxes[i].pos, g_player.pos);
         if (d < bd) { bd = d; best = i; }
     }
@@ -747,6 +748,7 @@ const char *player_interact_prompt(void)
 {
     static char prompt[128];
 
+    if (g_player.riding || g_player.drink_t>0) return "";
     // 1) mystery box on offer (taking it wins over everything)
     int mb = nearest_mbox(2.6f);
     if (mb >= 0)
@@ -764,10 +766,9 @@ const char *player_interact_prompt(void)
     if (ride_train_at_station())
     {
         Vector3 bp = ride_board_pos();
-        if (Vector3Distance((Vector3){ bp.x, 0, bp.z },
-                            (Vector3){ g_player.pos.x, 0, g_player.pos.z }) < 3.2f)
+        if (Vector3Distance(bp,g_player.pos)<=2.65f && fabsf(bp.y-g_player.pos.y)<=1.1f)
         {
-            snprintf(prompt, sizeof(prompt), "[F] Board the train");
+            snprintf(prompt, sizeof(prompt), "[F] Board for %s", ride_destination());
             return prompt;
         }
     }
@@ -833,9 +834,9 @@ const char *player_interact_prompt(void)
     }
 
     // 6) mystery box roll
-    if (mb >= 0 && g_mbox[mb].roll_t <= 0)
+    if (mb >= 0 && g_mbox[mb].roll_t <= 0 && g_mbox[mb].lid_angle<=0)
     {
-        snprintf(prompt, sizeof(prompt), "[F] Open Mystery Box  [%d]", g_tun.box_cost);
+        snprintf(prompt, sizeof(prompt), "[F] Open Mystery Box  [%d]", box_cost_now());
         return prompt;
     }
 
@@ -849,6 +850,7 @@ const char *player_interact_prompt(void)
 
 void player_try_interact(void)
 {
+    if (g_player.riding || g_player.drink_t>0) return;
     // 1) mystery box offer
     int mb = nearest_mbox(2.6f);
     if (mb >= 0 && g_mbox[mb].offer_t > 0)
@@ -885,6 +887,11 @@ void player_try_interact(void)
         if (player_try_spend(perk_price_now(p)))
         {
             player_perk_grant(p->type);
+            g_player.drink_t=DRINK_TIME;
+            g_player.drink_type=p->type;
+            g_player.drink_machine=pk;
+            g_player.ads=false;
+            g_player.knife_t=0;
             // Hoarder's Hooch raises the slot count right away
             if (p->type == PK_HOARDER)
             {
@@ -955,7 +962,7 @@ void player_try_interact(void)
     }
 
     // 6) mystery box roll
-    if (mb >= 0 && g_mbox[mb].roll_t <= 0 &&
+    if (mb >= 0 && g_mbox[mb].roll_t <= 0 && g_mbox[mb].lid_angle<=0 &&
         player_try_spend(box_cost_now()))
     {
         box_start_roll(mb);
@@ -1120,6 +1127,13 @@ void player_update(float dt, bool input_enabled)
     else player_move(dt);
 
     // ---- timers ----
+    if (g_player.drink_t>0)
+    {
+        float prev=DRINK_TIME-g_player.drink_t;
+        g_player.drink_t=fmaxf(0,g_player.drink_t-dt);
+        if (prev<.59f && prev+dt>=.59f) sfx_play("can_snap",.68f,1);
+        if (prev<1.01f && prev+dt>=1.01f) sfx_play("soda_sip",.51f,1);
+    }
     g_player.knife_t    = fmaxf(0, g_player.knife_t - dt);
     g_player.interact_cd= fmaxf(0, g_player.interact_cd - dt);
     g_player.grenade_cd = fmaxf(0, g_player.grenade_cd - dt);
@@ -1192,7 +1206,7 @@ void player_update(float dt, bool input_enabled)
         }
     }
 
-    if (!input_enabled) { player_update_camera(dt); return; }
+    if (!input_enabled || g_player.drink_t>0) { player_update_camera(dt); return; }
 
     // ---- actions ----
     if (g.autotest && !g.pathtest)

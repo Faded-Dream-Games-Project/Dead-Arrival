@@ -9,6 +9,11 @@ DEST = ROOT / 'assets/sounds'
 
 # source, delay (ms), relative level, playback ratio. $ is the dry game layer.
 layers = {
+    'station_bell': [('$',0,1,1),('metal_click',0,.12,.87)],
+    'rail_motor': [('$',0,1,1),('metal_latch',18,.45,.6),('creak_1',6310,.27,.87)],
+    'can_snap': [('metal_click',0,1,1.52),('metal_latch',40,.61,1.64),('$',65,.46,1.1)],
+    'soda_sip': [('$',0,1,1),('cloth_2',0,.22,.71)],
+    'box_latch': [('metal_latch',0,1,.65),('impact_plank_medium_001',28,.81,.93)],
     'lamp_click': [('metal_click', 0, .8, .83)],
     'lamp_charge': [('cloth_belt', 0, .37, 1.33), ('metal_latch', 12, 1, 1.3),
                     ('metal_click', 136, .67, 1.22)],

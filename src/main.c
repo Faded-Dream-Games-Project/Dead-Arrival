@@ -456,7 +456,7 @@ static int cli_autotest(const char *mapfile, int frames, const char *outpng)
                (s.x >= 0 && s.x < GetScreenWidth() && s.y >= 0 && s.y < GetScreenHeight()) ? 1 : 0);
     }
 
-    // same for mystery boxes (beacon verification)
+    // Log chest centres as well.
     for (int i = 0; i < g.map.mbox_count; i++)
     {
         Vector3 c = g.map.mboxes[i].pos;
@@ -786,68 +786,50 @@ static int cli_ridetest(const char *mapfile)
     g.frame_time = 1.0f / 60.0f;
     g.pathtest = true;      // pin the player
 
-    // 1) run until the train waits at station A
-    bool waits = false;
-    for (int f = 0; f < 60 * 40 && !WindowShouldClose(); f++)
+    g.round_break_t=1e9f;
+    const float dt=g.frame_time;
+    int legs=g.map.junction ? 4 : 2;
+    Vector3 stops[]={g.map.ride_a,g.map.ride_b,g.map.ride_a,g.map.ride_c,g.map.ride_a};
+    bool ok=true;
+    // Miss the first complete cycle deliberately. Empty trains must still
+    // enter each station and leave again, regardless of the wave counter.
+    for (int pass=0; pass<2 && ok; ++pass)
     {
-        g.time += g.frame_time;
-        game_update_playing(g.frame_time);
-        BeginDrawing(); game_draw_playing(); EndDrawing();
-        if (ride_train_at_station()) { waits = true; break; }
-    }
-    printf("RIDETEST train_waits=%s\n", waits ? "YES" : "no");
-
-    // 2) board from the platform (teleport next to station A)
-    bool boarded = false;
-    if (waits)
-    {
-        g_player.pos = (Vector3){ g.map.ride_a.x + 2.0f, 0.0f, g.map.ride_a.z };
-        // the interact path checks the prompt first - direct call:
-        boarded = player_try_board();
-        printf("RIDETEST boarded=%s\n", boarded ? "YES" : "no");
-    }
-
-    // 3) ride to station B
-    bool arrived = false, halfway = false;
-    Vector3 bpos = { 0 };
-    if (boarded)
-    {
-        for (int f = 0; f < 60 * 20 && !WindowShouldClose(); f++)
+        for (int i=0; i<legs && ok; ++i)
         {
-            g.time += g.frame_time;
-            game_update_playing(g.frame_time);
-            BeginDrawing(); game_draw_playing(); EndDrawing();
-            if (f == 179)
+            for (int f=0; f<60*35 && !ride_train_at_station(); ++f)
+                game_update_playing(dt);
+            if (!ride_train_at_station()) { ok=false; break; }
+            Vector3 at=ride_board_pos();
+            bool present=fabsf(at.z-stops[i].z)<.1f &&
+                fabsf(at.y-stops[i].y)<.1f && fabsf(at.x-stops[i].x)<7;
+            bool ride=false, halfway=false, destination=false;
+            if (pass)
             {
-                Vector3 mid = Vector3Lerp(g.map.ride_a, g.map.ride_b, .5f);
-                halfway = v3_dist_xz(g_player.pos, mid) < .45f;
+                g_player.pos=stops[i];
+                ride=player_try_board();
+                for (int f=0; f<60*30 && player_riding_train(); ++f)
+                {
+                    game_update_playing(dt);
+                    float mid=.5f*(stops[i].z+stops[i+1].z);
+                    if (fabsf(g_player.pos.z-mid)<.42f && fabsf(g_player.pos.y-stops[i].y)<.3f)
+                        halfway=true;
+                    if (f%90==0) { BeginDrawing(); game_draw_playing(); EndDrawing(); }
+                }
+                destination=Vector3Distance(g_player.pos,stops[i+1])<.25f && !player_riding_train();
+                ok=present && ride && halfway && destination;
             }
-            if (!player_riding_train()) { arrived = true; break; }
+            else
+            {
+                for (int f=0; f<60*20 && ride_train_at_station(); ++f)
+                    game_update_playing(dt);
+                ok=present && !ride_train_at_station() && !player_riding_train() &&
+                    !player_is_down() && v3_dist_xz(g_player.pos,g.map.player_spawn)<.1f;
+            }
+            printf("RIDETEST %s leg %d present=%d boarded=%d midpoint=%d arrived=%d\n",
+                   pass?"occupied":"empty",i,present,ride,halfway,destination);
         }
-        bpos = g_player.pos;
-        printf("RIDETEST arrived=%s at (%.1f, %.1f) target (%.1f, %.1f)\n",
-               arrived ? "YES" : "no", bpos.x, bpos.z,
-               g.map.ride_b.x, g.map.ride_b.z);
     }
-
-    // 4) non-boarder: the train leaves, player unharmed
-    bool unharmed = false;
-    if (waits && !boarded)
-    {
-        // stand away from the station, let it leave, check the player
-        for (int f = 0; f < 60 * 20 && !WindowShouldClose(); f++)
-        {
-            g.time += g.frame_time;
-            game_update_playing(g.frame_time);
-            BeginDrawing(); game_draw_playing(); EndDrawing();
-        }
-        unharmed = !player_is_down() && g_player.hp > 0;
-        printf("RIDETEST left_behind_unharmed=%s\n", unharmed ? "YES" : "no");
-    }
-
-    bool ok = waits && boarded && halfway && arrived &&
-              fabsf(bpos.x - g.map.ride_b.x) < 1.5f &&
-              fabsf(bpos.z - g.map.ride_b.z) < 1.5f;
     printf("RIDETEST RESULT: %s\n", ok ? "PASS" : "FAIL");
     game_shutdown();
     return ok ? 0 : 1;
@@ -1276,6 +1258,77 @@ static int cli_menu_shot(const char *screen, const char *outpng)
     return 0;
 }
 
+// Exercise shipped layouts through actual movement, vending and box interactions.
+static int cli_transfertest(void)
+{
+    g.autotest=g.pathtest=true;
+    if (!game_boot(true) || !IsWindowReady()) return 2;
+    SetMasterVolume(0);
+    SetRandomSeed(47);
+    int failures=0;
+    const float dt=1.f/60;
+    const char *map[]={"theater.map","trenches.map","cemetery.map","frozen_railroad.map"};
+    for (int level=0;level<4;++level)
+    {
+        game_start_map(map[level]);
+        if (!g.map_loaded) { game_shutdown(); return 2; }
+        g_player.points=100000;
+        // Open paid entrances before checking the machines inside.
+        for (int i=0;i<g.map.door_count;i++)
+        {
+            g_player.pos=g.map.doors[i].pos;
+            player_try_interact();
+            if (!g.map.doors[i].open) failures++;
+        }
+        int served=0, hall=0;
+        for (int i=0;i<g.map.perk_count;++i)
+        {
+            PerkMachine machine=g.map.perks[i];
+            if (machine.pos.y>=0) hall++;
+            g_player.pos=machine.pos;
+            g_player.pos.z+=machine.pos.z>0 ? -1.05f : 1.05f;
+            player_try_interact();
+            if (g_player.drink_t>0 && g_player.drink_machine==i && perk_owned(machine.type))
+                served++;
+            else printf("TRANSFER missing %s machine %d at %.1f,%.1f\n",map[level],i,machine.pos.x,machine.pos.z);
+            for (int f=0;f<105;f++) player_update(dt,false);
+            if (g_player.drink_t>0) failures++;
+        }
+        for (int i=0;perks_get(i);i++) if (!perk_owned(i)) failures++;
+        if (served!=10 || (level==3 && hall!=1)) failures++;
+        printf("TRANSFER %s served=%d\n",map[level],served);
+    }
+
+    game_restart_map();
+    g.time=0;
+    g.pathtest=false;
+    for (int i=0;i<1200 && g_player.pos.z>-.25f;i++) player_update(dt,false);
+    g.pathtest=true;
+    bool descended=g_player.pos.z<=-.25f && fabsf(g_player.pos.y+3)<.12f && !player_on_rails();
+    if (!descended) failures++;
+    printf("TRANSFER stairs=%d at %.2f,%.2f,%.2f\n",descended,g_player.pos.x,g_player.pos.y,g_player.pos.z);
+    g_player.points=10000;
+    for (int i=0;i<g.map.mbox_count;i++) g_mbox[i].active=(i==0);
+    MysteryBoxState *chest=&g_mbox[0];
+    chest->move_after=1;
+    g_player.pos=g.map.mboxes[1].pos;
+    player_try_interact();
+    if (g_player.points!=10000) failures++;
+    g_player.pos=g.map.mboxes[0].pos;
+    player_try_interact();
+    bool paid=chest->roll_t>0 && g_player.points==10000-box_cost_now();
+    for (int i=0;i<(g_tun.box_roll_time+.4f)*60;i++) world_update(dt);
+    bool offered=chest->active && chest->offer_t>0 && chest->lid_angle==1;
+    player_try_interact();
+    for (int i=0;i<40;i++) world_update(dt);
+    bool moved=!chest->active && chest->lid_angle==0 && chest->offer_t<=0;
+    if (!paid || !offered || !moved) failures++;
+    printf("TRANSFER paid=%d offered=%d closed and moved=%d\n",paid,offered,moved);
+    game_shutdown();
+    printf("TRANSFERTEST RESULT: %s (%d failures)\n",failures ? "FAIL" : "PASS",failures);
+    return failures ? 1 : 0;
+}
+
 // Sample two patches of the actual rendered scene, clear of the HUD.
 // A missing shader or a uniform brightness change should fail this test.
 static Vector2 shift_luma(void)
@@ -1337,13 +1390,14 @@ static int cli_shifttest(void)
 
     game_start_map("frozen_railroad.map");
     if (!g.map_loaded) { game_shutdown(); return 2; }
-    g_player.pos = (Vector3){8,0,0};
+    g_player.pos = (Vector3){8,0,26};
     player_update(dt,false);
     CHECK_SHIFT("upper yard clear of rail capture", !player_on_rails());
 
     game_start_map("cemetery.map");
     if (!g.map_loaded || !g.map.spawn_count) { game_shutdown(); return 2; }
     g_player.pos = (Vector3){0,.05f,16};
+    g.round_break_t = 0;  // Keep the countdown out of the light sample.
     g_camera = (Camera3D){{0,1.64f,16},{0,1.61f,8},{0,1,0},68,CAMERA_PERSPECTIVE};
     hard_reset(true);
     hard_update(5);
@@ -1353,7 +1407,7 @@ static int cli_shifttest(void)
     hard_update(5);
     Vector2 dark = shift_luma();
     printf("SHIFT light centre %.1f -> %.1f, edge %.1f -> %.1f\n",lit.x,dark.x,lit.y,dark.y);
-    CHECK_SHIFT("beam brightens central surfaces", lit.x > dark.x+15 && fabsf(lit.y-dark.y) < 3);
+    CHECK_SHIFT("beam brightens central surfaces", lit.x > dark.x+15 && dark.x < .1f && lit.y < .1f && dark.y < .1f);
     CHECK_SHIFT("lamp off conserves battery", !hardflash_on() && hardflash_charge() == charge);
     hard_test_press_shake();
     CHECK_SHIFT("shake restores lamp and charge", hardflash_on() && hardflash_charge() > charge);
@@ -1474,6 +1528,7 @@ int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
 
+    if (argc >= 2 && strcmp(argv[1], "--transfertest") == 0) return cli_transfertest();
     if (argc >= 2 && strcmp(argv[1], "--shifttest") == 0) return cli_shifttest();
     if (argc >= 2 && strcmp(argv[1], "--snowtest") == 0) return cli_snowtest();
 

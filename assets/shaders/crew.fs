@@ -1,6 +1,6 @@
 #version 330
 in vec3 localPos,worldPos,norm,paint;
-uniform vec3 eye;
+uniform vec3 eye, enamel;
 uniform float exposure;
 out vec4 finalColor;
 float hash(vec3 p){
@@ -27,7 +27,8 @@ void main(){
     float grain=hash(floor(p*720.));
     float scratch=smoothstep(.78,.93,noise(vec3(p.xy*375.,p.z*36.)));
     float metal=1.-smoothstep(.064,.135,abs(paint.r-paint.b));
-    vec3 albedo=paint*(.60+.68*wear+.12*grain);
+    vec3 pigment=(paint.g>.9 && paint.r<.07 && paint.b<.09) ? enamel : paint;
+    vec3 albedo=pigment*(.60+.68*wear+.12*grain);
     albedo+=scratch*(.016+.134*metal);
     float diffuse=max(dot(n,l),0.);
     float rim=max(dot(n,back),0.);
@@ -36,6 +37,6 @@ void main(){
     vec3 c=albedo*lum+(.09+.33*metal)*gloss;
     c+=vec3(.35,.52,.67)*edge*(.23+rim*.45);
     if(max(paint.b,paint.r)>.985) c=paint*1.18;
-    else c*=exposure;
+    c*=exposure;
     finalColor=vec4(c,1);
 }

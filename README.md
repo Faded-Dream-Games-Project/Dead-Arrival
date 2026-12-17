@@ -19,18 +19,31 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
 | St. Aldric's Rest | Theater of the Damned |
 | --- | --- |
 | ![Bell tower and snow-covered churchyard](assets/ui/cemetery.png) | ![Chandeliers over the aisle at the Grand Orpheum](assets/ui/theater.png) |
-| The dead dig through sixteen marked graves. Cross the nave or open the crypts. | Defend the green room while the horde tears down six planks at each window. |
+| Cross the nave, open the crypts and follow the arches to the north memorial. | Reach the Midnight Salon through the lobby or the projection booth. |
 | **Hollow Line** | **Frozen Railroad** |
 | ![Trench dugouts and the central signal post](assets/ui/trenches.png) | ![North Junction station](assets/ui/frozen_railroad.png) |
-| Follow the duckboards between the dugouts. Watch for movement on the parapets. | Descend through the station or board the surface shuttle to the far platform. |
+| Follow the duckboards east to the Relay 07 shelter. | Descend from the ticket hall to Central and catch the next train to Foundry or Rime Basin. |
 
-## North Junction
+## The Last Transfer
+
+Frozen Railroad starts in a 56 × 44 metre ticket hall. Mend Tonic is the only soda on this level. Follow the clock and Central signs down the wide stairs to the passenger platforms. The train runs on a 62-second loop independent of the current round.
+
+| Stop | Sodas nearby |
+| --- | --- |
+| Ticket Exchange | Mend Tonic |
+| Central | Quick Fizz, Stams 2000 |
+| Foundry and the west promenade | Bulwark Brew, Point Crater, Lucky Time |
+| Rime Basin and the east promenade | Second Wind, Hoarder's Hooch, Hawkeye, Twin Trigger |
+
+Stand at the opening in either platform railing. Check the destination on the countdown, then press **F** while the doors are open. The train returns to Central between branches. Riders step off automatically at the next stop. The side galleries also lead to both terminals on foot. Keep clear of the separate freight spur beyond the snow-covered promenade.
+
+Each of the four maps has all ten soda machines. The glove collects a can and lifts it to drink while you keep moving. The long mystery chest opens on a hinge and finishes its last paid offer before relocating.
 
 Open **Model Gallery** from the main menu to inspect the Warden and all 26 equipment models. Use A/D, the arrow buttons or the mouse wheel to browse. Drag to turn a model and press Space to resume automatic rotation. Escape goes back.
 
-In Hard mode the flashlight follows your view. Its range and brightness depend on the surface in front of you and the remaining charge. Switch it off with **L** to save charge. Tap **T** to recharge it and turn it back on.
+In Hard mode the world outside the flashlight beam is completely black. The light follows your view. Its range and brightness depend on the surface in front of you and the remaining charge. Switch it off with **L** to save charge. Tap **T** to recharge it and turn it back on.
 
-The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 metres freeze for 1.05 seconds. Solid cover and closed doors block the pulse. Each zombie slows briefly as the ice melts.
+The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 metres freeze for 1.05 seconds. Solid cover and closed doors block the pulse. Blue frost lingers as zombies thaw. They move at 60% of their usual speed until the tint fades.
 
 ## Features
 
@@ -56,7 +69,7 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
   MOVES after a while, and corpses that stay (Bodies setting)
 - **All content is data-driven** — maps, weapon stats, textures and sounds load from `assets/`
   at runtime; nothing is baked into the binary
-- **Art and audio** include 48 Blender-generated materials, 54 sound effects and a music track. The bank combines synthesis and [CC0 recordings](art/foley/README.md), with different footsteps on snow, grass, concrete and wood.
+- **Art and audio** include 48 Blender-generated materials, 59 sound effects and a music track. The bank combines synthesis and [CC0 recordings](art/foley/README.md), with different footsteps on snow, grass, concrete and wood.
 
 ### Roadmap
 
@@ -83,11 +96,7 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
 | Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
 | Esc | Pause |
 
-Mind the tracks on Frozen Railroad: if you end up on the rails your weapon and
-HUD vanish and you can barely move - get off before the express arrives. A
-shuttle train sometimes stops at the platform; board it with F for a ride to
-the far station. The run-end tour visits the map's points of interest for 30 s
-(kills, headshots, max points held) and then restarts on its own.
+The results camera tours the map for 30 seconds. Press Ctrl+R to restart early or Enter to return to the menu.
 
 ## Building
 
@@ -147,7 +156,7 @@ The game has built-in self-tests used by CI:
 
 ```sh
 xvfb-run -a ./build/dead_arrival --autotest theater.map 1800 out.png   # scripted session
-xvfb-run -a ./build/dead_arrival --pathtest theater.map 60 out.png     # zombie reachability
+xvfb-run -a ./build/dead_arrival --pathtest theater.map 120 out.png     # zombie reachability
 ./build/dead_arrival --list-maps
 ```
 
@@ -170,6 +179,14 @@ Run the following test on a desktop or under Xvfb with OpenGL available. It chec
 ./build/dead_arrival --shifttest
 ```
 
+The transfer tests check all 40 vending machines, the stairs, paid chest offers, and the empty and occupied train service. Allow extra simulated time for walkers coming from the farthest station.
+
+```sh
+./build/dead_arrival --transfertest
+./build/dead_arrival --ridetest frozen_railroad.map
+./build/dead_arrival --pathtest frozen_railroad.map 220
+```
+
 ## Project layout
 
 ```
@@ -188,6 +205,8 @@ tools/
   build_crew.py builds the Warden and the equipment gallery
   foley.py     mixes the CC0 sounds using SoX and FFmpeg
   build_scenery.py builds the four map scenery layers
+  build_setpieces.py exports the car, doors, can and melee prop
+  build_transfer.py assembles the editable train animation
   export_yard17.py exports the rig and distant mesh
 art/            Blender scenes, CC0 audio sources and authoring guide
 docs/

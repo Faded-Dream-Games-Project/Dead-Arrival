@@ -15,7 +15,7 @@
 
 #define NAV_CELL          0.50f
 #define NAV_MAX_LEVELS    4
-#define NAV_MAX_DIM       160             // cells per axis (80 m at 0.5 m)
+#define NAV_MAX_DIM       288             // 144 m at 0.5 m per cell
 #define NAV_MAX_CELLS     (NAV_MAX_DIM * NAV_MAX_DIM)
 #define NAV_NODES         (NAV_MAX_CELLS * NAV_MAX_LEVELS)
 #define NAV_CLEARANCE     (ZOMBIE_HEIGHT + 0.10f)   // headroom needed to stand

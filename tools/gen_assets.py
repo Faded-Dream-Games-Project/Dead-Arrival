@@ -304,8 +304,40 @@ def winter_wind():
     return normalize(samples,.68)
 
 
+def junction_sounds():
+    bell = [0.] * int(SR*2.15)
+    for k,freq in enumerate((740,554.36,880)):
+        start = int(k*.32*SR)
+        for j in range(int(1.48*SR)):
+            t=j/SR
+            bell[start+j]+=min(1,t*120)*math.exp(-3.65*t)*(
+                math.sin(math.tau*freq*t)+.18*math.sin(math.tau*freq*t*2.004))
+    motor = []
+    phase=0
+    for i,noise in enumerate(lowpass(rnoise(7.5,883),.054)):
+        t=i/SR
+        u=t/7.5
+        speed=math.sin(math.pi*u)
+        phase+=math.tau*(39+54*speed)/SR
+        clank=(.5+.5*math.cos(197*(1-math.cos(math.pi*u))))**11
+        motor.append((noise*(1.9+3.1*clank)+.27*math.sin(phase)+.065*math.sin(3*phase)+
+                      .034*math.sin(13*phase))*min(1,t*4,(7.5-t)*4)*(.55+.45*speed))
+    sip=[0.]*int(.72*SR)
+    randomizer=random.Random(222)
+    for k in range(24):
+        start=int(randomizer.uniform(.04,.54)*SR)
+        pitch=randomizer.uniform(235,1630)
+        for j in range(int(.15*SR)):
+            t=j/SR
+            sip[start+j]+=math.sin(math.tau*t*pitch*(1+t*2))*math.exp(-44*t)*min(1,t*510)
+    fizz=[s*math.exp(-i/SR*5) for i,s in enumerate(rnoise(.94,654))]
+    return {key:normalize(v,.64) for key,v in
+            [('rail_motor',motor),('station_bell',bell),('can_snap',fizz),('soda_sip',sip)]}
+
+
 def gen_sounds():
     all_sounds = {}
+    all_sounds.update(junction_sounds())
     all_sounds.update(snd_shots())
     all_sounds.update(snd_ui_and_world())
     all_sounds.update(snd_player_zombie())
