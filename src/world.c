@@ -362,20 +362,18 @@ void world_draw(const GameMap *m)
                 float rise = clampf(1.0f - st->offer_t / g_tun.box_offer_time + 0.2f, 0.15f, 1.0f);
                 float bob = 0.06f * sinf(g.time * 3.0f);
                 Vector3 at = { loc->pos.x, loc->pos.y + 0.45f + rise * 0.55f + bob, loc->pos.z };
-                float size = 0.5f + 0.2f * def->vm_len;
-                DrawCube(at, 0.10f, 0.10f, size, def->tint);
-                DrawCubeWires(at, 0.12f, 0.12f, size + 0.02f, (Color){ 140, 210, 255, 160 });
+                crew_offer(st->offer_weapon,at,.77f);
             }
         }
         else if (st->roll_t > 0)
         {
             // cycling: rapidly flipping weapon shapes
-            int idx = (int)(st->roll_t * 12.0f) % 40;
+            int idx = (int)(st->roll_t * 12.0f) % (crew_count() ? crew_count() : 1);
             const WeaponDef *def = weapons_get(idx);
             if (def)
             {
                 Vector3 at = { loc->pos.x, loc->pos.y + 0.6f, loc->pos.z };
-                DrawCube(at, 0.10f, 0.10f, 0.4f + 0.4f * def->vm_len, def->tint);
+                crew_offer(idx,at,.58f);
             }
         }
     }

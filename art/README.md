@@ -33,9 +33,21 @@ The exporter also checks the project-local `deps/blender-python/` for NumPy if B
 
 The command replaces both GLBs. To preview the files elsewhere, append `-- /path/to/preview`. Restart the game to reload them. No compilation is needed for mesh or texture changes.
 
+## North Junction
+
+Open `North_Junction.blend` in Blender 4.3. The Warden, gloves and equipment are separate vertex-coloured meshes in named collections. The two leg meshes and coat hem start hidden to avoid overlapping the survivor. Solid view with the **Attribute** colour setting shows the palette. The full body is a static mesh for the gallery and results camera. During play, the game moves the separate gloves and legs in `src/crew.c`.
+
+The following command regenerates the scene and all 32 GLBs from the art script. Save manual edits under another filename first. The script replaces `art/North_Junction.blend` and the generated files in `assets/models/crew/`.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/build_crew.py
+```
+
+The game expects one GLB per equipment ID. Meshes use vertex colour, +Y up and a local origin for the first-person view. The gallery computes each pivot from the mesh bounds. Run `./build/dead_arrival --shifttest` to check the model imports and shaders.
+
 ## Snow Drop scenery and sound
 
-The following commands rebuild the shipped assets. Use Blender 4.3 with NumPy and the glTF exporter for the first three commands. The sound generator uses Python's standard library.
+The following commands rebuild the shipped assets. Use Blender 4.3 with NumPy and the glTF exporter for the first three commands. Rebuilding the audio bank requires Python 3, FFmpeg and SoX on the command path. The game plays the committed WAVs directly. See the [foley sources](foley/README.md) for recording credits and licensing.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/bake_winter.py

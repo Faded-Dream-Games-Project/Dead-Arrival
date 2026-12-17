@@ -311,7 +311,12 @@ float hardflash_brightness(void);   // cone brightness incl. floor/flicker
 bool  hardflash_flickering(void);
 int   hardflash_shakes(void);
 float hard_darkness(void);          // night overlay strength
-void hard_draw_night(void);         // darkness + flashlight cone overlay
+bool hardflash_on(void);
+void hardflash_toggle(void);
+KeyboardKey hardflash_key(void);
+bool scene_target_begin(void);
+void scene_target_end(void);
+void scene_target_free(void);
 void hard_test_press_shake(void);   // --hardtest shake injection
 
 extern GameTunables g_tun;
@@ -464,6 +469,7 @@ typedef struct GameMap {
     // starts the on-the-rails capture (frozen, HUD hidden, train hit)
     float tracks[4][4];                 // x0 z0 x1 z1 per lane
     int   track_count;
+    float track_ceiling[4];  // highest foot position affected by each lane
 
     // runtime mesh cache (one mesh per box, tiled UVs)
     Mesh  meshes[MAX_MAP_BOXES];
@@ -618,6 +624,8 @@ typedef struct Player {
     WeaponSlot slots[MAX_WEAPON_SLOTS];
     int     cur_slot;
     int     slot_count;    // 2 base; 3/4 with Hoarder's Hooch
+    float   step_distance;
+    int     footstep;
     float   bob_t;
     float   recoil;        // decaying camera kick
     float   knife_t;
@@ -694,6 +702,8 @@ void game_explode_at(Vector3 pos);              // grenade detonation (AoE)
 void zombies_apply_explosion(Vector3 pos, float radius, float max_damage);
 void zombies_apply_deadwire(Vector3 at, float hit_dmg);   // Hexforge: Dead Wire
 void zombies_apply_firecone(Vector3 from, Vector3 dir);   // Hexforge: Fire Breather
+#define COLDNER_RADIUS 1.65f
+void particles_frost(Vector3 center, int count);
 void zombies_apply_freeze(int idx);                        // Coldner
 int  zombies_train_sweep(float z0, float z1, float nose_x, float tail_x);
 
@@ -823,6 +833,7 @@ typedef struct Game {
     float frame_time;
     float time;            // total elapsed
     bool  autotest;
+    bool  nav_probe;       // measure AI travel without ending the simulation
     bool  pathtest;        // --pathtest: stationary player, reachability run
     bool  want_quit;
 
@@ -841,6 +852,16 @@ extern Settings g_settings;
 extern Camera3D g_camera;
 
 void ui_update(void);
+void crew_load(void);
+void crew_unload(void);
+int crew_count(void);
+bool crew_ready(void);
+void crew_draw_body(void);
+bool crew_hands(int idx, float dt);
+void crew_offer(int idx,Vector3 position,float width);
+void crew_gallery_select(int index);
+void crew_gallery_update(void);
+void crew_gallery_draw(void);
 void ui_load(void);
 void ui_unload(void);
 void ui_draw(void);

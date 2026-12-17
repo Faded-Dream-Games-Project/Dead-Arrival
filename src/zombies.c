@@ -295,6 +295,10 @@ void zombies_update(float dt, bool player_alive)
             continue;
         }
 
+        // Suspend the entire living actor (including attacks, vaulting and
+        // tearing). Burn and death continue on their independent timers.
+        if (z->frozen_t > 0) continue;
+
         // random groans
         if (frand_range(0, 1) < dt * 0.12f)
             sfx_play_at("zombie_groan", z->pos, 0.55f);
@@ -575,8 +579,7 @@ void zombies_update(float dt, bool player_alive)
                 float want_x = dir.x, want_z = dir.z;
 
                 float spd = z->speed;
-                if (z->frozen_t > 0) spd = 0.0f;
-                else if (z->slow_t > 0) spd *= 0.6f;      // below walker speed
+                if (z->slow_t > 0) spd *= 0.6f;      // below walker speed
                 z->vel.x = dir.x * spd;
                 z->vel.z = dir.z * spd;
                 z->vel.y -= ZOMBIE_GRAVITY * dt;
@@ -639,7 +642,7 @@ void zombies_update(float dt, bool player_alive)
 
             case ZSTATE_ATTACK:
             {
-                if (!player_alive) { z->state = ZSTATE_CHASE; break; }
+                if (!player_alive || g_player.collapsed) { z->state = ZSTATE_CHASE; break; }
                 zombie_face(z, g_player.pos);
                 z->anim_t += dt * 5.0f;
                 z->attack_cd -= dt;
@@ -831,7 +834,7 @@ static Color zombie_body_tint(const Zombie *z)
     if (z->frozen_t > 0)
     {
         // thawing: the ice blue stays but fades lighter over time
-        float f = fminf(1.0f, z->frozen_t / 1.0f);
+        float f = fminf(1.0f, z->frozen_t / .27f);
         return (Color){ (unsigned char)lerpf(200, 150, f),
                         (unsigned char)lerpf(225, 235, f), 255, 255 };
     }
@@ -1006,16 +1009,41 @@ void zombies_apply_firecone(Vector3 from, Vector3 dir)
             frand_range(0.2f, 1.4f), frand_range(-0.3f, 0.3f) }), 3);
 }
 
-// Coldner: freeze the zombie solid; it thaws to a slow crawl, then normal
+// A single short pulse, centred on the struck enemy. Affected neighbours
+// never propagate it. Check the torso-to-torso segment against solid cover.
 void zombies_apply_freeze(int idx)
 {
-    if (idx < 0 || idx >= MAX_ZOMBIES) return;
-    Zombie *z = &g_zombies[idx];
-    if (!z->active || z->state == ZSTATE_DYING) return;
-    z->frozen_t = 1.6f;       // solid stop
-    z->slow_t   = 4.0f;       // crawl after thaw
-    z->hit_flash = fmaxf(z->hit_flash, 0.25f);
-    particles_spawn_sparks((Vector3){ z->pos.x, z->pos.y + 0.9f, z->pos.z }, 6);
+    if (idx < 0 || idx >= MAX_ZOMBIES || !g_zombies[idx].active) return;
+    Vector3 center = Vector3Add(g_zombies[idx].pos, (Vector3){0,.95f,0});
+    particles_frost(center, 30);
+    sfx_play_at("ice_break", center, .91f);
+    for (int i = 0; i < MAX_ZOMBIES; ++i)
+    {
+        Zombie *z = &g_zombies[i];
+        if (!z->active || z->state == ZSTATE_DYING) continue;
+        Vector3 at = Vector3Add(z->pos, (Vector3){0,.95f,0});
+        Vector3 delta = Vector3Subtract(at, center);
+        float distance = Vector3Length(delta);
+        if (distance > COLDNER_RADIUS) continue;
+        if (distance > .01f)
+        {
+            Ray segment = {center,Vector3Scale(delta,1/distance)};
+            bool blocked = map_raycast(&g.map,segment,distance).hit;
+            for (int j=0; j<g.map.door_count && !blocked; ++j)
+            {
+                Door *door=&g.map.doors[j];
+                if (door->open) continue;
+                RayCollision wall = GetRayCollisionBox(segment,door_bb(door));
+                blocked = wall.hit && wall.distance < distance;
+            }
+            if (blocked) continue;
+        }
+        float hold = i == idx ? 1.6f : 1.05f;
+        z->frozen_t = fmaxf(z->frozen_t, hold);
+        z->slow_t = fmaxf(z->slow_t, hold + (i == idx ? 2.4f : 1.15f));
+        z->hit_flash = 0;
+        if (i != idx) particles_frost(at, 12);
+    }
 }
 
 // Frozen Railroad train sweep: everything in the z-band [z0,z1] whose x

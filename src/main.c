@@ -129,11 +129,11 @@ void game_end_to_menu(void)
 void game_update_playing(float dt)
 {
     // player death sequence
-    if (g_player.hp <= 0)
+    if (player_is_down())
     {
         s_death_timer += dt;
         // camera sinks a little, then stops (do not fall through the floor)
-        if (s_death_timer < 1.5f) g_player.pos.y -= dt * 0.8f;
+        float sink = fminf(1.5f,s_death_timer)*.8f;
         zombies_update(dt, false);
         player_update_grenades(dt);
         particles_update(dt);
@@ -146,6 +146,8 @@ void game_update_playing(float dt)
             g.restart_available = true;
         }
         player_update(dt, false);
+        g_camera.position.y -= sink;
+        g_camera.target.y -= sink;
         return;
     }
 
@@ -160,7 +162,7 @@ void game_update_playing(float dt)
         rails_train_strike();
     }
     zombies_update_round(dt);
-    zombies_update(dt, g_player.hp > 0);
+    zombies_update(dt, !player_is_down());
     world_update(dt);
     train_update(dt, &g.map);
     rails_strike_update(dt, &g.map);
@@ -171,34 +173,117 @@ void game_update_playing(float dt)
     corpses_update(dt);
 }
 
+// Choose a clear direction for each camera move, including indoor stops.
+static float camera_space(Vector3 center, Vector3 offset)
+{
+    float distance = Vector3Length(offset);
+    Ray ray = {center,Vector3Scale(offset,1/distance)};
+    RayCollision wall = map_raycast(&g.map,ray,distance);
+    for (int i = 0; i < g.map.door_count; ++i)
+    {
+        if (g.map.doors[i].open) continue;
+        RayCollision door = GetRayCollisionBox(ray,door_bb(&g.map.doors[i]));
+        if (door.hit && door.distance < wall.distance) wall = door;
+    }
+    return wall.hit ? clampf((wall.distance-.22f)/distance,.05f,1) : 1;
+}
+
+// Update the camera before rendering to avoid a frame inside the body.
+static void results_camera(void)
+{
+    // POI cutting: every few seconds the camera jumps to a new
+    // point of interest - the active mystery box, each perk
+    // machine, spawn points - panning slowly across it
+    Vector3 pois[24];
+    int np = 0;
+    // the active mystery box location(s)
+    for (int i = 0; i < g.map.mbox_count && np < 24; i++)
+        if (g_mbox[i].active || firesale_active())
+            pois[np++] = g.map.mboxes[i].pos;
+    // every perk machine
+    for (int i = 0; i < g.map.perk_count && np < 24; i++)
+        pois[np++] = g.map.perks[i].pos;
+    // the Hexforge machine
+    if (g.map.has_pap && np < 24)
+        pois[np++] = g.map.pap_pos;
+    // spawn points (zombie entry landmarks)
+    for (int i = 0; i < g.map.spawn_count && np < 24; i += 2)
+        pois[np++] = g.map.spawns[i].pos;
+
+    if (!np) pois[np++] = g_player.pos;
+    const float cut_len = RUNEND_CAM_TIME / 8.0f;
+    int cut = (int)(g.stats_t / cut_len);
+    float t = g.stats_t / cut_len - cut;
+    g_camera.up = (Vector3){0,1,0};
+    g_camera.fovy = 55;
+    if (cut == 0)
+    {
+        // Start beside the survivor. Keep the centre clear for the stats.
+        Vector3 right = {-sinf(g_player.yaw),0,cosf(g_player.yaw)};
+        Vector3 back = {cosf(g_player.yaw),0,sinf(g_player.yaw)};
+        Vector3 center = Vector3Add(g_player.pos,Vector3Scale(back,.33f));
+        center.y += .18f;
+        Vector3 offset = Vector3Add(Vector3Scale(right,1.36f),Vector3Scale(back,-2.01f));
+        offset.y = 2.93f;
+        float room = camera_space(center,offset);
+        offset.x *= -1;
+        offset.z *= -1;
+        if (room >= 1 || camera_space(center,offset) >= 1)
+        {
+            float side = room >= 1 ? 1 : -1;
+            g_camera.target = Vector3Add(center,Vector3Scale(right,1.36f*side));
+            g_camera.position = Vector3Subtract(g_camera.target,Vector3Scale(back,(1.5f+.51f*t)*side));
+            g_camera.position.y += 2.67f+.26f*t;
+            return;
+        }
+    }
+    Vector3 poi = cut ? pois[(cut-1) % np] : g_player.pos;
+    poi.y += .66f;
+    float best = -1;
+    Vector3 view = {0};
+    for (int i = 0; i < 8; ++i)
+    {
+        float a = (i+cut)*PI*.25f;
+        Vector3 offset = {6.5f*cosf(a),2.6f,6.5f*sinf(a)};
+        float room = camera_space(poi,offset);
+        if (room > best) { best = room; view = Vector3Scale(offset,room); }
+        if (room >= 1) break;
+    }
+    g_camera.position = Vector3Add(poi,Vector3Scale(view,.74f+.26f*t));
+    g_camera.target = poi;
+}
+
 void game_draw_playing(void)
 {
+    if (g.state == GS_DEAD) results_camera();
     ClearBackground(g.map.sky);
 
     bool on_rails = player_on_rails();
+    bool captured = scene_target_begin();
+    if (captured) ClearBackground(g.map.sky);
     BeginMode3D(g_camera);
         world_draw(&g.map);
         train_draw(&g.map);
         rails_strike_draw(&g.map);
         ride_draw();
         corpses_draw();
+        crew_draw_body();
         zombies_draw();
         if (!on_rails) player_draw_grenades();
         powerups_draw();
         particles_draw();
-        if (!on_rails) player_draw_viewmodel(g.frame_time);
     EndMode3D();
-
-    // ---- on the rails: the HUD vanishes with the weapon ----
-    if (on_rails) return;
-
-    // ---- hard mode night: darkness + the flashlight cone ----
-    // Cheap (a handful of blended quads): runs fine on a GTX 1050 Ti.
-    // The flashlight is the ONLY light: a cone in front of the camera;
-    // everything else fades toward pitch black with distance.
-    if (hard_darkness() > 0.01f)
-        hard_draw_night();
-
+    if (captured) scene_target_end();
+    if (on_rails || g.state == GS_DEAD) return;
+    if (!player_is_down() && !g_player.collapsed)
+    {
+        if (!crew_hands(g_player.slots[g_player.cur_slot].def, g.state==GS_PAUSED ? 0 : g.frame_time))
+        {
+            BeginMode3D(g_camera);
+            player_draw_viewmodel(g.frame_time);
+            EndMode3D();
+        }
+    }
     ui_draw_hud();
 }
 
@@ -266,6 +351,7 @@ static bool game_boot(bool hidden)
     if (weapons_load(wpath) < 20)
         TraceLog(LOG_WARNING, "GAME: fewer than 20 weapons loaded, check weapons.cfg");
     weapons_log_summary();
+    crew_load();
 
     // map discovery (data-driven: every .map in assets/maps shows up)
     char files[MAX_MAPS][MAX_NAME];
@@ -297,6 +383,8 @@ static void game_shutdown(void)
         map_unload(&g.map);
         g.map_loaded = false;
     }
+    scene_target_free();
+    crew_unload();
     ui_unload();
     assets_unload_all();
     if (IsAudioDeviceReady()) CloseAudioDevice();
@@ -436,7 +524,7 @@ static int cli_pathtest(const char *mapfile, int seconds, const char *outpng)
     // freeze the round flow: exactly the zombies we place, nothing more
     g.round_break_t = 1e9f;
     g.frame_time = 1.0f / 60.0f;
-    g_player.hp = 10000000;     // invulnerable: measure reachability, not survival
+    g.nav_probe = true;
 
     int npts = 0;
     if (g.map.spawn_mode == SPAWN_BARRIERS)
@@ -560,6 +648,9 @@ static int cli_hardtest(const char *mapfile)
     if (!g.map_loaded) { game_shutdown(); return 2; }
     g.frame_time = 1.0f / 60.0f;
 
+    // Isolate the battery cycle from deaths and moving the player.
+    g.pathtest = true;
+    g.round_break_t = 1e9f;
     bool hard_ok = hard_mode();
     printf("HARDTEST hard_mode=%s\n", hard_ok ? "ON" : "OFF");
 
@@ -643,6 +734,7 @@ static int cli_railstest(const char *mapfile)
     bool capture_started = false;
     float max_capture = 0.0f;
     bool run_ended = false;
+    g.round_break_t = 1e9f;  // Only the express should end this run.
     // 10s capture + 4s for the express to cross the map to the player
     int frames = (int)(RAILS_TIME * 60.0f) + 240;
     for (int f = 0; f < frames && !WindowShouldClose(); f++)
@@ -1098,7 +1190,7 @@ static int cli_zombietrace(const char *mapfile, float zx, float zy, float zz,
 
     g.round_break_t = 1e9f;
     g.frame_time = 1.0f / 60.0f;
-    g_player.hp = 10000000;
+    g.nav_probe = true;
 
     for (int i = 0; i < g.map.door_count; i++) g.map.doors[i].open = true;
     for (int i = 0; i < g.map.barrier_count; i++) g.map.barriers[i].boards = 0;
@@ -1157,6 +1249,11 @@ static int cli_menu_shot(const char *screen, const char *outpng)
         if (!g.map_loaded) { game_shutdown(); return 2; }
         g.state = GS_PAUSED;
     }
+    else if (!strncmp(screen,"gallery",7))
+    {
+        g.state = GS_EXTRAS;
+        crew_gallery_select(atoi(screen+7));
+    }
     else if (strcmp(screen, "settings") == 0)  g.state = GS_SETTINGS;
     else if (strcmp(screen, "mapselect") == 0) g.state = GS_MAPSELECT;
     else                                        g.state = GS_MENU;
@@ -1177,6 +1274,125 @@ static int cli_menu_shot(const char *screen, const char *outpng)
     printf("MENUSHOT screen=%s -> %s\n", screen, png);
     game_shutdown();
     return 0;
+}
+
+// Sample two patches of the actual rendered scene, clear of the HUD.
+// A missing shader or a uniform brightness change should fail this test.
+static Vector2 shift_luma(void)
+{
+    BeginDrawing();
+    game_draw_playing();
+    EndDrawing();
+    Image frame = LoadImageFromScreen();
+    if (!frame.data) return (Vector2){0};
+    Vector2 sum = {0};
+    for (int j = -16; j < 16; ++j)
+        for (int i = -16; i < 16; ++i)
+        {
+            Color center = GetImageColor(frame, frame.width/2+i, frame.height*2/5+j);
+            Color corner = GetImageColor(frame, frame.width/6+i, frame.height/6+j);
+            sum.x += (center.r + 2*center.g + center.b)/4096.f;
+            sum.y += (corner.r + 2*corner.g + corner.b)/4096.f;
+        }
+    UnloadImage(frame);
+    return sum;
+}
+
+static int cli_shifttest(void)
+{
+    g.autotest = g.pathtest = true;
+    if (!game_boot(true) || !IsWindowReady()) return 2;
+    SetMasterVolume(0);
+    SetRandomSeed(47);
+    const float dt = 1.f/60;
+    int failures = 0;
+#define CHECK_SHIFT(label, condition) do { \
+    bool pass = (condition); \
+    printf("SHIFT %s  %s\n", pass ? "PASS" : "FAIL", label); \
+    failures += !pass; \
+} while(0)
+    CHECK_SHIFT("inventory and character GLBs with vertex colours", crew_ready());
+    game_start_map("theater.map");
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    for (int i = 0; i < player_hits_to_down(); ++i) player_damage_hit();
+    CHECK_SHIFT("fatal hit zeroes health immediately", player_is_down() && !g_player.hp);
+    for (int i = 0; i < 130 && g.state == GS_PLAYING; ++i) game_update_playing(dt);
+    CHECK_SHIFT("death reaches results", g.state == GS_DEAD && g.restart_available);
+    CHECK_SHIFT("restart resets down state", game_restart_map() && g.state == GS_PLAYING &&
+                !player_is_down() && !g_player.collapsed && g_player.hp == 100);
+    Vector3 start = g_player.pos;
+    g.pathtest = false;
+    for (int i = 0; i < 10; ++i) player_update(dt, false);
+    g.pathtest = true;
+    CHECK_SHIFT("can move again", v3_dist_xz(start,g_player.pos) > .05f);
+    player_damage_hit();
+    CHECK_SHIFT("takes damage again", g_player.hits_taken == 1 && g_player.hp < 100);
+    if (PK_WIND < 0) { game_shutdown(); return 2; }
+    g_player.perk_level[PK_WIND] = 1;
+    for (int i = 0; i < player_hits_to_down(); ++i) player_damage_hit();
+    CHECK_SHIFT("Second Wind protects during collapse", g_player.collapsed && !player_is_down());
+    for (int i = 0; i < (g_tun.secondwind_collapse_time + .1f)*60; ++i) player_update(dt,false);
+    CHECK_SHIFT("Second Wind restores control", !g_player.collapsed && !player_is_down() &&
+                !perk_owned(PK_WIND) && g_player.hp == 100);
+
+    game_start_map("frozen_railroad.map");
+    if (!g.map_loaded) { game_shutdown(); return 2; }
+    g_player.pos = (Vector3){8,0,0};
+    player_update(dt,false);
+    CHECK_SHIFT("upper yard clear of rail capture", !player_on_rails());
+
+    game_start_map("cemetery.map");
+    if (!g.map_loaded || !g.map.spawn_count) { game_shutdown(); return 2; }
+    g_player.pos = (Vector3){0,.05f,16};
+    g_camera = (Camera3D){{0,1.64f,16},{0,1.61f,8},{0,1,0},68,CAMERA_PERSPECTIVE};
+    hard_reset(true);
+    hard_update(5);
+    float charge = hardflash_charge();
+    Vector2 lit = shift_luma();
+    hardflash_toggle();
+    hard_update(5);
+    Vector2 dark = shift_luma();
+    printf("SHIFT light centre %.1f -> %.1f, edge %.1f -> %.1f\n",lit.x,dark.x,lit.y,dark.y);
+    CHECK_SHIFT("beam brightens central surfaces", lit.x > dark.x+15 && fabsf(lit.y-dark.y) < 3);
+    CHECK_SHIFT("lamp off conserves battery", !hardflash_on() && hardflash_charge() == charge);
+    hard_test_press_shake();
+    CHECK_SHIFT("shake restores lamp and charge", hardflash_on() && hardflash_charge() > charge);
+
+    Zombie *group[4];
+    float offset[] = {0, 1.15f, COLDNER_RADIUS+.08f, -1.15f};
+    for (int i = 0; i < 4; ++i)
+    {
+        group[i] = zombies_spawn(0,false);
+        if (!group[i]) { game_shutdown(); return 2; }
+        group[i]->pos = (Vector3){offset[i],.05f,15.2f};
+        group[i]->state = ZSTATE_ATTACK;
+        group[i]->attack_cd = 0;
+    }
+    // Place a closed door between the origin and the fourth enemy.
+    g.map.door_count = 1;
+    g.map.doors[0] = (Door){.pos={-.58f,0,15.2f}, .width=2, .face=2};
+    Zombie *direct = group[0], *nearby = group[1];
+    float pose = direct->anim_t;
+    zombies_apply_freeze(0);
+    CHECK_SHIFT("short range, stronger direct hold", direct->frozen_t > nearby->frozen_t &&
+                nearby->frozen_t > 0 && !group[2]->frozen_t);
+    CHECK_SHIFT("closed door blocks ice", !group[3]->frozen_t);
+    group[2]->active = group[3]->active = false;
+    for (int i = 0; i < 30; ++i) zombies_update(dt,true);
+    CHECK_SHIFT("no attack or pose advance while frozen", !g_player.hits_taken &&
+                pose == direct->anim_t && !direct->attack_cd);
+    nearby->active = false;
+    for (int i = 0; i < 72; ++i) zombies_update(dt,true);
+    CHECK_SHIFT("thaw resumes attacks", direct->anim_t != pose && g_player.hits_taken == 1);
+    direct->state = ZSTATE_DYING;
+    nearby->active = true;
+    nearby->frozen_t = 0;
+    zombies_apply_freeze(0);
+    CHECK_SHIFT("lethal hit still creates ice pulse", nearby->frozen_t > 0);
+#undef CHECK_SHIFT
+    game_shutdown();
+    printf("SHIFTTEST RESULT: %s (%d failures)\n",failures ? "FAIL" : "PASS",failures);
+    return failures ? 1 : 0;
 }
 
 // Fixed timestep exercise for the two bespoke entrances. Render a few poses
@@ -1258,6 +1474,7 @@ int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
 
+    if (argc >= 2 && strcmp(argv[1], "--shifttest") == 0) return cli_shifttest();
     if (argc >= 2 && strcmp(argv[1], "--snowtest") == 0) return cli_snowtest();
 
     if (argc >= 2 && strcmp(argv[1], "--list-maps") == 0)

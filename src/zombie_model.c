@@ -10,7 +10,7 @@ enum Clip { WALK, RUN, REACH, IDLE, FALL, EMERGE, TEAR_HIGH, TEAR_LOW, CLIP_COUN
 static struct {
     Model near, far;
     ModelAnimation *animations;
-    int count, outfit_loc;
+    int count, outfit_loc, ice_loc;
     ModelAnimation clips[CLIP_COUNT];
     Shader shader;
     Texture2D atlas;
@@ -75,11 +75,13 @@ void zombie_model_load(void)
         if (crew.clips[c].keyframeCount < 2) goto fallback;
     }
 
+    crew.ice_loc = -1;
     crew.outfit_loc = -1;
     crew.shader = LoadShader(YARD ".vs", YARD ".fs");
     if (IsShaderValid(crew.shader) && crew.shader.locs[SHADER_LOC_MATRIX_BONETRANSFORMS] >= 0)
     {
         surface(crew.near)->shader = crew.shader;
+        crew.ice_loc = GetShaderLocation(crew.shader, "ice");
         crew.outfit_loc = GetShaderLocation(crew.shader, "workwear");
     }
     // With no skinning shader raylib animates the mesh on the CPU.
@@ -129,7 +131,7 @@ static void contact_shadow(Vector3 pos, float yaw, float fall)
     rlPopMatrix();
 }
 
-static void draw_pose(Vector3 pos, float yaw, Color tint, enum Clip clip, float progress, float crouch, int outfit)
+static void draw_pose(Vector3 pos, float yaw, Color tint, enum Clip clip, float progress, float crouch, int outfit, float ice)
 {
     float distance2 = Vector3DistanceSqr(pos, g_camera.position);
     float cutoff = clip == FALL && progress >= 1.0f ? 3.5f : 8.0f;
@@ -143,6 +145,7 @@ static void draw_pose(Vector3 pos, float yaw, Color tint, enum Clip clip, float 
     }
     else UpdateModelAnimation(m, anim, frame);
     static const Vector3 sizes[] = {{1,1,1},{.93f,1,.96f},{1.09f,1,1.08f},{1.02f,1,.96f}};
+    if (crew.ice_loc >= 0) SetShaderValue(crew.shader, crew.ice_loc, &ice, SHADER_UNIFORM_FLOAT);
     if (crew.outfit_loc >= 0) SetShaderValue(crew.shader, crew.outfit_loc, &outfit, SHADER_UNIFORM_INT);
     DrawModelEx(m, pos, (Vector3){ 0, 1, 0 }, yaw*RAD2DEG, sizes[outfit], tint);
 }
@@ -195,7 +198,8 @@ bool zombie_model_draw(const Zombie *z, Color tint)
         pos = Vector3Subtract(pos, Vector3Scale(barrier_outward(&g.map.barriers[z->at_barrier]),
                                                .14f*crouch));
     }
-    draw_pose(pos, z->yaw, ColorLerp(tint, flash, z->hit_flash*0.7f), clip, phase, crouch, z->outfit);
+    draw_pose(pos, z->yaw, ColorLerp(tint, flash, z->hit_flash*0.7f), clip, phase, crouch, z->outfit,
+              clampf(z->frozen_t/.24f,0,1));
     return true;
 }
 
@@ -209,7 +213,7 @@ bool zombie_model_corpse(Vector3 pos, float yaw, Color tint, float age, int outf
         Vector3 look = Vector3Normalize(Vector3Subtract(g_camera.target, g_camera.position));
         if (Vector3DotProduct(look, Vector3Subtract(pos, g_camera.position)) < -1.5f) return true;
         contact_shadow(pos, yaw, 1.0f);
-        draw_pose(pos, yaw, tint, FALL, 1.0f, 0, outfit);
+        draw_pose(pos, yaw, tint, FALL, 1.0f, 0, outfit, 0);
     }
     return true;
 }

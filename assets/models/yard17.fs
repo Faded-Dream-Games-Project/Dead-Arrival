@@ -1,6 +1,8 @@
 #version 330
 
 in vec2 uv;
+in vec3 crystalPos;
+uniform float ice;
 in vec3 light;
 uniform sampler2D texture0;
 uniform vec4 colDiffuse;
@@ -17,5 +19,22 @@ void main()
     if (workwear==2) dye=vec3(.39,.46,.54);
     if (workwear==3) dye=vec3(1.16,1.18,.71);
     if (workwear!=0) surface=mix(surface,dye*surface.g,mask);
-    finalColor = vec4(surface*light*colDiffuse.rgb, 1.0);
+    vec3 color=surface*light*colDiffuse.rgb;
+    if (ice>0.) {
+        vec2 st=(crystalPos.xy+crystalPos.z*vec2(.65,-.42))*11.;
+        st+=.041*sin(st.yx*12.);
+        float nearest=8., second=8.;
+        for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){
+            vec2 id=floor(st)+vec2(i,j);
+            vec2 pt=fract(sin(vec2(dot(id,vec2(17.,139.)),dot(id,vec2(233.,77.))))*9653.);
+            vec2 d=id+pt-st;
+            float r=dot(d,d);
+            second=min(second,max(nearest,r));
+            nearest=min(nearest,r);
+        }
+        vec3 shell=vec3(.17,.53,.74)*(.61+light*.61);
+        shell+=vec3(.44,.55,.57)*(1.-smoothstep(.0,.061,second-nearest));
+        color=mix(color,shell*(.69+surface.g*.75),ice*.87);
+    }
+    finalColor = vec4(color,1);
 }

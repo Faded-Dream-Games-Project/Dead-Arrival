@@ -37,6 +37,17 @@ void particles_spawn_blood(Vector3 at, int n)
     }
 }
 
+void particles_frost(Vector3 center, int count)
+{
+    for (int i=0; i<count; ++i)
+    {
+        float a = frand_range(0,2*PI), speed = frand_range(.7f,3.8f);
+        Vector3 v = {cosf(a)*speed,frand_range(-1,4),sinf(a)*speed};
+        spawn(P_SPARK,center,v,frand_range(.16f,.48f),.034f,(Color){146,226,255,255});
+        if ((i%3)==0) spawn(P_DEBRIS,center,v,.39f,.033f,(Color){191,239,254,255});
+    }
+}
+
 void particles_spawn_sparks(Vector3 at, int n)
 {
     for (int i = 0; i < n; i++)

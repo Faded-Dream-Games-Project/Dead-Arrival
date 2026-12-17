@@ -11,6 +11,7 @@ uniform mat4 matNormal;
 uniform mat4 boneMatrices[32];
 
 out vec2 uv;
+out vec3 crystalPos;
 out vec3 light;
 
 void main()
@@ -25,6 +26,7 @@ void main()
     float fill = max(dot(n, normalize(vec3(0.55, 0.3, -0.75))), 0.0);
     light = vec3(0.68, 0.69, 0.70) + key*vec3(0.63, 0.59, 0.52)
           + fill*vec3(0.26, 0.36, 0.44);
+    crystalPos = vertexPosition;
     uv = vertexTexCoord;
     gl_Position = mvp*skin*vec4(vertexPosition, 1.0);
 }

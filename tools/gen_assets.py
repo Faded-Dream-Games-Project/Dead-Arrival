@@ -2,8 +2,8 @@
 """
 gen_assets.py - procedural asset generator for Dead Arrival.
 
-Generates every texture (PNG) and sound (WAV) under assets/ from scratch.
-No copyrighted material: everything is synthesized from noise and math.
+Creates Blender textures and mixes synthesis with the bundled CC0 audio.
+Rebuilding sound requires SoX and FFmpeg. Checking files only needs Python.
 
 Usage:
     python3 tools/gen_assets.py            # rebuild textures and sound with Blender
@@ -18,6 +18,7 @@ import os
 import random
 import struct
 import subprocess
+import foley
 import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -314,8 +315,10 @@ def gen_sounds():
 
     for name, samples in all_sounds.items():
         write_wav(name, samples)
-    print(f"sounds: wrote {len(all_sounds)} files to {SND_DIR}")
-    return sorted(all_sounds.keys())
+    foley.render()
+    bank = sorted(set(all_sounds).union(foley.layers))
+    print(f"sounds: wrote {len(bank)} files to {SND_DIR}")
+    return bank
 
 # ============================================================================
 # entry point
@@ -352,6 +355,7 @@ def main():
             "door_open", "grenade_throw", "grenade_bounce", "explosion",
             "menu_theme", "winter_wind"]
 
+    snds = sorted(set(snds).union(foley.layers))
     if args.check and not args.force:
         missing_t = [t for t in texes
                      if not os.path.exists(os.path.join(TEX_DIR, t + ".png"))]

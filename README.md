@@ -24,6 +24,14 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
 | ![Trench dugouts and the central signal post](assets/ui/trenches.png) | ![North Junction station](assets/ui/frozen_railroad.png) |
 | Follow the duckboards between the dugouts. Watch for movement on the parapets. | Descend through the station or board the surface shuttle to the far platform. |
 
+## North Junction
+
+Open **Model Gallery** from the main menu to inspect the Warden and all 26 equipment models. Use A/D, the arrow buttons or the mouse wheel to browse. Drag to turn a model and press Space to resume automatic rotation. Escape goes back.
+
+In Hard mode the flashlight follows your view. Its range and brightness depend on the surface in front of you and the remaining charge. Switch it off with **L** to save charge. Tap **T** to recharge it and turn it back on.
+
+The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 metres freeze for 1.05 seconds. Solid cover and closed doors block the pulse. Each zombie slows briefly as the ice melts.
+
 ## Features
 
 - **Round-based survival** with growing hordes and runners from round 10 in Normal mode
@@ -36,8 +44,7 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
   Brew, Stams 2000, Point Crater, Lucky Time, Second Wind, Hoarder's Hooch, Hawkeye.
   The **Hexforge** (5000) upgrades your gun and rolls Fire Breather / Dead Wire /
   Greedy Devil variants (repack rerolls). Throwable grenades (G), knife (V)
-- **Hard mode** — tougher zombies, runners from round 1, pitch-black night; your
-  flashlight is the only light: it drains, shake it (T, rebindable) to recharge
+- **Hard mode** brings tougher zombies, runners from round one and a rechargeable flashlight with a narrow bright centre and softer spill.
 - **Buyable doors and rooms** — maps can gate areas behind doors; zombie spawning follows
   the room you're in
 - **Pathfinding horde** — zombies navigate with a walkability grid + BFS flow field
@@ -49,7 +56,7 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
   MOVES after a while, and corpses that stay (Bodies setting)
 - **All content is data-driven** — maps, weapon stats, textures and sounds load from `assets/`
   at runtime; nothing is baked into the binary
-- **Original art and audio** with 48 Blender-generated materials and 40 synthesised audio tracks, including stereo positioning for nearby sounds
+- **Art and audio** include 48 Blender-generated materials, 54 sound effects and a music track. The bank combines synthesis and [CC0 recordings](art/foley/README.md), with different footsteps on snow, grass, concrete and wood.
 
 ### Roadmap
 
@@ -71,7 +78,8 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
 | F | Interact (buy, mystery box, doors, perks, board the train, rebuild boards) |
 | V | Knife |
 | G | Throw grenade |
-| T | Shake the flashlight (hard mode recharge; rebindable in settings) |
+| L | Toggle the flashlight in Hard mode |
+| T | Shake to recharge the flashlight in Hard mode |
 | Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
 | Esc | Pause |
 
@@ -156,6 +164,12 @@ the transition to pursuit.
 ./build/dead_arrival --snowtest
 ```
 
+Run the following test on a desktop or under Xvfb with OpenGL available. It checks the player death and restart sequence, Second Wind, rail capture height, model colours, the rendered flashlight, battery behaviour and freeze timing.
+
+```sh
+./build/dead_arrival --shifttest
+```
+
 ## Project layout
 
 ```
@@ -163,17 +177,19 @@ src/            C99 sources (game.h is the single shared header)
 assets/
   maps/         .map files — every file here shows up in the map menu
   weapons.cfg   all weapon stats
-  models/       animated character and scenery GLBs
+  models/       character, equipment and scenery GLBs
   shaders/      winter lighting and atmosphere
   ui/           title art and in-game map previews
   textures/     tiled world materials and interactive props
-  sounds/       WAV sounds (procedurally generated)
+  sounds/       WAV effects and music
 tools/
   gen_assets.py checks assets and generates the sound bank
   bake_winter.py generates 48 game textures in Blender
+  build_crew.py builds the Warden and the equipment gallery
+  foley.py     mixes the CC0 sounds using SoX and FFmpeg
   build_scenery.py builds the four map scenery layers
   export_yard17.py exports the rig and distant mesh
-art/            Blender character scene and authoring guide
+art/            Blender scenes, CC0 audio sources and authoring guide
 docs/
   MAP_FORMAT.md the map file format specification
   MODDING.md    how to add weapons, maps, textures and sounds

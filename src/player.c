@@ -78,6 +78,7 @@ static void player_update_camera(float dt)
 // ---------------------------------------------------------------------------
 static void player_move(float dt)
 {
+    Vector3 before = g_player.pos;
     // input direction
     float fwd = 0, strafe = 0;
     bool sprint = false;
@@ -183,6 +184,33 @@ static void player_move(float dt)
             }
         }
     }
+    if (g_player.on_ground)
+    {
+        g_player.step_distance += v3_dist_xz(before,g_player.pos);
+        if (g_player.step_distance >= (sprint ? 1.77f : 1.42f))
+        {
+            g_player.step_distance = 0;
+            const char *ground = "concrete";
+            float floor = -1000;
+            for (int i=0; i<g.map.box_count; i++)
+            {
+                const MapBox *b = &g.map.boxes[i];
+                float top = b->pos.y + b->size.y;
+                if (top < floor || fabsf(top-g_player.pos.y) > .08f ||
+                    fabsf(b->pos.x-g_player.pos.x) > b->size.x*.5f ||
+                    fabsf(b->pos.z-g_player.pos.z) > b->size.z*.5f) continue;
+                floor = top;
+                if (strstr(b->tex,"wood") || strstr(b->tex,"duckboard")) ground = "wood";
+                else if (strstr(b->tex,"snow") || (g.map.has_train && top >= 0)) ground = "snow";
+                else if (strstr(b->tex,"grass") || strstr(b->tex,"dirt") || strstr(b->tex,"mud")) ground = "grass";
+                else ground = "concrete";
+            }
+            int step = g_player.footstep;
+            g_player.footstep = (step+1)%3;
+            sfx_play(TextFormat("step_%s_%d",ground,step),sprint?.63f:.44f,.98f+step*.025f);
+        }
+    }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -258,10 +286,17 @@ int player_max_hp(void)
     return 100;
 }
 
+static void sync_health(void)
+{
+    int limit = player_hits_to_down();
+    g_player.hp = 100 - 100 * clampi(g_player.hits_taken, 0, limit) / limit;
+}
+
 void player_damage_hit(void)
 {
-    if (player_is_down()) return;
+    if (player_is_down() || g_player.collapsed || (g.autotest && g.nav_probe)) return;
     g_player.hits_taken++;
+    sync_health();
     g_player.regen_t = 0.0f;          // Mend Tonic countdown restarts on hit
     g_player.regen_active = false;
     g_player.hurt_t = fmaxf(g_player.hurt_t, g_tun.hurt_flash_time);
@@ -335,11 +370,14 @@ void player_go_down(void)
     {
         g_player.collapsed = true;
         g_player.collapse_t = g_tun.secondwind_collapse_time;
-        g_player.hits_taken = player_hits_to_down() - 1;  // cling on
+        g_player.hits_taken = player_hits_to_down() - 1;
+        sync_health();
         sfx_play("perk_buy", 0.8f, 0.7f);
         return;
     }
-    g_player.hits_taken = player_hits_to_down();  // stay down
+    g_player.hits_taken = player_hits_to_down();
+    sync_health();
+    sfx_play("player_death", .88f, 1);
     g_player.dead_t = 0.001f;                    // trigger the death flow
 }
 
@@ -351,6 +389,7 @@ void player_secondwind_update(float dt)
     {
         g_player.collapsed = false;
         g_player.hits_taken = 0;
+        sync_health();
         bool keep = perk_owned_double(PK_WIND);
         if (!keep) player_perks_clear();
         else
@@ -549,8 +588,7 @@ void player_fire_current(void)
             zombies_damage(hits[h].index, final,
                            Vector3Add(ray.position, Vector3Scale(d, hits[h].dist)),
                            hits[h].head, &killed, &kpos);
-            // Coldner: the shot freezes the target solid for a moment,
-            // then it moves again at a crawl while thawing
+            // A lethal impact still delivers the surrounding frost pulse.
             if (def->freeze)
                 zombies_apply_freeze(hits[h].index);
             remaining--;
@@ -1036,6 +1074,18 @@ void player_update(float dt, bool input_enabled)
     g_player.hurt_t = fmaxf(0, g_player.hurt_t - dt * 0.55f);
 
     if (player_is_down()) { player_update_camera(dt); return; }
+    if (g_player.collapsed)
+    {
+        player_secondwind_update(dt);
+        player_update_camera(dt);
+        if (g_player.collapsed)
+        {
+            float sink = fminf(1, g_player.collapse_t * 2);
+            g_camera.position.y -= .84f*sink;
+            g_camera.target.y -= .84f*sink;
+            return;
+        }
+    }
 
     // ---- look ----
     // Convention: forward = (-cos(yaw)cos(pitch), sin(pitch), -sin(yaw)cos(pitch)),
@@ -1087,23 +1137,18 @@ void player_update(float dt, bool input_enabled)
     {
         float delay = perk_owned_double(PK_MEND) ? g_tun.mend_delay[1]
                                                  : g_tun.mend_delay[0];
-        if (!g_player.regen_active && g_player.regen_t >= delay)
-            g_player.regen_active = true;
-        if (g_player.regen_active)
+        float t = clampf((g_player.regen_t-delay) / fmaxf(.01f, g_tun.mend_regen_time),0,1);
+        g_player.regen_active = t > 0;
+        sync_health();
+        g_player.hp += (int)((100-g_player.hp)*t);
+        if (t >= 1)
         {
-            g_player.hp = (int)fminf(100.0f, g_player.hp +
-                100.0f * dt / g_tun.mend_regen_time);
-            if (g_player.hp >= 100)
-            {
-                g_player.hits_taken = 0;
-                g_player.regen_active = false;
-                g_player.hurt_t = 0.0f;
-            }
+            g_player.hits_taken = 0;
+            g_player.regen_active = false;
+            g_player.hurt_t = 0;
         }
     }
-
-    // Second Wind collapse countdown
-    player_secondwind_update(dt);
+    else sync_health();
 
     // on-the-rails capture: standing inside a track lane starts the timer
     // (leaving the lane cancels it - but you can barely move)
@@ -1114,7 +1159,9 @@ void player_update(float dt, bool input_enabled)
         {
             float x0 = g.map.tracks[i][0], z0 = g.map.tracks[i][1];
             float x1 = g.map.tracks[i][2], z1 = g.map.tracks[i][3];
-            on_lane = (g_player.pos.x >= fminf(x0, x1) && g_player.pos.x <= fmaxf(x0, x1) &&
+            // A platform and the upper yard share the track's XZ coordinates.
+            on_lane = (!g_player.riding && g_player.pos.y <= g.map.track_ceiling[i] &&
+                       g_player.pos.x >= fminf(x0, x1) && g_player.pos.x <= fmaxf(x0, x1) &&
                        g_player.pos.z >= fminf(z0, z1) && g_player.pos.z <= fmaxf(z0, z1));
         }
         if (on_lane)
@@ -1129,13 +1176,6 @@ void player_update(float dt, bool input_enabled)
     }
 
     if (g_player.points > g_player.max_points) g_player.max_points = g_player.points;
-
-    // HUD health derived from hits taken
-    {
-        int maxh = player_hits_to_down();
-        if (g_player.hits_taken >= maxh) g_player.hp = 0;
-        else g_player.hp = 100 - (int)(100.0f * g_player.hits_taken / maxh);
-    }
 
     // ---- weapon slots ----
     for (int i = 0; i < 2; i++)

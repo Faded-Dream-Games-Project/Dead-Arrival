@@ -189,6 +189,10 @@ boxes. A few rules of thumb so the horde can actually reach the player:
   "centre" and "bottom" thinking in one map shifts geometry by half a box
   and embeds the spawn point in the floor.
 
+## Rail lanes on multiple levels
+
+`track = x0 z0 x1 z1 [max_y]` defines the rectangular area where the express train can trap the player. Add a fifth value to restrict the lane to players whose feet are at or below that height. Frozen Railroad uses `track = 6.4 -19 10.6 19 -3.1` so the upper yard remains walkable. Omitting the last value keeps the original all-heights behaviour.
+
 ## Scenery and previews
 
 For a map named `mymap.map`, the engine looks for an optional `assets/models/mymap.glb` and an optional `assets/ui/mymap.png` menu preview. The GLB is decorative. Define solid surfaces with map boxes. Use vertex colours, metres, Y up, applied transforms and meshes with fewer than 65,536 vertices after export. See the [Blender guide](../art/README.md) for examples.

@@ -26,3 +26,4 @@ deps-cloned
 # Local high scores and Blender autosave copies
 assets/records.ini
 *.blend[0-9]
+__pycache__/

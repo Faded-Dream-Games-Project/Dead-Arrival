@@ -6,6 +6,8 @@
 #include <stdarg.h>
 
 static AssetBank g_assets;
+// A running sound owns its channel until it finishes. Aliases share PCM.
+static Sound voices[MAX_SOUNDS][3];
 
 const char *game_asset_path(char *out, int outlen, const char *fmt, ...)
 {
@@ -111,7 +113,13 @@ void assets_unload_all(void)
 {
     zombie_model_unload();
     for (int i = 0; i < g_assets.tex_count; i++) UnloadTexture(g_assets.textures[i]);
-    for (int i = 0; i < g_assets.snd_count; i++) UnloadSound(g_assets.sounds[i]);
+    for (int i = 0; i < g_assets.snd_count; i++)
+    {
+        for (int k = 0; k < 3; k++)
+            if (IsSoundValid(voices[i][k])) UnloadSoundAlias(voices[i][k]);
+        UnloadSound(g_assets.sounds[i]);
+    }
+    memset(voices,0,sizeof(voices));
     if (g_assets.has_menu_music)
     {
         StopMusicStream(g_assets.menu_music);
@@ -146,6 +154,15 @@ static void play_voice(const char *name, float volume, float pitch, float pan)
     }
     // sound failed to create (e.g. audio device down) -> skip silently
     if (!IsSoundValid(*s)) return;
+    if (IsSoundPlaying(*s))
+    {
+        Sound *pool = voices[s-g_assets.sounds];
+        for (int k=0;k<3;k++)
+        {
+            if (!IsSoundValid(pool[k])) pool[k]=LoadSoundAlias(*s);
+            if (IsSoundValid(pool[k]) && !IsSoundPlaying(pool[k])) { s=&pool[k]; break; }
+        }
+    }
     SetSoundVolume(*s, clampf(volume * g_settings.volume_sfx, 0.0f, 1.0f));
     SetSoundPitch(*s, pitch);
     SetSoundPan(*s, pan);

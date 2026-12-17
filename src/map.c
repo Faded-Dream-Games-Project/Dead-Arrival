@@ -306,13 +306,15 @@ bool map_load(GameMap *m, const char *path)
         }
         else if (strcmp(key, "track") == 0)
         {
-            // track = x0 z0 x1 z1   (a lane where standing captures you)
-            if (cfg_floats(value, fv, 4) == 4 && m->track_count < 4)
+            // Optional Y limit preserves four-field tracks on single-level maps.
+            int fields = cfg_floats(value,fv,5);
+            if (fields >= 4 && m->track_count < 4)
             {
                 m->tracks[m->track_count][0] = fv[0];
                 m->tracks[m->track_count][1] = fv[1];
                 m->tracks[m->track_count][2] = fv[2];
                 m->tracks[m->track_count][3] = fv[3];
+                m->track_ceiling[m->track_count] = fields == 5 ? fv[4] : 1e6f;
                 m->track_count++;
             }
         }

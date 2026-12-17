@@ -218,6 +218,7 @@ void ui_update(void)
 
         case GS_EXTRAS:
         {
+            crew_gallery_update();
             if (IsKeyPressed(KEY_ESCAPE) || ui_key_enter()) g.state = GS_MENU;
         } break;
 
@@ -384,7 +385,7 @@ static void menu_open(int idx)
     {
         case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
         case 1: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
-        case 2: g.state = GS_EXTRAS; s_focus = 0; break;
+        case 2: g.state = GS_EXTRAS; crew_gallery_select(0); s_focus = 0; break;
         case 3: g.want_quit = true; break;
     }
 }
@@ -419,7 +420,7 @@ void ui_draw(void)
                     (Rectangle){x,y,W*.492f,W*.492f*title.height/title.width},
                     (Vector2){0},0,WHITE);
             else DrawText("DEAD ARRIVAL",x,y,58,RAYWHITE);
-            const char *items[] = {"SINGLE PLAYER","SETTINGS","EXTRAS","QUIT"};
+            const char *items[] = {"SINGLE PLAYER","SETTINGS","MODEL GALLERY","QUIT"};
             for (int i = 0; i < 4; i++)
                 if (menu_row(items[i], i, x, H*.443f+i*53, W*.31f))
                     menu_open(i);
@@ -545,26 +546,7 @@ void ui_draw(void)
 
         case GS_EXTRAS:
         {
-            draw_menu_background();
-            draw_centered_text("EXTRAS", 46, 36, RAYWHITE);
-
-            draw_centered_text("MULTIPLAYER      --  COMING SOON --", 140, 26,
-                               (Color){ 200, 170, 90, 255 });
-            draw_centered_text("survive together with friends over LAN / online", 174, 16,
-                               (Color){ 150, 150, 156, 255 });
-            draw_centered_text("CUSTOM SKINS     --  COMING SOON --", 240, 26,
-                               (Color){ 200, 170, 90, 255 });
-            draw_centered_text("player and weapon skins, loaded from assets/skins", 274, 16,
-                               (Color){ 150, 150, 156, 255 });
-            draw_centered_text("CUSTOM MAPS      --  PLANNED --", 306, 26,
-                               (Color){ 140, 200, 140, 255 });
-            draw_centered_text("the map format is already data-driven: drop a .map into assets/maps and play",
-                               340, 16, (Color){ 150, 150, 156, 255 });
-            draw_centered_text("in-game map editor is planned for a future release", 362, 16,
-                               (Color){ 150, 150, 156, 255 });
-
-            Rectangle back = { W / 2.0f - 100, H - 100.0f, 200, 42 };
-            if (ui_button("BACK", back, true, 0, 1)) g.state = GS_MENU;
+            crew_gallery_draw();
         } break;
 
         case GS_PAUSED:
@@ -593,39 +575,6 @@ void ui_draw(void)
 
             if (orbit)
             {
-                // POI cutting: every few seconds the camera jumps to a new
-                // point of interest - the active mystery box, each perk
-                // machine, spawn points - panning slowly across it
-                Vector3 pois[24];
-                int np = 0;
-                // the active mystery box location(s)
-                for (int i = 0; i < g.map.mbox_count && np < 24; i++)
-                    if (g_mbox[i].active || firesale_active())
-                        pois[np++] = g.map.mboxes[i].pos;
-                // every perk machine
-                for (int i = 0; i < g.map.perk_count && np < 24; i++)
-                    pois[np++] = g.map.perks[i].pos;
-                // the Hexforge machine
-                if (g.map.has_pap && np < 24)
-                    pois[np++] = g.map.pap_pos;
-                // spawn points (zombie entry landmarks)
-                for (int i = 0; i < g.map.spawn_count && np < 24; i += 2)
-                    pois[np++] = g.map.spawns[i].pos;
-                // the death spot is always the last POI
-                if (np < 24) pois[np++] = g_player.pos;
-
-                float cut_len = RUNEND_CAM_TIME / 8.0f;    // 8 cuts over 30s
-                int cut = (int)(g.stats_t / cut_len);
-                float cut_t = (g.stats_t - cut * cut_len) / cut_len;
-
-                Vector3 poi = (np > 0) ? pois[cut % np] : g_player.pos;
-                // slow pan across the POI + a pull-back
-                float pan = cut_t * 3.0f;
-                g_camera.position.x = poi.x + 7.0f + pan;
-                g_camera.position.y = poi.y + 4.2f;
-                g_camera.position.z = poi.z + 7.0f - pan * 0.5f;
-                g_camera.target = poi;
-
                 // keep the world alive under the camera
                 DrawRectangle(0, 0, W, H, (Color){ 20, 0, 0, 90 });
             }
@@ -680,6 +629,13 @@ void ui_draw_hud(void)
 {
     int W = GetScreenWidth(), H = GetScreenHeight();
     char buf[128];
+
+    if (g_player.collapsed)
+    {
+        snprintf(buf,sizeof(buf),"SECOND WIND    %.1f", g_player.collapse_t);
+        draw_centered_text(buf,H/2-72,24,frost);
+        return;
+    }
 
     // ---- crosshair ----
     int cx = W / 2, cy = H / 2;
@@ -738,9 +694,11 @@ void ui_draw_hud(void)
                             : (Color){ 255, 80, 60, 255 };
         DrawRectangle(bx, by, (int)(180 * ch), 10, bc);
         DrawRectangleLines(bx - 4, by - 4, 188, 18, (Color){ 60, 60, 66, 255 });
-        const char *hint = hardflash_flickering() ? "SHAKE!" : "";
-        if (ch < 0.25f || hardflash_flickering())
-            DrawText(hint, bx + 200, by - 8, 18, (Color){ 255, 120, 90, 255 });
+        char key = (g_settings.key_shake >= KEY_A && g_settings.key_shake <= KEY_Z) ?
+                   (char)g_settings.key_shake : '?';
+        snprintf(buf, sizeof(buf),"[%c] %s    %d%%    [%c] CHARGE",
+                 (char)hardflash_key(), hardflash_on() ? "ON" : "OFF", (int)roundf(ch*100), key);
+        draw_centered_text(buf, by+17, 14, ch<.25f ? ember : frost);
     }
 
     // ---- power-up banners (top center, under the round) ----
