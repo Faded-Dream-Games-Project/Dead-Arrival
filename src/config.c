@@ -210,15 +210,6 @@ static void tun_defaults(void)
     g_tun.hard_glow_strength = 0.45f;
 }
 
-static float cfg_pair(const char *v, float a, float b)   // "a b" or single
-{
-    float out[2];
-    int n = cfg_floats(v, out, 2);
-    if (n >= 2) return out[1];
-    if (n == 1) return out[0];
-    return b;
-}
-
 void tunables_load(const char *path)
 {
     tun_defaults();

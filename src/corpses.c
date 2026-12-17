@@ -1,6 +1,6 @@
 // corpses.c - Snow Drop persistent corpses + the "Bodies" setting.
-// Dead zombies leave a low-poly body on the floor (a lying box "puppet",
-// tinted like the zombie). The Bodies setting caps how many stay:
+// Dead zombies hold the final collapse pose, with the original box
+// puppet as a fallback. The Bodies setting caps how many stay:
 //   0 = none (they vanish with the death animation, classic behaviour)
 //   1 = few (8)   2 = normal (24)   3 = many (64)   4+ = horde (96)
 // Caps are data in game.cfg ([bodies] default_level / levels list).
@@ -13,6 +13,7 @@ typedef struct Corpse {
     bool    active;
     Vector3 pos;
     float   yaw;
+    int     outfit;
     Color   tint;                   // runner red / walker white / frozen blue
     float   t;                      // age, for the settle animation
 } Corpse;
@@ -95,6 +96,7 @@ void corpses_add(const Zombie *z)
     s_corpses[slot].pos = z->pos;
     s_corpses[slot].yaw = z->yaw;
     s_corpses[slot].t = 0.0f;
+    s_corpses[slot].outfit = z->outfit;
     // keep the body tint: red runners, ice-blue frozen, white walkers
     s_corpses[slot].tint = (Color){ 215, 215, 215, 255 };
     if (z->runner) s_corpses[slot].tint = (Color){ 200, 100, 95, 255 };
@@ -120,36 +122,39 @@ void corpses_draw(void)
         Corpse *c = &s_corpses[i];
         if (!c->active) continue;
 
-        // settle: sink + spread flat over the first second
-        float settle = fminf(1.0f, c->t * 1.4f);
-        float sink = (1.0f - settle) * 0.35f;
-        float sy = 0.42f * settle + 0.12f;
+        if (!zombie_model_corpse(c->pos, c->yaw, c->tint, c->t, c->outfit))
+        {
+            // settle: sink + spread flat over the first second
+            float settle = fminf(1.0f, c->t * 1.4f);
+            float sink = (1.0f - settle) * 0.35f;
+            float sy = 0.42f * settle + 0.12f;
 
-        // lying "puppet": torso + head + legs, oriented by the death yaw
-        float s = sinf(c->yaw), cs = cosf(c->yaw);
-        Vector3 fwd = { s, 0, cs };
-        Color tint = c->tint;
+            // lying "puppet": torso + head + legs, oriented by the death yaw
+            float s = sinf(c->yaw), cs = cosf(c->yaw);
+            Vector3 fwd = { s, 0, cs };
+            Color tint = c->tint;
 
-        // torso (biggest block)
-        Vector3 torso = { c->pos.x, c->pos.y + sink + sy * 0.5f, c->pos.z };
-        DrawCube(torso, 0.50f * settle + 0.06f, sy, 0.30f, tint);
-        // head beyond the torso along the facing
-        Vector3 head = { c->pos.x + fwd.x * (0.42f * settle),
-                         c->pos.y + sink + 0.16f,
-                         c->pos.z + fwd.z * (0.42f * settle) };
-        DrawCube(head, 0.30f, 0.26f, 0.30f, tint);
-        // legs opposite the head
-        Vector3 legs = { c->pos.x - fwd.x * (0.50f * settle),
-                         c->pos.y + sink + 0.10f,
-                         c->pos.z - fwd.z * (0.50f * settle) };
-        DrawCube(legs, 0.24f, 0.16f, 0.55f, tint);
-        // arms splayed sideways
-        Vector3 arm1 = { c->pos.x - fwd.z * 0.35f, c->pos.y + sink + 0.10f,
-                          c->pos.z + fwd.x * 0.35f };
-        Vector3 arm2 = { c->pos.x + fwd.z * 0.35f, c->pos.y + sink + 0.10f,
-                          c->pos.z - fwd.x * 0.35f };
-        DrawCube(arm1, 0.42f, 0.10f, 0.14f, tint);
-        DrawCube(arm2, 0.42f, 0.10f, 0.14f, tint);
+            // torso (biggest block)
+            Vector3 torso = { c->pos.x, c->pos.y + sink + sy * 0.5f, c->pos.z };
+            DrawCube(torso, 0.50f * settle + 0.06f, sy, 0.30f, tint);
+            // head beyond the torso along the facing
+            Vector3 head = { c->pos.x + fwd.x * (0.42f * settle),
+                             c->pos.y + sink + 0.16f,
+                             c->pos.z + fwd.z * (0.42f * settle) };
+            DrawCube(head, 0.30f, 0.26f, 0.30f, tint);
+            // legs opposite the head
+            Vector3 legs = { c->pos.x - fwd.x * (0.50f * settle),
+                             c->pos.y + sink + 0.10f,
+                             c->pos.z - fwd.z * (0.50f * settle) };
+            DrawCube(legs, 0.24f, 0.16f, 0.55f, tint);
+            // arms splayed sideways
+            Vector3 arm1 = { c->pos.x - fwd.z * 0.35f, c->pos.y + sink + 0.10f,
+                              c->pos.z + fwd.x * 0.35f };
+            Vector3 arm2 = { c->pos.x + fwd.z * 0.35f, c->pos.y + sink + 0.10f,
+                              c->pos.z - fwd.x * 0.35f };
+            DrawCube(arm1, 0.42f, 0.10f, 0.14f, tint);
+            DrawCube(arm2, 0.42f, 0.10f, 0.14f, tint);
+        }
 
         // hard night: faint ember ring under each body so the pile of
         // the fallen stays findable in the dark

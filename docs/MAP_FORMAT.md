@@ -17,7 +17,9 @@ Box positions are the **bottom center** of the box; sizes are full extents.
 | `author` | Your name |
 | `spawn_mode` | `barriers`, `graves` or `drop` (see below) |
 | `ambient` | `r g b` (0-255) tint over all world textures — the lighting mood |
-| `sky` | `r g b` clear colour |
+| `sky` | `r g b` sky and distance fog colour |
+| `lamp` | `x y z radius r g b` point light position, radius in metres and colour channels from 0 to 255. Up to 12 per map. |
+| `snow` | Set to `1` for snowfall, winter ambience and gradual frost. |
 | `player_spawn` | `x y z yaw_degrees` — where the player starts, yaw 0 faces -X, 90 faces -Z |
 
 ## Geometry
@@ -50,8 +52,8 @@ barrier = x y z face width
 - `face`: the side the zombies come **from**: `0` +Z, `1` -Z, `2` +X, `3` -X
 - `width`: opening width in metres
 
-Zombies spawn behind the barrier, tear off boards one at a time, then climb
-through. The barrier blocks the **player** permanently (even with all boards
+Each window admits one zombie at a time. The zombie pulls off the top remaining plank
+every 1.33 seconds. It lowers its hands for the next plank and steps through when the last one breaks. The barrier blocks the **player** permanently (even with all boards
 gone), so put it in a gap of your wall boxes. Rebuild boards with `F` (+10
 points each).
 
@@ -61,7 +63,7 @@ points each).
 grave = x y z
 ```
 
-A point where a zombie claws out of the earth over ~1.4 s. Place a low mound
+A point where a zombie claws out of the earth over 1.8 s. Place a low mound
 box under it (`grave_dirt` texture) so it reads visually.
 
 ### `drop` — fall in from above (trenches style)
@@ -186,3 +188,7 @@ boxes. A few rules of thumb so the horde can actually reach the player:
 - Box `y` is the **bottom** of the box (see the format table). Mixing
   "centre" and "bottom" thinking in one map shifts geometry by half a box
   and embeds the spawn point in the floor.
+
+## Scenery and previews
+
+For a map named `mymap.map`, the engine looks for an optional `assets/models/mymap.glb` and an optional `assets/ui/mymap.png` menu preview. The GLB is decorative. Define solid surfaces with map boxes. Use vertex colours, metres, Y up, applied transforms and meshes with fewer than 65,536 vertices after export. See the [Blender guide](../art/README.md) for examples.

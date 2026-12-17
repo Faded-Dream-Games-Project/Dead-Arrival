@@ -1058,7 +1058,8 @@ void player_update(float dt, bool input_enabled)
     g_player.recoil = lerpf(g_player.recoil, 0, clampf(dt * 6.0f, 0, 1));
 
     // ---- move ----
-    if (g.autotest && !g.pathtest)
+    if (g_player.riding) g_player.vel = (Vector3){0};
+    else if (g.autotest && !g.pathtest)
     {
         // walk forward slowly so the camera tours the map
         float save_yaw = g_player.yaw;

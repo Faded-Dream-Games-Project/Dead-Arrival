@@ -3,6 +3,7 @@
 // health vignette and interaction prompts.
 #include "game.h"
 
+static void menu_open(int idx);
 static int  s_focus = 0;             // keyboard focus index for the current menu
 static int  s_settings_from = 0;     // state to return to when leaving settings
 static float s_splash_t = 0;
@@ -33,13 +34,13 @@ static bool ui_button(const char *label, Rectangle r, bool enabled, int idx, int
     (void)total;
     Vector2 m = GetMousePosition();
     bool hover = CheckCollisionPointRec(m, r) && enabled;
-    if (hover) s_focus = idx;
+    if (hover && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
 
     Color base  = enabled ? (Color){ 30, 30, 36, 220 } : (Color){ 20, 20, 24, 160 };
     Color frame = enabled ? (Color){ 180, 40, 40, 255 } : (Color){ 70, 70, 74, 200 };
     Color textc = enabled ? RAYWHITE : (Color){ 120, 120, 126, 255 };
 
-    if (hover || (s_focus == idx && enabled))
+    if (s_focus == idx && enabled)
     {
         base = (Color){ 56, 20, 20, 235 };
         frame = (Color){ 255, 90, 70, 255 };
@@ -150,6 +151,8 @@ void ui_update(void)
     // menu music lifecycle (not while playing, dead or paused)
     bool in_menu = (g.state != GS_PLAYING && g.state != GS_DEAD && g.state != GS_PAUSED);
     assets_menu_music(in_menu);
+    assets_wind(g.state == GS_PLAYING && g.map_loaded && g.map.snow &&
+                !(g.map.has_train && g_player.pos.y < -1));
     if (in_menu) assets_menu_music_update();
 
     switch (g.state)
@@ -166,40 +169,31 @@ void ui_update(void)
 
         case GS_MENU:
         {
-            menu_nav(5);
+            if (s_focus < 0 || s_focus >= 4) s_focus = 0;
+            menu_nav(4);
             if (IsKeyPressed(KEY_ESCAPE)) g.want_quit = true;
-            if (ui_key_enter())
-            {
-                switch (s_focus)
-                {
-                    case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
-                    case 1: /* multiplayer: coming soon */ break;
-                    case 2: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
-                    case 3: g.state = GS_EXTRAS; break;
-                    case 4: g.want_quit = true; break;
-                }
-            }
+            if (ui_key_enter()) menu_open(s_focus);
         } break;
 
         case GS_MAPSELECT:
         {
             if (g.map_count == 0) { if (IsKeyPressed(KEY_ESCAPE)) g.state = GS_MENU; break; }
             menu_nav(g.map_count + 1);
-            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; break; }
+            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; s_focus = 0; break; }
             if (ui_key_enter())
             {
                 if (s_focus < g.map_count)
                 {
                     game_start_map(g.map_entries[s_focus].file);
                 }
-                else g.state = GS_MENU;
+                else { g.state = GS_MENU; s_focus = 0; }
             }
         } break;
 
         case GS_DIFFICULTY:
         {
             menu_nav(3);
-            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; break; }
+            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; s_focus = 0; break; }
             if (ui_key_enter())
             {
                 if (s_focus < 2)
@@ -209,7 +203,7 @@ void ui_update(void)
                     g.state = GS_MAPSELECT;
                     s_focus = g.map_selected;
                 }
-                else g.state = GS_MENU;
+                else { g.state = GS_MENU; s_focus = 0; }
             }
         } break;
 
@@ -290,12 +284,109 @@ static void draw_centered_text(const char *txt, int y, int size, Color c)
     DrawText(txt, GetScreenWidth() / 2 - tw / 2, y, size, c);
 }
 
+static Texture2D portrait, title;
+static Color ember = { 245, 139, 77, 255 };
+static Color frost = { 185, 210, 218, 255 };
+
+static Texture2D menu_texture(const char *file)
+{
+    Texture2D t = {0};
+    if (FileExists(file))
+    {
+        t = LoadTexture(file);
+        if (t.id)
+        {
+            GenTextureMipmaps(&t);
+            SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    return t;
+}
+
+void ui_load(void)
+{
+    title = menu_texture(ASSETS_DIR "/ui/wordmark.png");
+    portrait = menu_texture(ASSETS_DIR "/ui/silas.png");
+    for (int i = 0; i < g.map_count; ++i)
+    {
+        MapEntry *entry = &g.map_entries[i];
+        char path[256];
+        snprintf(path, sizeof(path), ASSETS_DIR "/ui/%s.png", GetFileNameWithoutExt(entry->file));
+        entry->preview = menu_texture(path);
+    }
+}
+
+void ui_unload(void)
+{
+    if (title.id) UnloadTexture(title);
+    if (portrait.id) UnloadTexture(portrait);
+    for (int i = 0; i < g.map_count; ++i)
+        if (g.map_entries[i].preview.id) UnloadTexture(g.map_entries[i].preview);
+}
+
+static void menu_scene(Texture2D photo, bool home)
+{
+    int w = GetScreenWidth(), h = GetScreenHeight();
+    Color ink = { 7, 13, 17, 255 };
+    DrawRectangle(0,0,w,h,ink);
+    if (photo.id)
+    {
+        float s = fmaxf(h/(float)photo.height, (home ? .64f : 1)*w/photo.width);
+        float dw = photo.width*s, dh = photo.height*s;
+        DrawTexturePro(photo, (Rectangle){0,0,photo.width,photo.height},
+                       (Rectangle){w-dw,(h-dh)*.5f,dw,dh}, (Vector2){0},0,WHITE);
+        int x = home ? w-dw : 0;
+        DrawRectangleGradientH(x,0,dw*(home ? .46f : .91f),h,ink,Fade(ink,0));
+    }
+    if (!home)
+        DrawRectangleGradientH(0,0,w*.51f,h,ink,Fade(ink,0));
+    DrawRectangleGradientV(0,h*.53f,w,h*.47f,Fade(ink,0),ink);
+    if (g_settings.snow)
+        for (int i = 0; i < 104; i++)
+        {
+            float t = g.time;
+            float x = fmodf(127.1f*i + 8*sinf(t+i) + w, w);
+            float y = fmodf(31.73f*i + t*(9+i%31), h);
+            DrawCircleV((Vector2){x,y}, .7f+.28f*(i%6), Fade(frost,.16f+.065f*(i%5)));
+        }
+}
+
 static void draw_menu_background(void)
 {
-    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){ 12, 12, 16, 255 });
-    // faint noise stripes for atmosphere
-    for (int i = 0; i < GetScreenWidth(); i += 64)
-        DrawRectangle(i, 0, 2, GetScreenHeight(), (Color){ 18, 16, 20, 255 });
+    menu_scene(portrait,true);
+    DrawRectangle(0,0,GetScreenWidth(),GetScreenHeight(),(Color){5,11,15,194});
+}
+
+static bool menu_row(const char *label, int idx, int x, int y, int w)
+{
+    Rectangle r = {x,y,w,46};
+    bool over = CheckCollisionPointRec(GetMousePosition(),r);
+    if (over && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
+    bool chosen = s_focus == idx;
+    if (chosen)
+    {
+        DrawRectangleGradientH(x,y,w,46,(Color){114,53,30,225},(Color){47,23,17,0});
+        DrawRectangle(x,y,4,46,ember);
+    }
+    DrawText(label, x+19,y+13,20,chosen ? RAYWHITE : frost);
+    return over && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+}
+
+static void winter_tag(int x,int y,const char *label)
+{
+    DrawRectangle(x,y+7,36,3,ember);
+    DrawTextEx(GetFontDefault(),label,(Vector2){x+50,y},18,4,ember);
+}
+
+static void menu_open(int idx)
+{
+    switch (idx)
+    {
+        case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
+        case 1: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
+        case 2: g.state = GS_EXTRAS; s_focus = 0; break;
+        case 3: g.want_quit = true; break;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -319,76 +410,54 @@ void ui_draw(void)
 
         case GS_MENU:
         {
-            draw_menu_background();
-            draw_centered_text("DEAD ARRIVAL", H / 2 - 190, 64, (Color){ 190, 30, 30, 255 });
-            draw_centered_text(APP_TAGLINE, H / 2 - 120, 18, (Color){ 150, 150, 156, 255 });
-
-            Rectangle r = { W / 2.0f - 160, H / 2 - 40.0f, 320, 46 };
-            const char *items[5] = {
-                "SINGLE PLAYER",
-                "MULTIPLAYER  [COMING SOON]",
-                "SETTINGS",
-                "EXTRAS",
-                "QUIT"
-            };
-            for (int i = 0; i < 5; i++)
-            {
-                bool enabled = (i != 1);   // multiplayer disabled
-                if (ui_button(items[i], r, enabled, i, 5))
-                {
-                    switch (i)
-                    {
-                        case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
-                        case 2: g.state = GS_SETTINGS; s_focus = 0; break;
-                        case 3: g.state = GS_EXTRAS; break;
-                        case 4: g.want_quit = true; break;
-                    }
-                }
-                r.y += 56;
-            }
-            snprintf(buf, sizeof(buf), "%s build  -  %d maps installed  -  best round: %d",
-                     APP_VERSION, g.map_count, g.best_round);
-            draw_centered_text(buf, H - 34, 16, (Color){ 110, 110, 116, 255 });
+            menu_scene(portrait,true);
+            int x = W/16;
+            int y = H/5;
+            winter_tag(x,y-38,"SNOW DROP");
+            if (title.id)
+                DrawTexturePro(title, (Rectangle){0,0,title.width,title.height},
+                    (Rectangle){x,y,W*.492f,W*.492f*title.height/title.width},
+                    (Vector2){0},0,WHITE);
+            else DrawText("DEAD ARRIVAL",x,y,58,RAYWHITE);
+            const char *items[] = {"SINGLE PLAYER","SETTINGS","EXTRAS","QUIT"};
+            for (int i = 0; i < 4; i++)
+                if (menu_row(items[i], i, x, H*.443f+i*53, W*.31f))
+                    menu_open(i);
+            snprintf(buf,sizeof(buf), "%02d MAPS     /     BEST ROUND  %02d",g.map_count,g.best_round);
+            DrawText(buf,x,H-66,16,frost);
         } break;
 
         case GS_MAPSELECT:
         {
-            draw_menu_background();
-            draw_centered_text("SELECT MAP", 40, 36, RAYWHITE);
-
-            if (g.map_count == 0)
+            int idx = g.map_count ? clampi(s_focus,0,g.map_count-1) : 0;
+            MapEntry *e = g.map_count ? &g.map_entries[idx] : NULL;
+            menu_scene(e ? e->preview : portrait,false);
+            int x = W/16;
+            winter_tag(x,H/9,g_settings.difficulty ? "HARD" : "NORMAL");
+            DrawText("SELECT MAP",x,H/9+36,41,RAYWHITE);
+            if (!e) DrawText("No maps found in assets/maps/",x,H/2,21,frost);
+            int shown = clampi((H-330)/54,1,g.map_count ? g.map_count : 1);
+            int first = clampi(idx-shown+1,0,g.map_count);
+            for (int i = first; i < first+shown && i<g.map_count; ++i)
             {
-                draw_centered_text("No maps found in assets/maps/", H / 2 - 20, 22,
-                                   (Color){ 200, 80, 80, 255 });
-                draw_centered_text("drop .map files there (see docs/MAP_FORMAT.md)", H / 2 + 14, 16,
-                                   (Color){ 150, 150, 156, 255 });
-            }
-            else
-            {
-                Rectangle r = { W / 2.0f - 240, 100, 480, 64 };
-                Vector2 m = GetMousePosition();
-                for (int i = 0; i < g.map_count; i++)
+                MapEntry *item = &g.map_entries[i];
+                if (menu_row(item->name,i,x, H/9+115+(i-first)*54,W*.37f))
                 {
-                    MapEntry *e = &g.map_entries[i];
-                    // mouse hover selects the card
-                    if (CheckCollisionPointRec(m, r)) s_focus = i;
-                    bool hover = (s_focus == i);
-                    DrawRectangleRec(r, hover ? (Color){ 56, 20, 20, 235 } : (Color){ 30, 30, 36, 220 });
-                    DrawRectangleLinesEx(r, 2, hover ? (Color){ 255, 90, 70, 255 }
-                                                     : (Color){ 80, 80, 86, 200 });
-                    DrawText(e->name, (int)r.x + 14, (int)r.y + 8, 22, RAYWHITE);
-                    DrawText(e->desc[0] ? e->desc : "no description", (int)r.x + 14, (int)r.y + 36, 15,
-                             (Color){ 160, 160, 166, 255 });
-                    // click to start
-                    if (hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                        game_start_map(e->file);
-                    r.y += 74;
+                    game_start_map(item->file);
+                    break;
                 }
             }
-
-            Rectangle back = { W / 2.0f - 100, H - 90.0f, 200, 42 };
-            if (ui_button("BACK", back, true, g.map_count, g.map_count + 1))
+            if (e)
+            {
+                snprintf(buf,sizeof(buf),"BEST ROUND   %02d",e->best[g_settings.difficulty]);
+                DrawText(buf,x,H-164,16,ember);
+                DrawText(e->desc,x,H-130,20,RAYWHITE);
+            }
+            if (menu_row("BACK",g.map_count,x,H-77,180))
+            {
                 g.state = GS_MENU;
+                s_focus = 0;
+            }
         } break;
 
         case GS_DIFFICULTY:
@@ -411,7 +480,7 @@ void ui_draw(void)
                         g.state = GS_MAPSELECT;
                         s_focus = g.map_selected;
                     }
-                    else g.state = GS_MENU;
+                    else { g.state = GS_MENU; s_focus = 0; }
                 }
                 r.y += 56;
             }
@@ -582,8 +651,8 @@ void ui_draw(void)
             snprintf(buf, sizeof(buf), "%d headshots   -   most points held %d",
                      g_player.headshots, g_player.max_points);
             draw_centered_text(buf, H / 2 - 8, 18, (Color){ 170, 170, 176, 255 });
-            if (g.round >= g.best_round)
-                draw_centered_text("NEW BEST ROUND!", H / 2 + 26, 22,
+            if (g.new_best)
+                draw_centered_text("NEW MAP RECORD!", H / 2 + 26, 22,
                                    (Color){ 255, 210, 90, 255 });
 
             if (orbit)

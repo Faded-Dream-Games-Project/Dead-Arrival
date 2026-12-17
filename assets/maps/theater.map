@@ -1,68 +1,41 @@
-# ============================================================================
-# Dead Arrival map: THEATER OF THE DAMNED
-# An abandoned playhouse. You start backstage; buy your way through the
-# doors to the auditorium, the lobby and the dressing rooms.
-# spawn_mode = barriers  -> zombies tear through boards at the barriers,
-# preferring the ones in the room you are currently in
-# ============================================================================
+# Snow Drop / Grand Orpheum
 name = Theater of the Damned
-desc = The final curtain never falls
 author = Faded Dream
 spawn_mode = barriers
-ambient = 205 195 180
-sky = 8 8 12
+desc = Break out of the green room and reach the projection booth.
+ambient = 168 138 121
+sky = 37 41 59
 player_spawn = 3 0 -12.5 180
-
-# ---- rooms (drive zombie spawning + the buyable door flow) ----
 room = backstage -7 -0.5 -16.6 13 3.4 -9.4
 room = hall -13.5 -0.5 -9.4 13.5 3.4 9.4
 room = lobby -19.6 -0.5 -6.4 -13.4 3.4 6.4
 room = dressing -8.5 -0.5 9.4 8.5 3.4 16.6
-# Snow Drop revamp: the projection booth (west wing, behind the lobby)
 room = booth -24.6 -0.5 -4.4 -19.8 3.4 4.4
 
-# ---- main hall floor / ceiling ----
+# Auditorium, lobby, backstage and dressing room
 box = 0 -0.5 0 26 0.5 18 floor_wood
-box = 0 3.2 0 26 0.4 18 roof_wood
-
-# ---- hall south wall: door to the dressing rooms + one window ----
+box = 0 5.6 0 26 0.4 18 roof_wood
 box = -8 0 9.25 10 3.2 0.5 wall_brick
 box = -2 2.1 9.25 2 1.1 0.5 wall_brick
 box = 1.75 0 9.25 5.5 3.2 0.5 wall_brick
 box = 5.5 2.1 9.25 2 1.1 0.5 wall_brick
 box = 9.75 0 9.25 6.5 3.2 0.5 wall_brick
-barrier = 5.5 0 9.25 0 2
 door = -2 0 9.25 0 2 1250
-
-# ---- hall north wall: backstage door (buyable) ----
 box = -1.85 0 -9.25 22.3 3.2 0.5 wall_brick
 box = 10.5 2.1 -9.25 2.4 1.1 0.5 wall_brick
 box = 12.35 0 -9.25 1.3 3.2 0.5 wall_brick
 door = 10.5 0 -9.25 1 2.4 750
-
-# ---- hall west wall: lobby door (buyable) ----
 box = -13.25 0 -5.15 0.5 3.2 7.7 wall_brick
 box = -13.25 0 5.15 0.5 3.2 7.7 wall_brick
 box = -13.25 2.1 0 0.5 1.1 2.6 wall_brick
 door = -13.25 0 0 3 2.6 1000
-
-# ---- Snow Drop revamp: PROJECTION BOOTH west of the lobby ----
-# the booth occupies the space behind the lobby's west wall
 box = -22.35 -0.5 0 6.9 0.5 9.4 floor_wood
 box = -22.35 3.2 0 6.9 0.4 9.4 roof_wood
 box = -25.05 0 0 0.5 3.2 9.4 wall_brick
 box = -22.35 0 -4.95 6.9 3.2 0.5 wall_brick
 box = -22.35 0 4.95 6.9 3.2 0.5 wall_brick
-# buyable door through the original west wall (the gap left above)
 door = -19.25 0 0 3 2.6 1250
-# the old projector still hums in the dark (against the far wall)
 box = -23.9 0 -0.2 1.4 1.2 1.0 crate_wood
-# a perk for those who pay the toll: Hoarder's Hooch in the booth
-perk = -23.4 0 -2.8 hoarder
-# and ammo for the way back
-wallbuy = -22.35 1.4 3.9 0 mosin 250
-
-# ---- hall east wall: two boarded windows ----
 box = 13.25 0 -6.6 0.5 3.2 4.8 wall_brick
 box = 13.25 0 0.5 0.5 3.2 4.6 wall_brick
 box = 13.25 0 7.1 0.5 3.2 3.8 wall_brick
@@ -70,63 +43,12 @@ box = 13.25 2.1 -3 0.5 1.1 2.4 wall_brick
 box = 13.25 2.1 4 0.5 1.1 2.4 wall_brick
 barrier = 13.25 0 -3 2 2.4
 barrier = 13.25 0 4 2 2.4
-
-# ---- outside aprons (visual, behind the hall barriers/doors) ----
 box = 14.35 -0.5 -3 1.6 0.5 3.2 floor_stone
 box = 14.35 -0.5 4 1.6 0.5 3.2 floor_stone
-box = 5.5 -0.5 10.35 3.2 0.5 1.6 floor_stone
 box = 10.5 -0.5 -10.35 3.2 0.5 1.6 floor_stone
 box = -14.35 -0.5 0 1.6 0.5 3.4 floor_stone
 box = -2 -0.5 10.35 2.4 0.5 1.6 floor_stone
-
-# ---- stage (north end of the hall) ----
-# A LOW podium: 0.55 m tall, so a zombie's 0.62 m step-up climbs its face
-# anywhere along the front and the nav grid (step-up 0.59) links hall and
-# stage. No stairs = nothing pinches the horde's lane around the stage,
-# and the mystery box up there is no longer an unfair safe spot.
 box = 0 0 -6.5 18 0.55 5 stage_wood
-# backdrop curtain hangs ON the stage (visual)
-box = 0 0.55 -8.75 12 2.2 0.3 curtain_red
-# side curtains: only the back half of the stage sides, leaving a
-# walkable lane at the front half so the horde can cross the stage top
-box = -8.7 0.55 -7.75 0.6 2.2 2.5 curtain_red
-box = 8.7 0.55 -7.75 0.6 2.2 2.5 curtain_red
-
-# ---- seating rows ----
-box = -10 0 1.5 2.2 0.5 0.9 seat_red
-box = -7.5 0 1.5 2.2 0.5 0.9 seat_red
-box = -5 0 1.5 2.2 0.5 0.9 seat_red
-box = -2.5 0 1.5 2.2 0.5 0.9 seat_red
-box = 2.5 0 1.5 2.2 0.5 0.9 seat_red
-box = 5 0 1.5 2.2 0.5 0.9 seat_red
-box = 7.5 0 1.5 2.2 0.5 0.9 seat_red
-box = 10 0 1.5 2.2 0.5 0.9 seat_red
-box = -10 0 3.5 2.2 0.5 0.9 seat_red
-box = -7.5 0 3.5 2.2 0.5 0.9 seat_red
-box = -5 0 3.5 2.2 0.5 0.9 seat_red
-box = -2.5 0 3.5 2.2 0.5 0.9 seat_red
-box = 2.5 0 3.5 2.2 0.5 0.9 seat_red
-box = 5 0 3.5 2.2 0.5 0.9 seat_red
-box = 7.5 0 3.5 2.2 0.5 0.9 seat_red
-box = 10 0 3.5 2.2 0.5 0.9 seat_red
-box = -10 0 5.5 2.2 0.5 0.9 seat_red
-box = -7.5 0 5.5 2.2 0.5 0.9 seat_red
-box = -5 0 5.5 2.2 0.5 0.9 seat_red
-box = -2.5 0 5.5 2.2 0.5 0.9 seat_red
-box = 2.5 0 5.5 2.2 0.5 0.9 seat_red
-box = 5 0 5.5 2.2 0.5 0.9 seat_red
-box = 7.5 0 5.5 2.2 0.5 0.9 seat_red
-box = 10 0 5.5 2.2 0.5 0.9 seat_red
-box = -10 0 7.5 2.2 0.5 0.9 seat_red
-box = -7.5 0 7.5 2.2 0.5 0.9 seat_red
-box = -5 0 7.5 2.2 0.5 0.9 seat_red
-box = -2.5 0 7.5 2.2 0.5 0.9 seat_red
-box = 2.5 0 7.5 2.2 0.5 0.9 seat_red
-box = 5 0 7.5 2.2 0.5 0.9 seat_red
-box = 7.5 0 7.5 2.2 0.5 0.9 seat_red
-box = 10 0 7.5 2.2 0.5 0.9 seat_red
-
-# ---- BACKSTAGE (start room): floor, walls, two windows ----
 box = 3 -0.5 -12.75 20 0.5 6.5 floor_wood
 box = 3 3.2 -12.75 20 0.4 6.5 roof_wood
 box = -0.125 0 -16.25 14.25 3.2 0.5 wall_brick
@@ -140,24 +62,14 @@ barrier = -7.25 0 -12 3 2.4
 box = 13.25 0 -12.75 0.5 3.2 6.5 wall_brick
 box = 8.1 -0.5 -17.35 3.2 0.5 1.6 floor_stone
 box = -8.35 -0.5 -12 1.6 0.5 3.4 floor_stone
-
-# ---- WEST LOBBY: floor, walls, two windows ----
 box = -16.25 -0.5 0 5 0.5 11.5 floor_stone
 box = -16.25 3.2 0 5 0.4 11.5 roof_wood
 box = -16.25 0 -6.25 5.5 3.2 0.5 wall_brick
 box = -16.25 0 6.25 5.5 3.2 0.5 wall_brick
 box = -19.25 0 -5.225 0.5 3.2 2.05 wall_brick
 box = -19.25 2.1 -3 0.5 1.1 2.4 wall_brick
-# Snow Drop revamp: the west wall's center segment became the door to
-# the projection booth (door below); keep the lintel + side pieces
 box = -19.25 2.1 0 0.5 1.1 2.6 wall_brick
 box = -19.25 0 5.325 0.5 3.2 1.85 wall_brick
-barrier = -19.25 0 -3 3 2.4
-barrier = -19.25 0 3.2 3 2.4
-box = -20.35 -0.5 -3 1.6 0.5 3.2 floor_stone
-box = -20.35 -0.5 3.2 1.6 0.5 3.2 floor_stone
-
-# ---- SOUTH DRESSING ROOMS: floor, walls, two windows ----
 box = 0 -0.5 12.75 16 0.5 6.5 floor_wood
 box = 0 3.2 12.75 16 0.4 6.5 roof_wood
 box = 8.25 0 12.75 0.5 3.2 6.5 wall_brick
@@ -171,23 +83,84 @@ barrier = -4 0 16.25 0 2.4
 barrier = 4 0 16.25 0 2.4
 box = -4 -0.5 17.35 3.2 0.5 1.6 floor_stone
 box = 4 -0.5 17.35 3.2 0.5 1.6 floor_stone
+box = 0 3.2 9.25 26 2.4 0.5 wall_brick
+box = 0 3.2 -9.25 26 2.4 0.5 wall_brick
+box = -13.25 3.2 0 0.5 2.4 19 wall_brick
+box = 13.25 3.2 0 0.5 2.4 19 wall_brick
+box = -19.25 0 -3 0.5 2.1 2.42 wall_brick
+box = -19.25 0 3.2 0.5 2.1 2.42 wall_brick
+door = 5.5 0 9.25 0 2 900
+box = 5.5 -0.5 9.25 2.1 0.5 1.1 floor_stone
+box = -19.25 -0.5 0 1.26 0.5 2.64 floor_stone
 
-# ---- wall buys (spread across the rooms, only one by the stage) ----
+# Raked seating, broken centre row and expanded stage
+box = -3.52 0 0.7 3.76 0.46 0.62 seat_red
+box = -3.52 0.45 0.96 3.76 0.51 0.144 seat_red
+box = -8.94 0 0.7 3.76 0.46 0.62 seat_red
+box = -8.94 0.45 0.96 3.76 0.51 0.144 seat_red
+box = 3.52 0 0.7 3.76 0.46 0.62 seat_red
+box = 3.52 0.45 0.96 3.76 0.51 0.144 seat_red
+box = 8.94 0 0.7 3.76 0.46 0.62 seat_red
+box = 8.94 0.45 0.96 3.76 0.51 0.144 seat_red
+box = -3.52 0 2.6 3.76 0.46 0.62 seat_red
+box = -3.52 0.45 2.86 3.76 0.51 0.144 seat_red
+box = -8.94 0 2.6 3.76 0.46 0.62 seat_red
+box = -8.94 0.45 2.86 3.76 0.51 0.144 seat_red
+box = 3.52 0 2.6 3.76 0.46 0.62 seat_red
+box = 3.52 0.45 2.86 3.76 0.51 0.144 seat_red
+box = -8.94 0 4.5 3.76 0.46 0.62 seat_red
+box = -8.94 0.45 4.76 3.76 0.51 0.144 seat_red
+box = 3.52 0 4.5 3.76 0.46 0.62 seat_red
+box = 3.52 0.45 4.76 3.76 0.51 0.144 seat_red
+box = 8.94 0 4.5 3.76 0.46 0.62 seat_red
+box = 8.94 0.45 4.76 3.76 0.51 0.144 seat_red
+box = -3.52 0 6.4 3.76 0.46 0.62 seat_red
+box = -3.52 0.45 6.66 3.76 0.51 0.144 seat_red
+box = -8.94 0 6.4 3.76 0.46 0.62 seat_red
+box = -8.94 0.45 6.66 3.76 0.51 0.144 seat_red
+box = 3.52 0 6.4 3.76 0.46 0.62 seat_red
+box = 3.52 0.45 6.66 3.76 0.51 0.144 seat_red
+box = 8.94 0 6.4 3.76 0.46 0.62 seat_red
+box = 8.94 0.45 6.66 3.76 0.51 0.144 seat_red
+box = -7.58 0.55 -8.67 1.68 4.56 0.61 curtain_red
+box = -9.04 0.55 -6 0.62 4.74 0.65 pew_wood
+box = -12.11 0 7.85 0.74 2.84 0.77 wall_stone
+box = -10.45 0 -1.7 1.62 0.76 1.17 crate_wood
+box = 7.58 0.55 -8.67 1.68 4.56 0.61 curtain_red
+box = 9.04 0.55 -6 0.62 4.74 0.65 pew_wood
+box = 12.11 0 7.85 0.74 2.84 0.77 wall_stone
+box = 10.45 0 -1.7 1.62 0.76 1.17 crate_wood
+box = 0 4.27 -7.31 16 1.21 0.38 curtain_red
+box = 0 0.55 -8.84 14.2 3.7 0.26 curtain_red
+box = -2.5 0 -15 3.1 0.87 1.15 crate_wood
+box = 11.77 0 -14.5 1.27 0.87 1.6 crate_wood
+box = -16.42 0 -3.3 1.64 0.87 0.8 crate_wood
+box = 2.1 0 14.4 2.3 0.87 1.07 crate_wood
+perk = -23.4 0 -2.8 hoarder
+perk = -5.5 0 -11 mend
+perk = -11.5 0 6.5 twin
+perk = -17.5 0 4 bulwark
+perk = 5.5 0 13.5 quicks
+pap = -5 0 13
+mysterybox = 0 0.90 -6.5
+
+# Marquee, work lights and footlights
+lamp = -4 2.42 -13 6 255 149 72
+lamp = 4 2.55 -13.6 6 255 182 104
+lamp = 10 2.4 -12 6 113 216 237
+lamp = -16 2.5 0 7 255 196 100
+lamp = -22 2.6 0.6 5 247 132 78
+lamp = -7 3.49 2 8 255 148 72
+lamp = 7 3.49 2 8 255 148 72
+lamp = 0 4.18 -4 9 255 185 96
+lamp = 0 3.68 6.62 6 135 213 255
+lamp = 0 2.52 13 8 255 172 96
+
+# Supply points
+wallbuy = -22.35 1.4 3.9 0 mosin 250
 wallbuy = 2 1.6 -15.95 0 kar98k 200
 wallbuy = -8 1.6 8.95 0 carbine 500
 wallbuy = 13.0 1.6 0.5 3 trench_gun 1500
 wallbuy = -16.25 1.6 -5.95 0 sten 1000
 wallbuy = -16.25 1.6 5.95 0 grenades 450
 wallbuy = 0 1.6 15.95 0 thompson 1400
-
-# ---- perk machines ----
-perk = -5.5 0 -11 mend
-perk = -11.5 0 6.5 twin
-perk = -17.5 0 4 bulwark
-perk = 5.5 0 13.5 quicks
-
-# ---- Pack-a-Punch (dressing rooms) ----
-pap = -5 0 13
-
-# ---- mystery box on the stage ----
-mysterybox = 0 0.90 -6.5

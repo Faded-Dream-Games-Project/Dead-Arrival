@@ -22,3 +22,7 @@ shots/
 *.swp
 .DS_Store
 deps-cloned
+
+# Local high scores and Blender autosave copies
+assets/records.ini
+*.blend[0-9]

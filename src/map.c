@@ -82,7 +82,7 @@ static void map_defaults(GameMap *m)
 bool map_load(GameMap *m, const char *path)
 {
     map_defaults(m);
-    str_copy(m->file, sizeof(m->file), path);
+    str_copy(m->file, sizeof(m->file), GetFileName(path));
 
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -130,6 +130,18 @@ bool map_load(GameMap *m, const char *path)
         }
         else if (strcmp(key, "ambient") == 0 && cfg_floats(value, fv, 3) == 3)
             m->ambient = (Color){ (unsigned char)fv[0], (unsigned char)fv[1], (unsigned char)fv[2], 255 };
+        else if (strcmp(key, "lamp") == 0)
+        {
+            if (cfg_floats(value, fv, 7) != 7 || fv[3] <= 0 || m->lamp_count >= MAX_LAMPS)
+            {
+                TraceLog(LOG_WARNING, "MAP %s:%d: invalid or excess lamp", m->file, lineno);
+                ok = false;
+                continue;
+            }
+            int i = m->lamp_count++;
+            m->lamps[i] = (Vector4){ fv[0], fv[1], fv[2], fv[3] };
+            m->lamp_rgb[i] = (Vector4){ fv[4]/255.f, fv[5]/255.f, fv[6]/255.f, 1 };
+        }
         else if (strcmp(key, "sky") == 0 && cfg_floats(value, fv, 3) == 3)
             m->sky = (Color){ (unsigned char)fv[0], (unsigned char)fv[1], (unsigned char)fv[2], 255 };
         else if (strcmp(key, "player_spawn") == 0)
@@ -426,6 +438,9 @@ static Mesh build_box_mesh(Vector3 size)
         uvs[i * 4 + 1] = (Vector2){ faces[i].u, 0 };
         uvs[i * 4 + 2] = (Vector2){ faces[i].u, faces[i].v };
         uvs[i * 4 + 3] = (Vector2){ 0, faces[i].v };
+        if (i < 4)
+            for (int j = 0; j < 4; j++)
+                uvs[i * 4 + j].y = faces[i].v - uvs[i * 4 + j].y;
 
         unsigned short *ix = &idx[i * 6];
         ix[0] = i * 4 + 0; ix[1] = i * 4 + 1; ix[2] = i * 4 + 2;

@@ -1,93 +1,82 @@
-# ============================================================================
-# Dead Arrival map: HOLLOW LINE
-# A great war trench network with two deep bunkers. You can never leave
-# the line: there are no stairs up, the parapets are too tall to climb.
-# spawn_mode = drop
-snow = 1
-# the trench network is open to the sky
-outdoor = -17 -2.65 -12 17 0 12  -> zombies drop in from the parapets above
-#
-# Layout (north to south, trench floor tops at -2.65, berm tops at 0):
-#   outer parapet -> reserve trench -> berm w/ comm links -> main trench
-#   -> berm w/ comm links -> reserve trench -> outer parapet
-# Two bunkers are dug into the berm at the east/west ends of the main trench.
-# ============================================================================
+# Snow Drop / The Hollow Line
 name = Hollow Line
-desc = They come from above
 author = Faded Dream
 spawn_mode = drop
-snow = 1
-# the trench network is open to the sky
-outdoor = -17 -2.65 -12 17 0 12
-ambient = 150 142 128
-sky = 24 25 27
+desc = Cross the shattered signal post. Reach the east dugout.
+ambient = 148 158 171
+sky = 72 86 103
 player_spawn = -15 -2.65 0 180
+snow = 1
+outdoor = -17 -2.65 -12 17 0 12
 
-# ---- trench + bunker floor slab (bottom -3.15, top at -2.65) ----
+# Timbered trench lanes and covered dugouts
 box = 0 -3.15 0 34 0.5 24 floor_mud
-
-# ---- berm fill: sits on the floor (bottom -2.65), tops at 0 ----
-# outer parapets beyond the reserve trenches
 box = 0 -2.65 -10.85 34 2.65 2.3 trench_wall
 box = 0 -2.65 10.85 34 2.65 2.3 trench_wall
-# berm between the main trench and the north reserve trench (gaps = comm links)
 box = -14.5 -2.65 -5.875 5 2.65 1.25 trench_wall
 box = -9 -2.65 -5 6 2.65 3 trench_wall
 box = 0 -2.65 -5 6 2.65 3 trench_wall
 box = 9 -2.65 -5 6 2.65 3 trench_wall
 box = 14.5 -2.65 -5.875 5 2.65 1.25 trench_wall
-# berm between the main trench and the south reserve trench
 box = -14.5 -2.65 5.875 5 2.65 1.25 trench_wall
 box = -9 -2.65 5 6 2.65 3 trench_wall
 box = 0 -2.65 5 6 2.65 3 trench_wall
 box = 9 -2.65 5 6 2.65 3 trench_wall
 box = 14.5 -2.65 5.875 5 2.65 1.25 trench_wall
-# trench end walls (also the bunker back walls)
 box = -17.25 -2.65 0 0.5 2.65 24 trench_wall
 box = 17.25 -2.65 0 0.5 2.65 24 trench_wall
-
-# ---- field boundary walls on the very edge of the parapets ----
-box = 0 0 -11.8 35 4 0.4 trench_wall
-box = 0 0 11.8 35 4 0.4 trench_wall
-box = -17.25 0 0 0.5 4 24 trench_wall
-box = 17.25 0 0 0.5 4 24 trench_wall
-
-# ---- sandbags along the trench rims (decoration, unreachable) ----
-# rims of the comm berms, overlooking the main trench
 box = -5 0 -3.8 4 0.5 0.6 sandbag
 box = 5 0 -3.8 4 0.5 0.6 sandbag
 box = -5 0 3.8 4 0.5 0.6 sandbag
 box = 5 0 3.8 4 0.5 0.6 sandbag
-# rims of the outer parapets, overlooking the reserve trenches
 box = -9.7 0 -10.5 0.6 0.5 1.6 sandbag
 box = 9.7 0 -10.5 0.6 0.5 1.6 sandbag
 box = -9.7 0 10.5 0.6 0.5 1.6 sandbag
 box = 9.7 0 10.5 0.6 0.5 1.6 sandbag
-
-# ---- WEST BUNKER: two rooms dug into the berm, with a dividing wall ----
-box = -14.5 -0.65 0 4 0.65 10.5 trench_wall
-box = -14.5 -2.65 3.25 0.5 2.0 3.5 trench_wall
-box = -14.5 -2.65 -3.25 0.5 2.0 3.5 trench_wall
+box = -14.5 -0.43 0 4 0.43 10.5 trench_wall
+box = -14.5 -2.65 3.25 0.5 2.24 3.5 trench_wall
+box = -14.5 -2.65 -3.25 0.5 2.24 3.5 trench_wall
 box = -15.8 -2.65 4.6 0.7 0.9 0.7 crate_wood
 box = -15.8 -2.65 -4.6 0.7 0.9 0.7 crate_wood
-
-# ---- EAST BUNKER: same layout ----
-box = 14.5 -0.65 0 4 0.65 10.5 trench_wall
-box = 14.5 -2.65 3.25 0.5 2.0 3.5 trench_wall
-box = 14.5 -2.65 -3.25 0.5 2.0 3.5 trench_wall
+box = 14.5 -0.43 0 4 0.43 10.5 trench_wall
+box = 14.5 -2.65 3.25 0.5 2.24 3.5 trench_wall
+box = 14.5 -2.65 -3.25 0.5 2.24 3.5 trench_wall
 box = 15.8 -2.65 4.6 0.7 0.9 0.7 crate_wood
 box = 15.8 -2.65 -4.6 0.7 0.9 0.7 crate_wood
-
-# ---- duckboards along the trench floors (on the floor, top at -2.53) ----
-box = 0 -2.65 0 30 0.12 1.2 duckboard
 box = 0 -2.65 -8.25 17 0.12 1 duckboard
 box = 0 -2.65 8.25 17 0.12 1 duckboard
 box = -4.5 -2.65 -5 1 0.12 3 duckboard
 box = 4.5 -2.65 -5 1 0.12 3 duckboard
 box = -4.5 -2.65 5 1 0.12 3 duckboard
 box = 4.5 -2.65 5 1 0.12 3 duckboard
-
-# ---- drop points: zombies fall in from the parapets ----
+box = 0 0 -11.86 35 1.05 0.47 sandbag
+box = -17.25 0 0 0.5 1.05 24 sandbag
+box = -8.15 -2.65 0 13.7 0.135 1.77 duckboard
+box = -5.6 -2.65 1.63 2.73 1.17 1.05 sandbag
+box = -5.6 -1.48 1.63 2.73 0.11 1.06 snow
+box = -10.7 -2.65 -7.39 1.27 1.15 1.04 crate_wood
+box = 0 -2.65 -2.52 1.51 0.1 3.14 duckboard
+box = -11.9 -2.65 -1.6 0.25 2.65 0.3 bark_dark
+box = -11.9 -2.65 1.6 0.25 2.65 0.3 bark_dark
+box = -11.9 -0.26 0 0.33 0.31 3.62 cross_wood
+box = -9 0 -5 6.08 0.112 3.11 snow
+box = 0 0 -5 6.08 0.112 3.11 snow
+box = 9 0 -5 6.08 0.112 3.11 snow
+box = 0 0 11.86 35 1.05 0.47 sandbag
+box = 17.25 0 0 0.5 1.05 24 sandbag
+box = 8.15 -2.65 0 13.7 0.135 1.77 duckboard
+box = 5.6 -2.65 -1.63 2.73 1.17 1.05 sandbag
+box = 5.6 -1.48 -1.63 2.73 0.11 1.06 snow
+box = 10.7 -2.65 7.39 1.27 1.15 1.04 crate_wood
+box = 0 -2.65 2.52 1.51 0.1 3.14 duckboard
+box = 11.9 -2.65 -1.6 0.25 2.65 0.3 bark_dark
+box = 11.9 -2.65 1.6 0.25 2.65 0.3 bark_dark
+box = 11.9 -0.26 0 0.33 0.31 3.62 cross_wood
+box = -9 0 5 6.08 0.112 3.11 snow
+box = 0 0 5 6.08 0.112 3.11 snow
+box = 9 0 5 6.08 0.112 3.11 snow
+box = 0 -2.65 0 2.68 0.22 2.1 floor_stone
+box = 0.08 -2.43 0.04 0.48 4.64 0.44 cross_wood
 drop = -6 0 -7
 drop = 0 0 -7
 drop = 6 0 -7
@@ -102,8 +91,26 @@ drop = -10 0 0
 drop = 10 0 0
 drop = 0 0 -11
 drop = 0 0 11
+perk = -15.8 -2.65 -2.5 mend
+perk = 15.8 -2.65 2.5 bulwark
+perk = 0 -2.65 9.2 quicks
+perk = 0 -2.65 -9.2 twin
+pap = 15.8 -2.65 -2.5
+mysterybox = -15.8 -2.30 2.5
+mysterybox = 13.4 -2.30 3.2
 
-# ---- wall buys (spread through the network) ----
+# Signal flares and bunker lanterns
+lamp = -13 -0.61 0 5 255 153 75
+lamp = 13 -0.61 0 5 255 153 75
+lamp = -6.5 -0.61 2.9 5 255 153 75
+lamp = 6.5 -0.61 -2.9 5 255 153 75
+lamp = -5 -0.61 8.9 5 255 153 75
+lamp = 5 -0.61 -8.85 5 255 153 75
+lamp = 0 0.8 0 7 255 101 43
+lamp = 9 -0.76 8.82 5 127 212 255
+lamp = -10 -0.76 -8.8 5 138 207 255
+
+# Supply points
 wallbuy = -16.95 -1.2 0 2 kar98k 200
 wallbuy = 16.95 -1.2 0 3 mosin 250
 wallbuy = 0 -1.2 -3.45 0 grenades 450
@@ -112,16 +119,3 @@ wallbuy = 2.5 -1.2 6.55 0 stg44 1800
 wallbuy = 2.5 -1.2 -6.55 1 trench_gun 1500
 wallbuy = -2.5 -1.2 -6.55 1 thompson 1400
 wallbuy = 9.5 -1.2 3.45 1 double_barrel 1200
-
-# ---- perk machines ----
-perk = -15.8 -2.65 -2.5 mend
-perk = 15.8 -2.65 2.5 bulwark
-perk = 0 -2.65 9.2 quicks
-perk = 0 -2.65 -9.2 twin
-
-# ---- Pack-a-Punch (east bunker, far room) ----
-pap = 15.8 -2.65 -2.5
-
-# ---- mystery boxes (one per bunker) ----
-mysterybox = -15.8 -2.30 2.5
-mysterybox = 13.4 -2.30 3.2

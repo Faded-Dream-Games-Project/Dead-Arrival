@@ -21,14 +21,7 @@
 #define NAV_CLEARANCE     (ZOMBIE_HEIGHT + 0.10f)   // headroom needed to stand
 #define NAV_STEP_UP       (ZOMBIE_STEP_HEIGHT - 0.03f)
 #define NAV_MAX_DROP      3.2f            // ledges zombies may walk off
-#define NAV_INFLATE       0.20f           // wall margin for standability.
-                                          // Must stay below ~0.3: wider
-                                          // margins seal walkable ~1 m
-                                          // gaps (e.g. between seat rows
-                                          // and a wall); jambs the margin
-                                          // cannot cover are handled by
-                                          // the ring-search fallback in
-                                          // nav_steer instead
+#define NAV_INFLATE       0.28f // allow for the half-cell offset at tight doorways
 #define NAV_REBUILD_T     0.15f
 #define NAV_INF           0x7fffffff
 

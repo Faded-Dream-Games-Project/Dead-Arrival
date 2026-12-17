@@ -6,8 +6,9 @@ Generates every texture (PNG) and sound (WAV) under assets/ from scratch.
 No copyrighted material: everything is synthesized from noise and math.
 
 Usage:
-    python3 tools/gen_assets.py            # generate everything
-    python3 tools/gen_assets.py --check    # only generate missing files
+    python3 tools/gen_assets.py            # rebuild textures and sound with Blender
+    python3 tools/gen_assets.py --sounds   # audio only, no Blender required
+    python3 tools/gen_assets.py --check    # verify installed files
     python3 tools/gen_assets.py --force    # regenerate all (overwrites)
 """
 
@@ -16,446 +17,18 @@ import math
 import os
 import random
 import struct
+import subprocess
 import wave
-
-from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TEX_DIR = os.path.join(ROOT, "assets", "textures")
 SND_DIR = os.path.join(ROOT, "assets", "sounds")
 
-rng = random.Random(20261114)
-
-# ============================================================================
-# TEXTURES
-# ============================================================================
-
-def clamp(v):
-    return max(0, min(255, int(v)))
-
-def jitter(c, amt):
-    a = abs(amt)
-    d = rng.randint(-a, a)
-    return (clamp(c[0] + d), clamp(c[1] + d), clamp(c[2] + d))
-
-def noise_image(size, base, variance, seed=None):
-    """Per-pixel random variation around a base color."""
-    r = rng if seed is None else random.Random(seed)
-    img = Image.new("RGB", (size, size))
-    px = img.load()
-    for y in range(size):
-        for x in range(size):
-            d = r.randint(-variance, variance)
-            px[x, y] = (clamp(base[0] + d), clamp(base[1] + d), clamp(base[2] + d))
-    return img
-
-def value_noise(size, cells, seed):
-    """Smooth, tileable value noise: random values on a coarse grid, bilinear + wrap."""
-    r = random.Random(seed)
-    g = [[r.random() for _ in range(cells)] for _ in range(cells)]
-    img = Image.new("RGB", (size, size))
-    px = img.load()
-    for y in range(size):
-        fy = y / size * cells
-        y0 = int(fy) % cells
-        y1 = (y0 + 1) % cells
-        ty = fy - math.floor(fy)
-        ty = ty * ty * (3 - 2 * ty)
-        for x in range(size):
-            fx = x / size * cells
-            x0 = int(fx) % cells
-            x1 = (x0 + 1) % cells
-            tx = fx - math.floor(fx)
-            tx = tx * tx * (3 - 2 * tx)
-            v = (g[y0][x0] * (1 - tx) + g[y0][x1] * tx) * (1 - ty) + \
-                (g[y1][x0] * (1 - tx) + g[y1][x1] * tx) * ty
-            px[x, y] = (int(v * 255), int(v * 255), int(v * 255))
-    return img
-
-def blend(img, noise, amount):
-    """Multiply-blend a grayscale noise image over img."""
-    base = img.load()
-    n = noise.load()
-    size = img.size[0]
-    for y in range(size):
-        for x in range(size):
-            f = 1.0 - amount / 2.0 + (n[x, y][0] / 255.0) * amount
-            r, g, b = base[x, y]
-            base[x, y] = (clamp(r * f), clamp(g * f), clamp(b * f))
-    return img
-
-def tex_wood(size, base, plank_h, gap_col, vertical=False, seed=1):
-    """Planked wood: grain streaks + gaps between planks + staggered seams."""
-    img = noise_image(size, base, 10, seed)
-    px = img.load()
-    # grain streaks
-    r = random.Random(seed + 7)
-    for i in range(size * 3):
-        gy = r.randint(0, size - 1)
-        gx = r.randint(0, size - 1)
-        ln = r.randint(8, 40)
-        dark = r.randint(10, 30)
-        for k in range(ln):
-            x = (gx + k) % size
-            c = px[x, gy]
-            px[x, gy] = (clamp(c[0] - dark), clamp(c[1] - dark), clamp(c[2] - dark))
-    # plank gaps + seams
-    for y in range(size):
-        if y % plank_h == 0:
-            for x in range(size):
-                px[x, y] = gap_col
-        # staggered vertical seams every plank
-        row = y // plank_h
-        seam = (row * 97 + 31) % size
-        px[seam, y] = gap_col
-    if vertical:
-        img = img.rotate(90)
-    return img
-
-def tex_bricks(size, brick_w, brick_h, brick, mortar, seed=3):
-    img = noise_image(size, mortar, 6, seed)
-    px = img.load()
-    r = random.Random(seed + 11)
-    for by in range(0, size, brick_h):
-        offset = (by // brick_h % 2) * (brick_w // 2)
-        for bx in range(-brick_w, size + brick_w, brick_w):
-            x0 = bx + offset
-            for y in range(by + 2, min(by + brick_h - 1, size)):
-                for x in range(max(0, x0 + 2), min(size, x0 + brick_w - 1)):
-                    if 0 <= x < size:
-                        c = jitter(brick, 14)
-                        # weathering: occasional chipped pixel
-                        if r.random() < 0.02:
-                            c = jitter(c, -30)
-                        px[x, y] = c
-    return img
-
-def tex_sandbags(size, seed=5):
-    img = noise_image(size, (128, 118, 96), 12, seed)
-    px = img.load()
-    bag_h, bag_w = size // 4, size // 2
-    for by in range(0, size, bag_h):
-        offset = (by // bag_h % 2) * (bag_w // 2)
-        for bx in range(-bag_w, size + bag_w, bag_w):
-            x0, y0 = bx + offset, by
-            # sack outline (darker rim)
-            for x in range(max(0, x0), min(size, x0 + bag_w)):
-                for y in (y0 + 1, y0 + bag_h - 2):
-                    if 0 <= y < size:
-                        px[x, y] = (86, 78, 62)
-            for y in range(max(0, y0), min(size, y0 + bag_h)):
-                for x in (x0 + 2, x0 + bag_w - 3):
-                    if 0 <= x < size:
-                        px[x, y] = (86, 78, 62)
-    return img
-
-def tex_curtain(size):
-    img = Image.new("RGB", (size, size))
-    px = img.load()
-    for x in range(size):
-        fold = math.sin(x / size * math.pi * 12) * 0.5 + 0.5
-        v = 0.55 + 0.45 * fold
-        for y in range(size):
-            vy = v * (0.9 + 0.1 * math.sin(y / size * math.pi))
-            px[x, y] = (clamp(120 * vy), clamp(18 * vy), clamp(24 * vy))
-    return blend(img, value_noise(size, 8, 99), 0.25)
-
-def tex_chalk_gun(size):
-    """Chalk gun outline on a dark board (wall buy icon)."""
-    img = noise_image(size, (34, 34, 40), 6, 21)
-    d = ImageDraw.Draw(img)
-    w = (225, 222, 210)
-    # chalk rifle silhouette (line art)
-    d.line([(30, 130), (200, 130)], fill=w, width=6)     # barrel
-    d.line([(30, 130), (60, 110)], fill=w, width=4)      # muzzle
-    d.line([(80, 130), (130, 130)], fill=w, width=10)    # receiver
-    d.line([(90, 130), (105, 175)], fill=w, width=8)     # magazine
-    d.line([(130, 130), (185, 160)], fill=w, width=8)    # stock
-    d.line([(150, 118), (170, 108)], fill=w, width=5)    # sight
-    # chalk dust speckles
-    r = random.Random(4)
-    for _ in range(140):
-        x, y = r.randint(0, size - 1), r.randint(80, 190)
-        d.point((x, y), fill=(200, 198, 188))
-    return img
-
-def tex_mystery_box(size):
-    img = tex_wood(size, (72, 48, 30), size, (40, 26, 16), seed=8)
-    d = ImageDraw.Draw(img)
-    # gold trim
-    d.rectangle([4, 4, size - 5, size - 5], outline=(190, 150, 60), width=4)
-    d.rectangle([4, size // 2 - 3, size - 5, size // 2 + 3], fill=(40, 26, 16))
-    # glowing question marks
-    glow = (120, 200, 255)
-    for cx in (size // 4, 3 * size // 4):
-        d.text((cx - 22, size // 2 - 74), "?", fill=glow)
-        d.text((cx - 6, size // 2 + 6), "?", fill=glow)
-    return img
-
-def tex_zombie_skin(size):
-    img = blend(noise_image(size, (128, 138, 110), 14, 31),
-                value_noise(size, 10, 55), 0.6)
-    px = img.load()
-    r = random.Random(77)
-    # wounds / mottling
-    for _ in range(26):
-        cx, cy = r.randint(0, size - 1), r.randint(0, size - 1)
-        rad = r.randint(4, 14)
-        for x in range(max(0, cx - rad), min(size, cx + rad)):
-            for y in range(max(0, cy - rad), min(size, cy + rad)):
-                if (x - cx) ** 2 + (y - cy) ** 2 <= rad * rad and r.random() < 0.7:
-                    px[x, y] = jitter((96, 60, 55), 16)
-    return img
-
-def tex_perk_machine(size, panel, glow, letter, seed):
-    """Vending machine front: dark cabinet, colored panel, glowing icon."""
-    img = blend(noise_image(size, (52, 50, 54), 8, seed),
-                value_noise(size, 6, seed + 1), 0.4)
-    d = ImageDraw.Draw(img)
-    # cabinet frame
-    d.rectangle([8, 8, size - 9, size - 9], outline=(28, 26, 30), width=6)
-    # colored front panel
-    d.rectangle([24, 24, size - 25, size // 2 + 20], fill=panel)
-    for y in range(24, size // 2 + 20, 6):     # panel sheen lines
-        d.line([(26, y), (size - 26, y)], fill=glow, width=1)
-    # glowing icon (letter + halo) on the panel
-    cx, cy = size // 2, size // 4 + 12
-    d.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], fill=(20, 18, 22))
-    d.ellipse([cx - 44, cy - 44, cx + 44, cy + 44], outline=glow, width=4)
-    d.text((cx - 11, cy - 22), letter, fill=glow)
-    # dispense slot + base
-    d.rectangle([size // 3, size - 58, 2 * size // 3, size - 30], fill=(18, 16, 20))
-    d.rectangle([size // 3, size - 58, 2 * size // 3, size - 30], outline=glow, width=2)
-    return img
-
-def tex_pap(size):
-    """Pack-a-Punch: dark iron machine with a hot orange core."""
-    img = blend(noise_image(size, (44, 40, 44), 10, 91),
-                value_noise(size, 7, 92), 0.5)
-    d = ImageDraw.Draw(img)
-    # iron plates + rivets
-    d.rectangle([6, 6, size - 7, size - 7], outline=(24, 22, 26), width=8)
-    for x in (6, size // 2, size - 7):
-        d.line([(x, 6), (x, size - 7)], fill=(58, 54, 58), width=3)
-    r = random.Random(93)
-    for _ in range(24):
-        rx, ry = r.randint(14, size - 15), r.randint(14, size - 15)
-        d.ellipse([rx - 3, ry - 3, rx + 3, ry + 3], fill=(70, 66, 70))
-    # molten core window
-    d.rectangle([size // 3, size // 3, 2 * size // 3, 2 * size // 3], fill=(30, 14, 6))
-    hot = (255, 150, 40)
-    d.rectangle([size // 3 + 8, size // 3 + 8, 2 * size // 3 - 8, 2 * size // 3 - 8],
-                outline=hot, width=5)
-    for i in range(4):   # heat glow bars
-        yy = size // 3 + 18 + i * 16
-        d.line([(size // 3 + 14, yy), (2 * size // 3 - 14, yy)],
-               fill=(255, 190, 90) if i % 2 else hot, width=5)
-    d.text((size // 2 - 11, 3 * size // 4), "P", fill=hot)
-    return img
-
-def tex_hexforge(size):
-    """Hexforge: dark iron press with a witch-orange hex core."""
-    img = blend(noise_image(size, (40, 36, 46), 10, 95),
-                value_noise(size, 7, 96), 0.5)
-    d = ImageDraw.Draw(img)
-    # iron plates + rivets
-    d.rectangle([6, 6, size - 7, size - 7], outline=(22, 20, 26), width=8)
-    for x in (6, size // 2, size - 7):
-        d.line([(x, 6), (x, size - 7)], fill=(54, 50, 58), width=3)
-    r = random.Random(97)
-    for _ in range(24):
-        rx, ry = r.randint(14, size - 15), r.randint(14, size - 15)
-        d.ellipse([rx - 3, ry - 3, rx + 3, ry + 3], fill=(66, 62, 70))
-    # hexagonal core window with molten rim
-    hex_hot = (255, 150, 40)
-    cx, cy = size // 2, size // 2 - 8
-    import math as _m
-    pts = [(cx + 56 * _m.cos(_m.pi / 3 * i - _m.pi / 6),
-            cy + 56 * _m.sin(_m.pi / 3 * i - _m.pi / 6)) for i in range(6)]
-    d.polygon(pts, fill=(28, 12, 6))
-    inner = [((px + cx) / 2, (py + cy) / 2) for px, py in pts]
-    d.polygon(inner, outline=hex_hot, width=5)
-    for i in range(3):   # pulsing core bars
-        yy = cy - 18 + i * 18
-        d.line([(cx - 30, yy), (cx + 30, yy)],
-               fill=(255, 190, 90) if i % 2 else hex_hot, width=5)
-    d.text((size // 2 - 11, 3 * size // 4), "X", fill=hex_hot)
-    return img
-
-def tex_tile_subway(size):
-    """Subway wall: grimy off-white tiles with a dark grime band."""
-    img = blend(noise_image(size, (150, 148, 140), 6, 141),
-                value_noise(size, 5, 142), 0.35)
-    d = ImageDraw.Draw(img)
-    step = size // 8
-    for y in range(0, size, step):           # tile grid
-        d.line([(0, y), (size, y)], fill=(105, 103, 98), width=2)
-    for x in range(0, size, step):
-        d.line([(x, 0), (x, size)], fill=(105, 103, 98), width=2)
-    r = random.Random(143)
-    for _ in range(30):                      # chipped + stained tiles
-        tx = r.randint(0, 7) * step
-        ty = r.randint(0, 7) * step
-        if r.random() < 0.3:
-            d.rectangle([tx + 2, ty + 2, tx + step - 2, ty + step - 2],
-                        fill=(r.randint(120, 165),) * 3)
-    d.rectangle([0, size - size // 3, size, size], fill=(70, 62, 55, 255))  # grime band
-    return img
-
-def tex_floor_concrete(size):
-    """Cold concrete platform floor with cracks and salt stains."""
-    img = blend(noise_image(size, (95, 95, 98), 9, 144),
-                value_noise(size, 4, 145), 0.45)
-    d = ImageDraw.Draw(img)
-    r = random.Random(146)
-    for _ in range(6):                       # cracks
-        x, y = r.randint(10, size - 10), r.randint(10, size - 10)
-        for _ in range(8):
-            nx, ny = x + r.randint(-18, 18), y + r.randint(-18, 18)
-            d.line([(x, y), (nx, ny)], fill=(60, 60, 62), width=2)
-            x, y = nx, ny
-    for _ in range(14):                       # white salt streaks
-        x = r.randint(0, size)
-        d.line([(x, r.randint(0, size // 2)), (x + r.randint(-6, 6), size)],
-               fill=(150, 150, 152, 120), width=2)
-    return img
-
-def tex_snow(size):
-    """Packed snow: bright with faint blue shadows."""
-    img = blend(noise_image(size, (225, 230, 240), 5, 147),
-                value_noise(size, 6, 148), 0.30)
-    d = ImageDraw.Draw(img)
-    r = random.Random(149)
-    for _ in range(40):
-        x, y = r.randint(0, size), r.randint(0, size)
-        rr = r.randint(4, 14)
-        d.ellipse([x - rr, y - rr, x + rr, y + rr],
-                  fill=(208, 214, 226, 255))  # boot prints / drifts
-    return img
-
-def tex_track_bed(size):
-    """Track bed: dark gravel with two wooden sleepers and rails."""
-    img = blend(noise_image(size, (55, 53, 50), 10, 150),
-                value_noise(size, 5, 151), 0.5)
-    d = ImageDraw.Draw(img)
-    for i in range(3):                        # sleepers
-        y = size // 6 + i * size // 3
-        d.rectangle([8, y, size - 8, y + size // 10],
-                    fill=(70, 52, 38, 255))
-    d.rectangle([size // 3 - 4, 0, size // 3 + 4, size],
-                fill=(120, 120, 125, 255))     # rail 1
-    d.rectangle([2 * size // 3 - 4, 0, 2 * size // 3 + 4, size],
-                fill=(120, 120, 125, 255))     # rail 2
-    return img
-
-def tex_train_side(size):
-    """Subway car side: steel with frosty windows."""
-    img = blend(noise_image(size, (70, 82, 92), 7, 152),
-                value_noise(size, 5, 153), 0.4)
-    d = ImageDraw.Draw(img)
-    for y in range(0, size, 6):               # brushed steel
-        d.line([(0, y), (size, y)], fill=(80, 92, 102, 255), width=1)
-    for i in range(3):                        # frosty windows
-        x = size // 12 + i * size // 3
-        d.rectangle([x, size // 4, x + size // 5, size // 2],
-                    fill=(160, 175, 190, 255))
-        d.rectangle([x, size // 4, x + size // 5, size // 2],
-                    outline=(40, 48, 56), width=3)
-    d.rectangle([0, size - 14, size, size], fill=(150, 40, 40, 255))  # red band
-    return img
-
-def tex_door(size):
-    """Buyable door: heavy planks with iron bands."""
-    img = tex_wood(size, (96, 72, 48), 128, (48, 34, 22), vertical=True, seed=94)
-    d = ImageDraw.Draw(img)
-    iron = (58, 56, 60)
-    for yy in (size // 4, 3 * size // 4):     # iron bands
-        d.rectangle([0, yy - 9, size - 1, yy + 9], fill=iron)
-        d.rectangle([0, yy - 9, size - 1, yy + 9], outline=(30, 28, 32), width=3)
-    for x in range(16, size, 32):             # bolt heads
-        for yy in (size // 4, 3 * size // 4):
-            d.ellipse([x - 3, yy - 3, x + 3, yy + 3], fill=(96, 92, 96))
-    d.ellipse([size - 40, size // 2 - 6, size - 28, size // 2 + 6], fill=(150, 120, 60))
-    return img
-
 def gen_textures():
-    os.makedirs(TEX_DIR, exist_ok=True)
-    S = 256
-    out = {}
+    subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1",
+                    "-P", os.path.join(HERE, "bake_winter.py")], check=True)
 
-    out["floor_wood"]   = tex_wood(S, (96, 74, 52), 32, (48, 34, 22), seed=1)
-    out["roof_wood"]    = tex_wood(S, (66, 50, 36), 64, (30, 22, 14), vertical=True, seed=2)
-    out["stage_wood"]   = tex_wood(S, (120, 92, 62), 64, (60, 42, 26), seed=12)
-    out["pew_wood"]     = tex_wood(S, (110, 82, 54), 128, (56, 40, 26), seed=13)
-    out["cross_wood"]   = tex_wood(S, (168, 138, 96), 256, (90, 70, 46), seed=14)
-    out["crate_wood"]   = tex_wood(S, (124, 96, 62), 86, (54, 38, 24), seed=15)
-    out["duckboard"]    = tex_wood(S, (102, 80, 54), 64, (44, 32, 20), seed=16)
-    out["barrier_board"]= tex_wood(S, (140, 108, 70), 256, (70, 50, 30), seed=17)
-
-    out["wall_brick"]   = tex_bricks(S, 64, 32, (116, 70, 58), (60, 58, 56))
-    out["wall_stone"]   = tex_bricks(S, 86, 43, (110, 112, 108), (52, 52, 50), seed=4)
-    out["roof_stone"]   = tex_bricks(S, 64, 43, (62, 66, 70), (30, 32, 34), seed=41)
-    out["floor_stone"]  = tex_bricks(S, 128, 64, (98, 96, 92), (46, 46, 44), seed=42)
-
-    out["floor_grass"]  = blend(noise_image(S, (44, 62, 38), 12, 51),
-                                value_noise(S, 12, 61), 0.55)
-    out["floor_mud"]    = blend(noise_image(S, (86, 68, 50), 12, 52),
-                                value_noise(S, 10, 62), 0.6)
-    out["trench_wall"]  = blend(noise_image(S, (104, 84, 60), 10, 53),
-                                value_noise(S, 8, 63), 0.65)
-    out["grave_dirt"]   = blend(noise_image(S, (78, 58, 42), 14, 54),
-                                value_noise(S, 9, 64), 0.6)
-
-    out["sandbag"]      = tex_sandbags(S)
-    out["curtain_red"]  = tex_curtain(S)
-    out["seat_red"]     = blend(noise_image(S, (120, 34, 34), 12, 55),
-                                value_noise(S, 14, 65), 0.45)
-    out["bark_dark"]    = tex_wood(S, (52, 40, 32), 256, (28, 22, 18), vertical=True, seed=18)
-    out["leaves_dark"]  = blend(noise_image(S, (34, 48, 30), 16, 56),
-                                value_noise(S, 16, 66), 0.7)
-
-    out["headstone"]    = blend(noise_image(S, (118, 120, 116), 10, 57),
-                                value_noise(S, 10, 67), 0.5)
-
-    out["zombie_skin"]  = tex_zombie_skin(S)
-    out["zombie_cloth"] = blend(noise_image(S, (58, 60, 54), 14, 58),
-                                value_noise(S, 9, 68), 0.65)
-    out["wallbuy_chalk"]= tex_chalk_gun(S)
-    out["mystery_box"]  = tex_mystery_box(S)
-
-    # perk machines (panel, glow, letter)
-    out["perk_mend"]    = tex_perk_machine(S, (36, 70, 92),  (120, 220, 255), "M", 71)
-    out["perk_twin"]    = tex_perk_machine(S, (110, 62, 22), (255, 170, 70),  "T", 72)
-    out["perk_quicks"]  = tex_perk_machine(S, (34, 88, 44),  (130, 235, 140), "Q", 73)
-    out["perk_bulwark"] = tex_perk_machine(S, (104, 30, 30), (255, 90, 80),   "B", 74)
-    out["perk_stams"]   = tex_perk_machine(S, (58, 40, 104), (200, 120, 255), "S", 175)
-    out["perk_crater"]  = tex_perk_machine(S, (100, 84, 20), (255, 220, 90),  "P", 176)
-    out["perk_lucky"]   = tex_perk_machine(S, (18, 88, 66),  (120, 255, 180), "L", 177)
-    out["perk_wind"]    = tex_perk_machine(S, (40, 78, 120), (150, 200, 255), "W", 178)
-    out["perk_hoarder"] = tex_perk_machine(S, (92, 72, 36),  (255, 200, 120), "H", 179)
-    out["perk_hawkeye"] = tex_perk_machine(S, (70, 24, 70), (255, 120, 255), "E", 180)
-    # legacy ids kept so older maps/mods still resolve
-    out["perk_quick"]  = out["perk_mend"]
-    out["perk_double"] = out["perk_twin"]
-    out["perk_speed"]  = out["perk_quicks"]
-    out["perk_jugg"]   = out["perk_bulwark"]
-    out["hexforge"]    = tex_hexforge(S)
-    # Frozen Railroad (Snow Drop phase 4)
-    out["tile_subway"]  = tex_tile_subway(S)
-    out["floor_concrete"] = tex_floor_concrete(S)
-    out["snow"]         = tex_snow(S)
-    out["track_bed"]    = tex_track_bed(S)
-    out["train_side"]   = tex_train_side(S)
-    out["pap"]         = tex_pap(S)
-    out["door"]        = tex_door(S)
-
-    for name, img in out.items():
-        img.save(os.path.join(TEX_DIR, name + ".png"))
-    print(f"textures: wrote {len(out)} files to {TEX_DIR}")
-    return sorted(out.keys())
-
-# ============================================================================
 # SOUNDS (pure stdlib synthesis, 22050 Hz 16-bit mono WAV)
 # ============================================================================
 
@@ -486,7 +59,9 @@ def write_wav(name, samples):
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
-        frames = b"".join(struct.pack("<h", int(clamp(s * 32000))) for s in samples)
+        # Signed little-endian PCM. Leave headroom for several concurrent voices.
+        frames = b"".join(struct.pack("<h", max(-32768, min(32767, round(s * 16200))))
+                          for s in samples)
         w.writeframes(frames)
 
 def rnoise(dur, seed):
@@ -612,6 +187,12 @@ def snd_ui_and_world():
     crack = [s * env_exp(i / SR, 0.16)
              for i, s in enumerate(lowpass(rnoise(0.16, 206), 0.35))]
     crack = mix_at(crack, [s * 0.7 for s in lowpass(rnoise(0.06, 207), 0.5)], 0.05)
+    # Dry split, two hollow impacts, then chips landing on the floor.
+    for j, t in enumerate([0, .04, .135, .23, .327, .372, .441]):
+        body = pluck(99 + j * 57, .15, .55 / (j+1), .053)
+        grit = lowpass(rnoise(.12, 424+j), .24+j*.065)
+        impact = [a + b*env_exp(i/SR,.11)*.79 for i,(a,b) in enumerate(zip(body,grit))]
+        mix_at(crack, impact, t)
     out["board_break"] = normalize(crack)
     knock = [s * env_exp(i / SR, 0.09)
              for i, s in enumerate(lowpass(rnoise(0.09, 208), 0.3))]
@@ -644,31 +225,37 @@ def snd_player_zombie():
         [0.5 * math.sin(2 * math.pi * (160 - 100 * i / n) * i / SR) * env_exp(i / SR, 0.9)
          for i in range(n)])
 
-    # zombie voice: wobbling low growl
+    # Irregular glottal pulses through three moving resonances, with air
+    # coming through at the tail of the exhale.
     def groan(dur, f0, f1, seed, breath=0.25):
-        n = int(dur * SR)
         r = random.Random(seed)
-        phase = 0.0
-        res = []
-        for i in range(n):
-            t = i / SR
-            f = f0 + (f1 - f0) * (t / dur)
-            f += 8 * math.sin(2 * math.pi * 5.5 * t)
-            phase += 2 * math.pi * f / SR
-            s = math.sin(phase) * 0.6 + math.sin(phase * 2) * 0.25
-            s = s * env_exp(t, dur, 0.05) + breath * (r.uniform(-1, 1)) * env_exp(t, dur, 0.02)
-            res.append(s)
-        return normalize(res)
+        phase, jitter = 0., 0.
+        waves = []
+        for i in range(int(dur * SR)):
+            t, u = i/SR, i/(dur*SR)
+            jitter = .986*jitter + r.uniform(-.75,.75)
+            pitch = .72*(f0+(f1-f0)*u)+4*math.sin(31*t)+jitter
+            phase += 2*math.pi*pitch/SR
+            air = breath*r.uniform(-1,1)
+            throat = math.tanh(2.4*math.sin(phase)+.91*math.sin(phase*.5))
+            jaw = math.sin(math.pi*u)**.6
+            wave = sum(math.sin(phase*k)*weight for k,weight in [(4,.48),(7,.34),(11,.16)])
+            waves.append(jaw*(throat*.41 + wave*.27 + air*(.32+.54*u)))
+        return normalize(lowpass(waves,.28),.63)
 
-    out["zombie_groan"]  = groan(0.8, 120, 85, 301)
+    out["zombie_groan"]  = groan(1.38, 118, 69, 301)
     out["zombie_attack"] = groan(0.35, 160, 110, 302, breath=0.45)
     out["zombie_death"]  = groan(0.6, 190, 55, 303, breath=0.35)
     out["zombie_hit"] = normalize(
         [0.7 * s * env_exp(i / SR, 0.09)
          for i, s in enumerate(lowpass(rnoise(0.09, 304), 0.2))])
-    n = int(1.1 * SR)
-    out["zombie_rise"] = normalize(
-        [0.6 * s * (i / n) for i, s in enumerate(lowpass(rnoise(1.1, 305), 0.06))])
+    # Two distinct bursts of loose dirt match the Unearth animation.
+    soil = []
+    for j,t in enumerate([.09,.17,.248,.72,.79,1.,1.363]):
+        crumbs = lowpass(rnoise(.422, 305+j), .094+j*.018)
+        mix_at(soil, [s*env_exp(i/SR,.375,.047) for i,s in enumerate(crumbs)], t)
+    mix_at(soil, groan(.86,88,124,311),.84)
+    out["zombie_rise"] = normalize(soil)
     out["zombie_land"] = normalize(mix_at(
         [s * env_exp(i / SR, 0.15) for i, s in enumerate(lowpass(rnoise(0.15, 306), 0.12))],
         pluck(60, 0.2, 0.8, 0.05), 0.0))
@@ -695,7 +282,26 @@ def snd_menu_theme():
         # loop fade
         fade = min(1.0, t / 1.5, (dur - t) / 1.5)
         out.append(s * fade)
-    return normalize(out)
+    for i, note in enumerate((293.66,349.23,440,415.3,293.66,349.23,233.08,220)):
+        cue = .52+i*1.81
+        for harmonic, volume in [(1,.18),(2.01,.082),(4.19,.041)]:
+            mix_at(out, pluck(note*harmonic,2.25,volume,.73/harmonic),cue)
+    return normalize(out[:n])
+
+
+def winter_wind():
+    # Two bands of rumble, gusts and a distant fluctuating whistle.
+    raw = rnoise(16, 441)
+    bass = lowpass(raw, .044)
+    air = lowpass(raw, .17)
+    samples = []
+    for i,(lo,hi) in enumerate(zip(bass,air)):
+        t = i/SR
+        gust = .49 + .19*math.sin(t*1.18) + .17*math.sin(t*2.9)
+        whistle = .054*math.sin(2*math.pi*164*t+20*math.sin(t*1.7))
+        samples.append((lo + .18*hi+whistle*gust)*gust*min(1,t,16-t))
+    return normalize(samples,.68)
+
 
 def gen_sounds():
     all_sounds = {}
@@ -704,6 +310,7 @@ def gen_sounds():
     all_sounds.update(snd_player_zombie())
     all_sounds.update(snd_features())
     all_sounds["menu_theme"] = snd_menu_theme()
+    all_sounds["winter_wind"] = winter_wind()
 
     for name, samples in all_sounds.items():
         write_wav(name, samples)
@@ -716,7 +323,8 @@ def gen_sounds():
 
 def main():
     ap = argparse.ArgumentParser(description="Dead Arrival procedural asset generator")
-    ap.add_argument("--check", action="store_true", help="only generate missing files")
+    ap.add_argument("--check", action="store_true", help="verify installed files")
+    ap.add_argument("--sounds", action="store_true", help="rebuild only the audio bank")
     ap.add_argument("--force", action="store_true", help="regenerate everything")
     args = ap.parse_args()
 
@@ -732,7 +340,8 @@ def main():
              "perk_quicks", "perk_bulwark", "perk_stams", "perk_crater",
              "perk_lucky", "perk_wind", "perk_hoarder", "perk_hawkeye",
              "hexforge", "tile_subway", "floor_concrete", "snow",
-             "track_bed", "train_side", "pap", "door"]
+             "track_bed", "train_side", "pap", "door", "perk_double", "perk_jugg",
+             "perk_quick", "perk_speed"]
     snds = ["shot_pistol", "shot_smg", "shot_rifle", "shot_ar", "shot_shotgun",
             "shot_sniper", "shot_lmg", "shot_special", "reload", "reload_end",
             "dry_fire", "weapon_switch", "knife", "knife_hit", "hitmarker",
@@ -741,7 +350,7 @@ def main():
             "player_death", "zombie_groan", "zombie_attack", "zombie_hit",
             "zombie_death", "zombie_rise", "zombie_land", "perk_buy", "pap_buy",
             "door_open", "grenade_throw", "grenade_bounce", "explosion",
-            "menu_theme"]
+            "menu_theme", "winter_wind"]
 
     if args.check and not args.force:
         missing_t = [t for t in texes
@@ -754,9 +363,10 @@ def main():
         print(f"assets: missing textures: {missing_t}")
         print(f"assets: missing sounds: {missing_s}")
         print("run: python3 tools/gen_assets.py")
-        return
+        raise SystemExit(1)
 
-    gen_textures()
+    if not args.sounds:
+        gen_textures()
     gen_sounds()
     print("assets: generation complete")
 

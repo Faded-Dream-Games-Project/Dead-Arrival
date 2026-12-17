@@ -44,7 +44,7 @@ filename without extension (`sound = my_shot` in weapons.cfg, or the hardcoded
 names like `zombie_groan`, `round_start`, `buy` in the engine). Missing sounds
 log a warning but never crash the game.
 
-To regenerate all procedural sounds from scratch: `python3 tools/gen_assets.py --force`.
+Run `python3 tools/gen_assets.py --sounds` to rebuild the sound bank. The [art guide](../art/README.md) covers the Blender generators.
 
 ## Adding textures
 

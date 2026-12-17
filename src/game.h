@@ -66,13 +66,18 @@ bool cfg_bool(const char *v);
 #define PLAYER_BASE_HITS     2
 
 #define ZOMBIE_RADIUS        0.40f
-#define ZOMBIE_HEIGHT        1.72f
+#define ZOMBIE_HEIGHT        1.92f
+#define ZOMBIE_JAW_HEIGHT    1.56f
+#define RISE_SECONDS         1.8f
+#define GRAVE_DEPTH          2.12f
 #define ZOMBIE_STEP_HEIGHT   0.62f
 #define ZOMBIE_GRAVITY       14.0f
 #define ZOMBIE_ATTACK_RANGE  1.35f
 #define ZOMBIE_ATTACK_CD     0.85f     // attack cooldown kept from the old model
 #define ZOMBIE_TEARS_PER_S   0.75f     // boards torn per second at a barrier
 #define BARRIER_MAX_BOARDS   6
+// Height of each grip, matched to the blended TearLow and TearHigh poses.
+static inline float board_height(int k) { return .29f + .283f*k; }
 #define BARRIER_REPAIR_CD    0.55f
 #define BARRIER_REPAIR_PTS   10
 
@@ -363,6 +368,8 @@ typedef struct Barrier {
     int     boards;        // 0..BARRIER_MAX_BOARDS
     float   tear_accum;    // accumulated tear progress
     float   repair_cd;
+    float   split_time;    // remaining flight time for a broken plank
+    float   split_y;
     int     used;          // spawn bookkeeping
     int     room;          // room index this barrier belongs to (-1 = any)
 } Barrier;
@@ -407,6 +414,7 @@ typedef struct Grenade {
 
 #define WALLBUY_GRENADES   (-2)  // special wallbuy: grenade refill
 
+#define MAX_LAMPS 12
 typedef struct GameMap {
     char  file[MAX_NAME];
     char  name[48];
@@ -431,9 +439,9 @@ typedef struct GameMap {
 
     bool  snow;                         // light snowfall on this map
 
-    // Snow Drop winter theme: snow = 1 maps ALSO get snow buildup on
-    // outdoor ground and scenery behind windows/openings. indoor maps
-    // (snow = 0) get cheap snow decorations on sills instead.
+    Vector4 lamps[MAX_LAMPS];           // center, falloff radius
+    Vector4 lamp_rgb[MAX_LAMPS];
+    int lamp_count;
     bool  outdoor;                      // map has an open sky area
     Vector3 out_min, out_max;           // the outdoor bounds (sky band)
 
@@ -500,6 +508,7 @@ void assets_unload_all(void);
 Texture2D *assets_tex(const char *name);   // never NULL (fallback texture)
 void sfx_play(const char *name, float volume, float pitch);
 void sfx_play_at(const char *name, Vector3 at, float base_vol);
+void assets_wind(bool outside);
 void assets_menu_music(bool play);
 void assets_menu_music_update(void);
 
@@ -526,10 +535,12 @@ typedef struct Zombie {
     float  speed;
     float  state_t;        // time in current state
     float  anim_t;
+    float  grave_y;        // target foot height during emergence
     float  attack_cd;
     float  hit_flash;
     int    at_barrier;     // barrier index or -1
     bool   runner;
+    int    outfit;      // shared rig, four workwear variants
     // Hexforge Fire Breather: burning damage over time
     float  burn_t;         // >0 while burning
     float  burn_tick;      // DoT accumulator
@@ -555,6 +566,10 @@ void zombies_reset(void);
 void zombies_update_round(float dt);            // spawning + round flow
 void zombies_update(float dt, bool player_alive);
 void zombies_draw(void);
+void zombie_model_load(void);
+void zombie_model_unload(void);
+bool zombie_model_draw(const Zombie *z, Color tint);
+bool zombie_model_corpse(Vector3 pos, float yaw, Color tint, float age, int outfit);
 Zombie *zombies_spawn(int barrier_or_spawn_idx, bool at_barrier);
 int  zombies_alive_count(void);
 int  zombies_pending_count(void);
@@ -634,7 +649,7 @@ void ride_update(float dt);
 void ride_draw(void);
 void winter_reset(void);             // Snow Drop winter theme state
 void winter_update(float dt);
-void winter_draw(void);
+
 
 #define RAILS_TIME        10.0f    // seconds until the express hits
 float player_rails_capture(void);   // >0 while on the rails (1..0)
@@ -714,6 +729,9 @@ void particles_spawn_debris(Vector3 at, int n);
 // ---------------------------------------------------------------------------
 // World rendering (boxes, barriers, buys, mystery boxes, sky)
 // ---------------------------------------------------------------------------
+void scenery_load(const GameMap *m);
+void scenery_unload(void);
+void scenery_draw(const GameMap *m, Material surface, Mesh cube);
 void world_init(void);
 void world_reset_boxes(void);       // random mystery box start location
 void train_reset(void);             // Frozen Railroad event state
@@ -780,7 +798,11 @@ typedef enum {
     GS_DEAD
 } GameState;
 
-typedef struct MapEntry { char file[MAX_NAME]; char name[48]; char desc[128]; } MapEntry;
+typedef struct MapEntry {
+    char file[MAX_NAME], name[48], desc[128];
+    int best[2];
+    Texture2D preview;
+} MapEntry;
 
 typedef struct Game {
     GameState state;
@@ -796,7 +818,8 @@ typedef struct Game {
     int      map_count;
     int      map_selected;
 
-    int   best_round;      // overall, kept for the session
+    int   best_round;      // overall, across all maps and modes
+    bool  new_best;
     float frame_time;
     float time;            // total elapsed
     bool  autotest;
@@ -818,6 +841,8 @@ extern Settings g_settings;
 extern Camera3D g_camera;
 
 void ui_update(void);
+void ui_load(void);
+void ui_unload(void);
 void ui_draw(void);
 void ui_draw_hud(void);
 void ui_point_popup(Vector3 world_pos, int amount);

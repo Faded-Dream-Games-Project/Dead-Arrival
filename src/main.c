@@ -8,9 +8,60 @@ static float s_death_timer = 0;
 // ---------------------------------------------------------------------------
 // Game flow
 // ---------------------------------------------------------------------------
+// Records are keyed by file name so new maps and directory order cannot
+// silently move a high score to a different level.
+#define RECORDS_PATH ASSETS_DIR "/records.ini"
+static void load_records(void)
+{
+    FILE *f = fopen(RECORDS_PATH, "r");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof(line), f))
+    {
+        int normal, hard, start = 0;
+        if (sscanf(line, "%d %d %n", &normal, &hard, &start) != 2 || !start) continue;
+        line[strcspn(line, "\r\n")] = 0;
+        for (int i = 0; i < g.map_count; ++i)
+        {
+            MapEntry *e = &g.map_entries[i];
+            if (strcmp(e->file, line + start)) continue;
+            e->best[0] = normal;
+            e->best[1] = hard;
+            if (normal > g.best_round) g.best_round = normal;
+            if (hard > g.best_round) g.best_round = hard;
+        }
+    }
+    fclose(f);
+}
+
+static void record_run(void)
+{
+    if (!g.map_loaded || g.autotest || !g.map_count || g.round <= 0) return;
+    MapEntry *entry = &g.map_entries[g.map_selected];
+    if (strcmp(entry->file, g.cur_map_file)) return;
+    int *best = &entry->best[g_settings.difficulty];
+    if (g.round <= *best) return;
+    *best = g.round;
+    g.new_best = true;
+    if (g.round > g.best_round) g.best_round = g.round;
+    FILE *f = fopen(RECORDS_PATH, "w");
+    if (!f) { TraceLog(LOG_WARNING, "Cannot write local records"); return; }
+    for (int i = 0; i < g.map_count; ++i)
+    {
+        const MapEntry *e = &g.map_entries[i];
+        fprintf(f, "%d %d %s\n", e->best[0], e->best[1], e->file);
+    }
+    fclose(f);
+}
+
 void game_start_map(const char *file)
 {
-    if (g.map_loaded) map_unload(&g.map);
+    if (g.map_loaded)
+    {
+        world_unload();
+        map_unload(&g.map);
+        g.map_loaded = false;
+    }
 
     char path[512];
     snprintf(path, sizeof(path), "%s/maps/%s", ASSETS_DIR, file);
@@ -20,6 +71,9 @@ void game_start_map(const char *file)
         return;
     }
     g.map_loaded = true;
+    g.new_best = false;
+    for (int i = 0; i < g.map_count; ++i)
+        if (!strcmp(file, g.map_entries[i].file)) g.map_selected = i;
     snprintf(g.cur_map_file, sizeof(g.cur_map_file), "%s", file);
 
     world_init();
@@ -60,10 +114,14 @@ bool game_restart_map(void)
 
 void game_end_to_menu(void)
 {
-    if (g.map_loaded) map_unload(&g.map);
+    record_run();
+    if (g.map_loaded)
+    {
+        world_unload();
+        map_unload(&g.map);
+        g.map_loaded = false;
+    }
     nav_unload();
-    g.map_loaded = false;
-    if (g.round > g.best_round) g.best_round = g.round;
     g.state = GS_MENU;
     EnableCursor();
 }
@@ -83,7 +141,7 @@ void game_update_playing(float dt)
         {
             g.state = GS_DEAD;
             EnableCursor();
-            if (g.round > g.best_round) g.best_round = g.round;
+            record_run();
             g.stats_t = 0.0f;
             g.restart_available = true;
         }
@@ -181,7 +239,7 @@ static bool game_boot(bool hidden)
     if (g_settings.fullscreen && !hidden) SetConfigFlags(FLAG_FULLSCREEN_MODE);
 
     InitWindow(1280, 720, APP_NAME " (" APP_VERSION ")");
-    SetTargetFPS(60);
+    SetTargetFPS(hidden ? 0 : 60);
     SetTraceLogLevel(LOG_INFO);
 
     // raylib binds ESC to WindowShouldClose() by default, which would kill the
@@ -223,6 +281,8 @@ static bool game_boot(bool hidden)
     if (g.map_count == 0)
         TraceLog(LOG_WARNING, "GAME: no maps found in %s/maps", ASSETS_DIR);
 
+    load_records();
+    ui_load();
     g.state = GS_SPLASH;
     g.frame_time = 0.016f;
     return true;
@@ -230,7 +290,14 @@ static bool game_boot(bool hidden)
 
 static void game_shutdown(void)
 {
-    if (g.map_loaded) map_unload(&g.map);
+    record_run();
+    if (g.map_loaded)
+    {
+        world_unload();
+        map_unload(&g.map);
+        g.map_loaded = false;
+    }
+    ui_unload();
     assets_unload_all();
     if (IsAudioDeviceReady()) CloseAudioDevice();
     CloseWindow();
@@ -649,7 +716,7 @@ static int cli_ridetest(const char *mapfile)
     }
 
     // 3) ride to station B
-    bool arrived = false;
+    bool arrived = false, halfway = false;
     Vector3 bpos = { 0 };
     if (boarded)
     {
@@ -658,6 +725,11 @@ static int cli_ridetest(const char *mapfile)
             g.time += g.frame_time;
             game_update_playing(g.frame_time);
             BeginDrawing(); game_draw_playing(); EndDrawing();
+            if (f == 179)
+            {
+                Vector3 mid = Vector3Lerp(g.map.ride_a, g.map.ride_b, .5f);
+                halfway = v3_dist_xz(g_player.pos, mid) < .45f;
+            }
             if (!player_riding_train()) { arrived = true; break; }
         }
         bpos = g_player.pos;
@@ -681,7 +753,7 @@ static int cli_ridetest(const char *mapfile)
         printf("RIDETEST left_behind_unharmed=%s\n", unharmed ? "YES" : "no");
     }
 
-    bool ok = waits && boarded && arrived &&
+    bool ok = waits && boarded && halfway && arrived &&
               fabsf(bpos.x - g.map.ride_b.x) < 1.5f &&
               fabsf(bpos.z - g.map.ride_b.z) < 1.5f;
     printf("RIDETEST RESULT: %s\n", ok ? "PASS" : "FAIL");
@@ -1107,9 +1179,86 @@ static int cli_menu_shot(const char *screen, const char *outpng)
     return 0;
 }
 
+// Fixed timestep exercise for the two bespoke entrances. Render a few poses
+// so a missing clip or a failed character load cannot hide behind nav tests.
+static int cli_snowtest(void)
+{
+    g.autotest = true;
+    SetRandomSeed(47);
+    if (!game_boot(true) || !IsWindowReady()) return 2;
+    const float dt = 1.0f/60;
+    bool ok = true;
+    for (int level = 0; level < 2; ++level)
+    {
+        bool window = level == 1;
+        game_start_map(window ? "theater.map" : "cemetery.map");
+        if (!g.map_loaded || !g.map.lamp_count ||
+            (window ? g.map.barrier_count < 3 : !g.map.spawn_count))
+        {
+            ok = false;
+            break;
+        }
+        Zombie *z = zombies_spawn(window ? 2 : 0, window);
+        if (!z) { ok = false; break; }
+        z->speed = 1;
+        g_player.pos = Vector3Add(z->pos, (Vector3){0,0,4});
+        g_player.pos.y = window ? 0 : z->grave_y;
+        g_camera.position = Vector3Add(g_player.pos, (Vector3){0,1.3f,0});
+        g_camera.target = Vector3Add(g_camera.position, (Vector3){0,0,-1});
+        Barrier *b = window ? &g.map.barriers[2] : NULL;
+        int broken = 0, frame = 0;
+        float start_y = z->pos.y;
+        for (; frame < 720 && z->state != ZSTATE_CHASE; ++frame)
+        {
+            float prev = z->pos.y;
+            int boards = b ? b->boards : 0;
+            zombies_update(dt, true);
+            world_update(dt);
+            if (b && b->boards != boards)
+            {
+                ++broken;
+                if (b->boards != boards-1 || b->split_time <= 0 ||
+                    fabsf(b->split_y-board_height(boards-1)) > .001f ||
+                    fabsf((frame+1)*dt-broken/ZOMBIE_TEARS_PER_S) > 2*dt) ok = false;
+            }
+            if (!b && z->pos.y < prev) ok = false;
+            if (frame % 15 == 0)
+            {
+                BeginDrawing();
+                ClearBackground(g.map.sky);
+                BeginMode3D(g_camera);
+                world_draw(&g.map);
+                if (!zombie_model_draw(z, WHITE)) ok = false;
+                EndMode3D();
+                EndDrawing();
+            }
+        }
+        if (z->state != ZSTATE_CHASE) ok = false;
+        if (window)
+        {
+            if (broken != BARRIER_MAX_BOARDS || b->boards != 0 ||
+                Vector3DotProduct(Vector3Subtract(z->pos,b->pos),barrier_outward(b)) >= 0)
+                ok = false;
+            printf("SNOWTEST boards=%d entry=%.2fs\n",broken,frame*dt);
+        }
+        else
+        {
+            if (fabsf(z->pos.y-z->grave_y) > .001f ||
+                fabsf(z->pos.y-start_y-GRAVE_DEPTH) > .001f ||
+                fabsf(frame*dt-RISE_SECONDS) > 2*dt) ok = false;
+            printf("SNOWTEST rise=%.2fs lift=%.2fm\n",frame*dt,z->pos.y-start_y);
+        }
+    }
+    game_shutdown();
+    printf("SNOWTEST RESULT: %s\n",ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
+
+    if (argc >= 2 && strcmp(argv[1], "--snowtest") == 0) return cli_snowtest();
 
     if (argc >= 2 && strcmp(argv[1], "--list-maps") == 0)
         return cli_list_maps();

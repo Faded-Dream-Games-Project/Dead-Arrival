@@ -125,7 +125,7 @@ Zombie *zombies_spawn(int idx, bool at_barrier)
 
         memset(z, 0, sizeof(*z));
         z->active = true;
-        s_spawned_total++;
+        z->outfit = s_spawned_total++ % 4;
         bool runner = false;
         z->speed = round_zombie_speed(g.round, &runner);
         z->runner = runner;
@@ -149,7 +149,8 @@ Zombie *zombies_spawn(int idx, bool at_barrier)
         {
             SpawnPoint *p = &g.map.spawns[idx % g.map.spawn_count];
             z->pos = p->pos;
-            z->pos.y -= 1.7f;                    // underground, rising up
+            z->grave_y = z->pos.y;
+            z->pos.y -= GRAVE_DEPTH;
             z->state = ZSTATE_RISING;
             z->state_t = 0;
             sfx_play_at("zombie_rise", p->pos, 0.9f);
@@ -197,7 +198,22 @@ void zombies_update_round(float dt)
                     }
                     if (n == 0)
                         for (int i = 0; i < g.map.barrier_count; i++) cand[n++] = i;
-                    zombies_spawn(cand[pick % n], true);
+                    // One actor can grip a window at a time. Leave the spawn
+                    // pending while both entrances to a room are occupied.
+                    int free_count = 0;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        bool occupied = false;
+                        for (int j = 0; j < MAX_ZOMBIES; ++j)
+                        {
+                            const Zombie *other = &g_zombies[j];
+                            if (other->active && other->state == ZSTATE_AT_BARRIER &&
+                                other->at_barrier == cand[i]) { occupied = true; break; }
+                        }
+                        if (!occupied) cand[free_count++] = cand[i];
+                    }
+                    if (!free_count) { s_spawn_timer = .14f; return; }
+                    zombies_spawn(cand[pick % free_count], true);
                 }
                 else
                     zombies_spawn(pick, false);
@@ -299,7 +315,11 @@ void zombies_update(float dt, bool player_alive)
                         b->tear_accum -= 1.0f;
                         b->boards--;
                         sfx_play_at("board_break", b->pos, 0.8f);
-                        particles_spawn_debris(b->pos, 6);
+                        b->split_time = 0.48f;
+                        b->split_y = board_height(b->boards);
+                        Vector3 split = b->pos;
+                        split.y += b->split_y;
+                        particles_spawn_debris(split, 12);
                     }
                 }
                 else
@@ -329,10 +349,15 @@ void zombies_update(float dt, bool player_alive)
             case ZSTATE_RISING:
             {
                 z->state_t += dt;
-                z->pos.y += (1.7f / 1.4f) * dt;
-                z->anim_t += dt;
+                // Hand first, a brief brace on the mound, then straighten.
+                float p = fminf(z->state_t/RISE_SECONDS, 1.0f);
+                float lift = p < 0.25f ? 1.8f*p : 0.45f + (p - 0.25f)*(0.55f/0.75f);
+                z->pos.y = z->grave_y - GRAVE_DEPTH*(1.0f - lift);
+                if ((z->state_t >= 0.14f && z->state_t - dt < 0.14f) ||
+                    (z->state_t >= 0.78f && z->state_t - dt < 0.78f))
+                    particles_spawn_debris((Vector3){ z->pos.x, z->grave_y + 0.05f, z->pos.z }, 9);
                 zombie_face(z, g_player.pos);
-                if (z->state_t >= 1.4f)
+                if (p >= 1.0f)
                 {
                     z->state = ZSTATE_CHASE;
                     z->state_t = 0;
@@ -438,7 +463,7 @@ void zombies_update(float dt, bool player_alive)
                     {
                         Ray ray = { eye, { dv.x / dl, dv.y / dl, dv.z / dl } };
                         RayCollision rc = map_raycast(&g.map, ray, dl);
-                        visible = !rc.hit;
+                        visible = !rc.hit && dy_total < 1.2f;
                     }
                     if (!visible)
                     {
@@ -460,6 +485,7 @@ void zombies_update(float dt, bool player_alive)
                                 ndx /= nlen; ndz /= nlen;
                                 if (z->nav_have && (ndx * z->nav_dx + ndz * z->nav_dz) < -0.7f)
                                 {
+                                    z->nav_have = false;
                                     // reversal: re-project the old direction
                                     // one metre out and stick to it
                                     tgt = (Vector3){ z->pos.x + z->nav_dx,
@@ -469,8 +495,8 @@ void zombies_update(float dt, bool player_alive)
                                 else
                                 {
                                     z->nav_dx = ndx; z->nav_dz = ndz;
+                                    z->nav_have = true;
                                 }
-                                z->nav_have = true;
                             }
                         }
                     }
@@ -646,15 +672,15 @@ static BoundingBox zombie_body_bb(const Zombie *z)
 {
     return (BoundingBox){
         (Vector3){ z->pos.x - ZOMBIE_RADIUS * 0.9f, z->pos.y + 0.05f, z->pos.z - ZOMBIE_RADIUS * 0.9f },
-        (Vector3){ z->pos.x + ZOMBIE_RADIUS * 0.9f, z->pos.y + 1.42f, z->pos.z + ZOMBIE_RADIUS * 0.9f }
+        (Vector3){ z->pos.x + ZOMBIE_RADIUS * 0.9f, z->pos.y + ZOMBIE_JAW_HEIGHT, z->pos.z + ZOMBIE_RADIUS * 0.9f }
     };
 }
 
 static BoundingBox zombie_head_bb(const Zombie *z)
 {
     return (BoundingBox){
-        (Vector3){ z->pos.x - 0.17f, z->pos.y + 1.42f, z->pos.z - 0.17f },
-        (Vector3){ z->pos.x + 0.17f, z->pos.y + 1.75f, z->pos.z + 0.17f }
+        (Vector3){ z->pos.x - 0.17f, z->pos.y + ZOMBIE_JAW_HEIGHT, z->pos.z - 0.17f },
+        (Vector3){ z->pos.x + 0.17f, z->pos.y + ZOMBIE_HEIGHT, z->pos.z + 0.17f }
     };
 }
 
@@ -723,6 +749,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
 
     if (z->hp <= 0)
     {
+        if (z->state == ZSTATE_RISING) z->pos.y = z->grave_y;
         z->state = ZSTATE_DYING;
         z->state_t = 0;
         g_player.points += points_per_kill();
@@ -742,7 +769,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
 }
 
 // ---------------------------------------------------------------------------
-// Rendering: box-built humanoid with classic arms-forward pose
+// Rendering and original box fallback for missing character assets
 // ---------------------------------------------------------------------------
 static void ensure_zombie_materials(void)
 {
@@ -840,6 +867,8 @@ void zombies_draw(void)
         Zombie *z = &g_zombies[i];
         if (!z->active) continue;
 
+        if (zombie_model_draw(z, zombie_body_tint(z))) continue;
+
         float flash = z->hit_flash * 0.7f;
         float yaw = z->yaw;
 
@@ -851,12 +880,7 @@ void zombies_draw(void)
             fall = fminf(1.0f, z->state_t / 0.9f);
             sink = fall * 0.4f;
         }
-        // rising: clip below ground (cheap "emerging" effect)
-        float rise_clip = 0.0f;
-        if (z->state == ZSTATE_RISING)
-            rise_clip = (1.0f - fminf(1.0f, z->state_t / 1.4f)) * 1.7f;
-
-        float y0 = z->pos.y - rise_clip - sink;
+        float y0 = z->pos.y - sink;
 
         Color tint = zombie_body_tint(z);
 
