@@ -1030,18 +1030,27 @@ static int cli_rulestest(const char *mapfile)
         (void)added;
     }
 
+    RULE_CHECK(ui_settings_test()==0, "all settings decrement and increment hitboxes match keyboard");
+
     // ---- 5) settings save/load round trip --------------------------------
     {
         Settings save = g_settings;
         save.bodies = 3;
-        save.difficulty = 1;
+        save.difficulty = NIGHTMARE;
+        save.window_mode = BORDERLESS;
+        save.width=1600;
+        save.height=900;
+        save.fps_cap=260;
+        save.vsync=false;
         save.key_shake = 84;
         save.snow = false;
         settings_save(&save);
         Settings load = { 0 };
         settings_load(&load);
         RULE_CHECK(load.bodies == 3, "settings round trip: bodies");
-        RULE_CHECK(load.difficulty == 1, "settings round trip: difficulty");
+        RULE_CHECK(load.difficulty == NIGHTMARE, "settings round trip: difficulty");
+        RULE_CHECK(load.window_mode==BORDERLESS && load.width==1600 && load.height==900 &&
+                   load.fps_cap==260 && !load.vsync,"settings round trip: display");
         RULE_CHECK(load.key_shake == 84, "settings round trip: key_shake");
         RULE_CHECK(load.snow == false, "settings round trip: snow");
         // restore the on-disk state

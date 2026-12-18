@@ -67,28 +67,15 @@ static void menu_nav(int total)
 
 // ---------------------------------------------------------------------------
 // Settings helpers
-enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_MASTER, SET_ROW_SFX,
-       SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_SNOW,
-       SET_ROW_RESOLUTION, SET_ROW_MODE, SET_ROW_VSYNC, SET_ROW_CAP,
-       SET_ROW_BACK, SET_ROWS };
+enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_INVERT, SET_ROW_MASTER, SET_ROW_SFX,
+       SET_ROW_SNOW, SET_ROW_MODE, SET_ROW_RESOLUTION, SET_ROW_VSYNC, SET_ROW_CAP,
+       SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_BACK, SET_ROWS };
 
-static const char *bodies_level_name(int lvl)
-{
-    switch (lvl)
-    {
-        case 0: return "NONE";
-        case 1: return "TINY";
-        case 2: return "SMALL";
-        case 3: return "MEDIUM";
-        case 4: return "HIGH";
-        case 5: return "INSANE";
-        case 6: return "YOUR HIGH";
-        default: return "YOUR HIGH";
-    }
-}
+static bool settings_enabled(int row);
 
 static void settings_adjust(int row, int dir)
 {
+    if (!settings_enabled(row) || !dir || row==SET_ROW_BACK) return;
     switch (row)
     {
         case SET_ROW_SENS:
@@ -99,7 +86,7 @@ static void settings_adjust(int row, int dir)
             break;
         case SET_ROW_MASTER:
             g_settings.volume_master = clampf(g_settings.volume_master + 0.05f * dir, 0.0f, 1.0f);
-            SetMasterVolume(g_settings.volume_master);
+            if (IsAudioDeviceReady()) SetMasterVolume(g_settings.volume_master);
             break;
         case SET_ROW_SFX:
             g_settings.volume_sfx = clampf(g_settings.volume_sfx + 0.05f * dir, 0.0f, 1.0f);
@@ -123,6 +110,7 @@ static void settings_adjust(int row, int dir)
         case SET_ROW_SNOW:       if (dir != 0) g_settings.snow = !g_settings.snow; break;
         default: break;
     }
+    if (!g.autotest) settings_save(&g_settings);
 }
 
 static void settings_leave(void)
@@ -134,6 +122,99 @@ static void settings_leave(void)
 }
 
 // ---------------------------------------------------------------------------
+static bool settings_enabled(int row)
+{
+    if (row==SET_ROW_CAP) return !g_settings.vsync;
+    if (row==SET_ROW_RESOLUTION) return g_settings.window_mode!=BORDERLESS;
+    return row>=0 && row<SET_ROWS;
+}
+
+static Rectangle settings_row(int row)
+{
+    const int x=(ui_width()-1112)/2, y=(ui_height()-720)/2;
+    if (row==SET_ROW_BACK) return (Rectangle){x,y+607,158,48};
+    return (Rectangle){x+(row/6)*574,y+183+(row%6)*61,538,54};
+}
+
+static Rectangle settings_arrow(int row,int dir)
+{
+    Rectangle r=settings_row(row);
+    if (row==SET_ROW_BACK) return r;
+    return (Rectangle){r.x+(dir<0 ? 278 : 484),r.y+5,44,44};
+}
+
+// Mouse and keyboard dispatch through the same adjustment function.
+// Keep the original hit target while dragging, and cancel a release outside.
+static int pressed_row=-1, pressed_dir;
+static void settings_pointer(Vector2 mouse,bool moved,bool press,bool release)
+{
+    if (press) pressed_row=-1;
+    for (int i=0;i<SET_ROWS;i++)
+    {
+        if (!CheckCollisionPointRec(mouse,settings_row(i))) continue;
+        if (moved || press) s_focus=i;
+        if (!settings_enabled(i)) break;
+        int dir=CheckCollisionPointRec(mouse,settings_arrow(i,-1)) ? -1 :
+                CheckCollisionPointRec(mouse,settings_arrow(i,1)) ? 1 : 0;
+        if (!dir) break;
+        if (press) { pressed_row=i; pressed_dir=dir; }
+        if (release && pressed_row==i && pressed_dir==dir)
+        {
+            if (i==SET_ROW_BACK) settings_leave();
+            else settings_adjust(i,dir);
+        }
+        break;
+    }
+    if (release) pressed_row=-1;
+}
+
+// Exercise the actual press and release hitboxes, including the boundary
+// between adjacent settings. Hidden test windows never change the desktop.
+int ui_settings_test(void)
+{
+    Settings old=g_settings;
+    int previous=corpses_level(), failures=0;
+    for (int i=0;i<SET_ROW_BACK;++i)
+    {
+        Settings base=old;
+        base.sensitivity=1.5f;
+        base.fov=75;
+        base.volume_master=base.volume_sfx=.5f;
+        base.bodies=3;
+        base.vsync=false;
+        base.window_mode=WINDOWED;
+        base.fps_cap=144;
+        for (int dir=-1;dir<=1;dir+=2)
+        {
+            g_settings=base;
+            settings_adjust(i,dir);
+            Settings keyboard=g_settings;
+            g_settings=base;
+            Rectangle r=settings_arrow(i,dir);
+            Vector2 point={r.x+r.width*.5f,r.y+r.height*.5f};
+            if (CheckCollisionRecs(r,settings_arrow(i,-dir))) failures++;
+            settings_pointer(point,true,true,false);
+            if (pressed_row!=i || pressed_dir!=dir) failures++;
+            settings_pointer(point,false,false,true);
+            if (memcmp(&g_settings,&keyboard,sizeof(Settings))) failures++;
+            if (i!=SET_ROW_RESOLUTION && !memcmp(&g_settings,&base,sizeof(Settings))) failures++;
+            if (i==SET_ROW_MASTER && (g_settings.volume_master-.5f)*dir<=0) failures++;
+            if (i==SET_ROW_SFX && (g_settings.volume_sfx-.5f)*dir<=0) failures++;
+        }
+    }
+    g_settings.vsync=true;
+    int cap=g_settings.fps_cap;
+    settings_adjust(SET_ROW_CAP,-1);
+    if (g_settings.fps_cap!=cap) failures++;
+    g_settings.window_mode=BORDERLESS;
+    if (settings_enabled(SET_ROW_RESOLUTION)) failures++;
+    g_settings=old;
+    corpses_set_level(previous);
+    if (IsAudioDeviceReady()) SetMasterVolume(old.volume_master);
+    s_focus=0;
+    return failures;
+}
+
 // Update
 // ---------------------------------------------------------------------------
 void ui_update(void)
@@ -201,8 +282,10 @@ void ui_update(void)
         case GS_SETTINGS:
         {
             menu_nav(SET_ROWS);
-            if (IsKeyPressed(KEY_LEFT))  settings_adjust(s_focus, -1);
-            if (IsKeyPressed(KEY_RIGHT)) settings_adjust(s_focus, +1);
+            settings_pointer(ui_mouse(),Vector2LengthSqr(GetMouseDelta())>0,
+                             IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonReleased(MOUSE_BUTTON_LEFT));
+            int dir=IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
+            if (dir && g.state==GS_SETTINGS) settings_adjust(s_focus,dir);
             if (IsKeyPressed(KEY_ESCAPE) || (ui_key_enter() && s_focus == SET_ROW_BACK))
                 settings_leave();
         } break;
@@ -370,6 +453,100 @@ static void winter_tag(int x,int y,const char *label)
     DrawTextEx(GetFontDefault(),label,(Vector2){x+50,y},18,4,ember);
 }
 
+static const char *setting_value(int row)
+{
+    switch (row)
+    {
+        case SET_ROW_SENS: return TextFormat("%.1f",g_settings.sensitivity);
+        case SET_ROW_FOV: return TextFormat("%.0f",g_settings.fov);
+        case SET_ROW_MASTER: return TextFormat("%.0f%%",100*g_settings.volume_master);
+        case SET_ROW_SFX: return TextFormat("%.0f%%",100*g_settings.volume_sfx);
+        case SET_ROW_INVERT: return g_settings.invert_y ? "On" : "Off";
+        case SET_ROW_SNOW: return g_settings.snow ? "On" : "Off";
+        case SET_ROW_FPS: return g_settings.show_fps ? "On" : "Off";
+        case SET_ROW_BODIES:
+        {
+            int value=g_settings.bodies<0 ? corpses_level() : g_settings.bodies;
+            return value ? TextFormat("%d seconds",6+2*value) : "Fall only";
+        }
+        case SET_ROW_RESOLUTION: return display_value(DISPLAY_RESOLUTION);
+        case SET_ROW_MODE: return display_value(DISPLAY_MODE);
+        case SET_ROW_CAP: return g_settings.vsync ? "VSync" : display_value(DISPLAY_CAP);
+        case SET_ROW_VSYNC: return display_value(DISPLAY_VSYNC);
+        default: return "";
+    }
+}
+
+static void draw_settings(void)
+{
+    static const char *labels[]={
+        "Mouse sensitivity","Field of view","Invert mouse Y","Master volume",
+        "Effects volume","Snowfall","Display mode","Resolution","VSync","FPS cap",
+        "FPS counter","Body retention"
+    };
+    static const char *help[]={
+        "Adjust how quickly the camera turns.",
+        "Widen or narrow the vertical view.",
+        "Reverse vertical mouse movement.",
+        "Adjust the entire sound mix.",
+        "Adjust environmental and action sounds.",
+        "Nightmare blizzards always stay on.",
+        "Borderless uses the current desktop size.",
+        "Borderless uses the current desktop size.",
+        "VSync follows the display refresh rate.",
+        "Turn off VSync to set a frame limit.",
+        "Show frame rate in the upper left.",
+        "Keep up to 16 fallen zombies on the ground."
+    };
+    int x=(ui_width()-1112)/2,y=(ui_height()-720)/2;
+    Vector2 mouse=ui_mouse();
+    draw_menu_background();
+    winter_tag(x,y+48,"SNOW DROP");
+    DrawText("SETTINGS",x,y+78,42,RAYWHITE);
+    DrawText("UP / DOWN    Select      LEFT / RIGHT    Adjust",x+1112-MeasureText(
+             "UP / DOWN    Select      LEFT / RIGHT    Adjust",16),y+98,16,frost);
+    for (int i=0;i<2;i++)
+    {
+        int col=x+574*i;
+        DrawRectangle(col,y+150,4,19,ember);
+        DrawText(i ? "DISPLAY" : "GAME & AUDIO",col+15,y+151,18,frost);
+    }
+    for (int i=0;i<SET_ROW_BACK;i++)
+    {
+        Rectangle r=settings_row(i);
+        bool enabled=settings_enabled(i), selected=i==s_focus;
+        Color ink=enabled ? RAYWHITE : (Color){116,135,143,255};
+        Color bg=selected ? (Color){35,55,64,245} : (Color){10,22,30,228};
+        DrawRectangleRec(r,bg);
+        if (selected) DrawRectangle(r.x,r.y,4,r.height,ember);
+        DrawText(labels[i],r.x+19,r.y+17,19,enabled ? frost : ink);
+        const char *value=setting_value(i);
+        DrawText(value,r.x+403-MeasureText(value,18)/2,r.y+18,18,ink);
+        for (int dir=-1;dir<=1;dir+=2)
+        {
+            Rectangle a=settings_arrow(i,dir);
+            bool hover=enabled && CheckCollisionPointRec(mouse,a);
+            bool down=hover && pressed_row==i && pressed_dir==dir;
+            Color button=down ? ember : hover ? (Color){125,68,35,255} : Fade(frost,enabled ? .09f : .03f);
+            DrawRectangleRec(a,button);
+            Color line=down ? bg : hover || (enabled && selected) ? ember : ink;
+            if (hover && !down) line=RAYWHITE;
+            Vector2 point={a.x+22+dir*4,a.y+22+(down ? 2 : 0)};
+            for (int k=-1;k<=1;k+=2)
+                DrawLineEx(point,(Vector2){point.x-dir*8,point.y+8*k},2.4f,line);
+        }
+    }
+    Rectangle back=settings_row(SET_ROW_BACK);
+    bool focus=s_focus==SET_ROW_BACK || CheckCollisionPointRec(mouse,back);
+    DrawRectangleRec(back,focus ? ember : (Color){29,47,57,245});
+    DrawText("ESC    Back",back.x+24,back.y+15,19,focus ? BLACK : RAYWHITE);
+    const char *note="Changes save automatically.";
+    if (s_focus>=0 && s_focus<SET_ROW_BACK) note=help[s_focus];
+    if (s_focus==SET_ROW_CAP && !g_settings.vsync) note="Unlimited removes the frame limit.";
+    if (s_focus==SET_ROW_RESOLUTION && settings_enabled(s_focus)) note="Choose a size supported by this display.";
+    DrawText(note,x+185,y+624,17,frost);
+}
+
 static void menu_open(int idx)
 {
     switch (idx)
@@ -494,52 +671,7 @@ static void draw_overlay(void)
                 draw_centered_text(notes[s_focus],H/2+142,18,s_focus==NIGHTMARE ? frost : ember);
         } break;
 
-        case GS_SETTINGS:
-        {
-            draw_menu_background();
-            draw_centered_text("SETTINGS", 46, 36, RAYWHITE);
-
-            char rows[SET_ROWS][64];
-            snprintf(rows[SET_ROW_SENS], 64, "Mouse sensitivity   < %.2f >", g_settings.sensitivity);
-            snprintf(rows[SET_ROW_FOV], 64, "Field of view       < %d >", (int)g_settings.fov);
-            snprintf(rows[SET_ROW_MASTER], 64, "Master volume       < %d%% >", (int)(g_settings.volume_master * 100));
-            snprintf(rows[SET_ROW_SFX], 64, "SFX volume          < %d%% >", (int)(g_settings.volume_sfx * 100));
-            snprintf(rows[SET_ROW_INVERT], 64, "Invert mouse Y      < %s >", g_settings.invert_y ? "ON" : "OFF");
-            snprintf(rows[SET_ROW_FPS], 64, "Show FPS            < %s >", g_settings.show_fps ? "ON" : "OFF");
-            for (int i=0;i<4;i++)
-            {
-                const char *labels[]={"Resolution","Display mode","VSync","FPS cap"};
-                snprintf(rows[SET_ROW_RESOLUTION+i],64,"%s     < %s >",labels[i],display_value((DisplayOption)i));
-            }
-            snprintf(rows[SET_ROW_BODIES],64,"Bodies    < %s >",bodies_level_name(corpses_level()));
-            snprintf(rows[SET_ROW_SNOW], 64, "Snowfall            < %s >", g_settings.snow ? "ON" : "OFF");
-            snprintf(rows[SET_ROW_BACK], 64, "BACK  (settings save automatically)");
-
-            Vector2 m = ui_mouse();
-            int y = 110;
-            for (int i = 0; i < SET_ROWS; i++)
-            {
-                Rectangle row = { W / 2.0f - 300, (float)y - 6, 600, 34 };
-                // mouse: hover selects, click adjusts (left half = -, right = +)
-                if (CheckCollisionPointRec(m, row))
-                {
-                    s_focus = i;
-                    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                    {
-                        if (i == SET_ROW_BACK) { settings_leave(); return; }
-                        bool left = (m.x < row.x + row.width * 0.5f);
-                        settings_adjust(i, left ? -1 : +1);
-                    }
-                }
-                bool hi = (s_focus == i) && !(i==SET_ROW_CAP && g_settings.vsync);
-                if (hi) DrawRectangleRec(row, (Color){ 40, 16, 16, 200 });
-                Color c = hi ? (Color){ 255, 120, 90, 255 } : (Color){ 190, 190, 196, 255 };
-                draw_centered_text(rows[i], y, 22, c);
-                y += 40;
-            }
-            draw_centered_text("LEFT/RIGHT or CLICK to adjust - ESC to go back", H - 60, 16,
-                               (Color){ 120, 120, 126, 255 });
-        } break;
+        case GS_SETTINGS: draw_settings(); break;
 
         case GS_EXTRAS:
         {
