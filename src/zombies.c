@@ -87,6 +87,14 @@ int zombies_alive_count(void)
     return n;
 }
 
+int zombies_runner_count(void)
+{
+    int n=0;
+    for (int i=0;i<MAX_ZOMBIES;i++)
+        if (g_zombies[i].active && g_zombies[i].runner && g_zombies[i].state!=ZSTATE_DYING) n++;
+    return n;
+}
+
 int zombies_pending_count(void) { return s_to_spawn; }
 
 // pathtest support: position of the zombie in a given slot (false if gone)

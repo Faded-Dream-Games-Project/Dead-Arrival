@@ -241,3 +241,23 @@ void corpses_draw(void)
         if (Vector3DotProduct(look,relative)>-1.6f) draw_body(b);
     }
 }
+
+bool corpses_test(void)
+{
+    corpses_reset();
+    corpses_set_level(2);
+    Zombie sample={.pos={0,0,40},.state=ZSTATE_CHASE,.anim_t=1};
+    corpse_impact(&sample,(Vector3){0,1.66f,40},(Vector3){0,0,-1},true);
+    Ragdoll *b=&bodies[0];
+    if (!b->skinned || b->joint[HEAD].prev.z<=b->joint[HEAD].pos.z) return false;
+    for (int i=0;i<480;i++) corpses_update(PHYSICS_STEP);
+    if (!b->asleep || b->joint[HIPS].pos.y>.35f) return false;
+    for (int i=0;i<JOINT_COUNT;i++)
+    {
+        Vector3 p=b->joint[i].pos;
+        if (!isfinite(Vector3Length(p)) || p.y<radii[i]-.002f) return false;
+        if (fabsf(Vector3Distance(p,b->joint[parent[i]].pos)-b->length[i])>.05f) return false;
+    }
+    corpses_update(CLEANUP_TIME);
+    return !corpses_count();
+}

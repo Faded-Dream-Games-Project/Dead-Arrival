@@ -1625,6 +1625,14 @@ int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
 
+    if (argc >= 2 && !strcmp(argv[1],"--nighttest"))
+    {
+        g.autotest=true;
+        if (!game_boot(true)) return 2;
+        int result=regression_night();
+        game_shutdown();
+        return result;
+    }
     if (argc >= 2 && !strcmp(argv[1],"--timingtest")) return cli_timing();
     if (argc >= 2 && strcmp(argv[1], "--transfertest") == 0) return cli_transfertest();
     if (argc >= 2 && strcmp(argv[1], "--shifttest") == 0) return cli_shifttest();

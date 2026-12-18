@@ -37,6 +37,8 @@ jobs:
             name=$(basename "$m" .map)
             xvfb-run -a ./build/dead_arrival --reachtest "$name.map"
           done
+          xvfb-run -a ./build/dead_arrival --nighttest
+          xvfb-run -a ./build/dead_arrival --timingtest
           xvfb-run -a ./build/dead_arrival --transfertest
           xvfb-run -a ./build/dead_arrival --shifttest
           xvfb-run -a ./build/dead_arrival --snowtest

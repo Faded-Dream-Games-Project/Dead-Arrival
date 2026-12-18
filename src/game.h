@@ -611,6 +611,9 @@ void zombie_model_unload(void);
 bool zombie_model_draw(const Zombie *z, Color tint);
 Zombie *zombies_spawn(int barrier_or_spawn_idx, bool at_barrier);
 int  zombies_alive_count(void);
+int zombies_runner_count(void);
+bool corpses_test(void);
+int regression_night(void);
 int  zombies_pending_count(void);
 int  zombies_total_spawned(void);
 bool zombies_slot_pos(int slot, Vector3 *out);  // pathtest per-slot query
