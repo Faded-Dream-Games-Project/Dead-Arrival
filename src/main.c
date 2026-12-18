@@ -18,8 +18,10 @@ static void load_records(void)
     char line[256];
     while (fgets(line, sizeof(line), f))
     {
-        int normal, hard, start = 0;
-        if (sscanf(line, "%d %d %n", &normal, &hard, &start) != 2 || !start) continue;
+        int normal, hard, nightmare=0, start=0;
+        // Older saves have only two scores. Parse the name after the last column.
+        if (sscanf(line, "%d %d %d %n", &normal, &hard, &nightmare, &start) != 3 &&
+            sscanf(line, "%d %d %n", &normal, &hard, &start) != 2) continue;
         line[strcspn(line, "\r\n")] = 0;
         for (int i = 0; i < g.map_count; ++i)
         {
@@ -27,6 +29,8 @@ static void load_records(void)
             if (strcmp(e->file, line + start)) continue;
             e->best[0] = normal;
             e->best[1] = hard;
+            e->best[NIGHTMARE] = nightmare;
+            if (nightmare > g.best_round) g.best_round = nightmare;
             if (normal > g.best_round) g.best_round = normal;
             if (hard > g.best_round) g.best_round = hard;
         }
@@ -49,7 +53,7 @@ static void record_run(void)
     for (int i = 0; i < g.map_count; ++i)
     {
         const MapEntry *e = &g.map_entries[i];
-        fprintf(f, "%d %d %s\n", e->best[0], e->best[1], e->file);
+        fprintf(f, "%d %d %d %s\n", e->best[0], e->best[1], e->best[NIGHTMARE], e->file);
     }
     fclose(f);
 }
@@ -87,7 +91,8 @@ void game_start_map(const char *file)
     nav_build(&g.map);      // walkability grid for zombie pathfinding
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
-    hard_reset(g_settings.difficulty == 1);
+    hard_reset(g_settings.difficulty != NORMAL);
+    if (nightmare_mode()) player_perk_grant(PK_STAMS);
     ride_reset();
     winter_reset();
     g.round = 0;
@@ -1241,6 +1246,7 @@ static int cli_menu_shot(const char *screen, const char *outpng)
         g.state = GS_EXTRAS;
         crew_gallery_select(atoi(screen+7));
     }
+    else if (strcmp(screen, "difficulty") == 0) g.state = GS_DIFFICULTY;
     else if (strcmp(screen, "settings") == 0)  g.state = GS_SETTINGS;
     else if (strcmp(screen, "mapselect") == 0) g.state = GS_MAPSELECT;
     else                                        g.state = GS_MENU;

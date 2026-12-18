@@ -138,6 +138,18 @@ static inline void str_copy(char *dst, size_t dstlen, const char *src)
 // ---------------------------------------------------------------------------
 // Settings (settings.ini, portable next to the game)
 // ---------------------------------------------------------------------------
+enum Difficulty { NORMAL, HARD, NIGHTMARE, DIFFICULTY_COUNT };
+#define BLIZZARD_DENSITY  3600
+#define NIGHT_VISIBILITY  9.0f
+#define NIGHT_FIRST_RUNNERS  2
+#define NIGHT_RUNNERS_PER_ROUND  2
+#define NIGHT_SPAWN_CLEARANCE  6.0f
+
+bool nightmare_mode(void);
+bool blizzard_outside(void);
+int nightmare_runners(int round);
+bool nightmare_spawn_clear(Vector3 p);
+
 typedef struct Settings {
     float sensitivity;      // 0.5 .. 4.0
     float fov;              // 60 .. 100
@@ -147,7 +159,7 @@ typedef struct Settings {
     bool  fullscreen;
     bool  show_fps;
     int   bodies;           // 0 none .. 6 Your High (persistent corpses)
-    int   difficulty;       // 0 normal, 1 hard (Snow Drop hard mode)
+    int   difficulty;       // enum Difficulty
     int   key_shake;        // flashlight-shake key (rebindable)
     bool  snow;             // light snowfall on snow maps
 } Settings;
@@ -816,7 +828,7 @@ typedef enum {
 
 typedef struct MapEntry {
     char file[MAX_NAME], name[48], desc[128];
-    int best[2];
+    int best[DIFFICULTY_COUNT];
     Texture2D preview;
 } MapEntry;
 

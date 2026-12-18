@@ -116,6 +116,37 @@ bool zombies_slot_debug(int slot, Vector3 *out, int *state, float *stuck_t,
 // ---------------------------------------------------------------------------
 // Spawning
 // ---------------------------------------------------------------------------
+int nightmare_runners(int round)
+{
+    if (round < 1) return 0;
+    int count = NIGHT_FIRST_RUNNERS + (round-1)*NIGHT_RUNNERS_PER_ROUND;
+    return clampi(count,1,round_zombie_count(round));
+}
+
+// Test the whole emergence column against the horizontal view cone. This
+// stays conservative even when looking down or zooming out during a spawn.
+bool nightmare_spawn_clear(Vector3 p)
+{
+    Vector3 d=Vector3Subtract(p,g_player.pos);
+    float dist=v3_dist_xz(p,g_player.pos);
+    if (dist<NIGHT_SPAWN_CLEARANCE) return false;
+    float forward=-cosf(g_player.yaw)*d.x-sinf(g_player.yaw)*d.z;
+    float across=fabsf(sinf(g_player.yaw)*d.x-cosf(g_player.yaw)*d.z);
+    float aspect=(float)GetScreenWidth()/fmaxf(GetScreenHeight(),1);
+    float slope=tanf(fmaxf(g_camera.fovy,g_settings.fov)*DEG2RAD*.5f)*aspect;
+    float depth=forward*cosf(g_player.pitch)+d.y*sinf(g_player.pitch);
+    depth+=fabsf(sinf(g_player.pitch))*2.2f+.5f;
+    return depth<0 || across>depth*slope+.65f;
+}
+
+static bool runner_due(void)
+{
+    if (!nightmare_mode() || !s_total_this_round || !s_to_spawn) return false;
+    // Spread a guaranteed quota across the wave, starting with a runner.
+    int n=nightmare_runners(g.round);
+    return s_to_spawn*n/s_total_this_round != (s_to_spawn-1)*n/s_total_this_round;
+}
+
 Zombie *zombies_spawn(int idx, bool at_barrier)
 {
     for (int i = 0; i < MAX_ZOMBIES; i++)
@@ -127,7 +158,12 @@ Zombie *zombies_spawn(int idx, bool at_barrier)
         z->active = true;
         z->outfit = s_spawned_total++ % 4;
         bool runner = false;
-        z->speed = round_zombie_speed(g.round, &runner);
+        if (nightmare_mode() && g.round_active)
+        {
+            runner = runner_due();
+            z->speed = runner ? RUNNER_SPEED : fminf(1.9f+hard_zombie_speed_cap_add(), .9f+.06f*g.round);
+        }
+        else z->speed = round_zombie_speed(g.round, &runner);
         z->runner = runner;
         z->maxhp = round_zombie_hp(g.round);
         z->hp = z->maxhp;
@@ -179,6 +215,8 @@ void zombies_update_round(float dt)
             s_spawn_timer -= dt;
             if (s_spawn_timer <= 0 && zombies_alive_count() < ROUND_MAX_ACTIVE)
             {
+                bool fair = runner_due();
+                if (g_player.riding && fair) { s_spawn_timer=.25f; return; }
                 int pick = GetRandomValue(0, 0x7fffffff);
                 if (g.map.spawn_mode == SPAWN_BARRIERS)
                 {
@@ -203,6 +241,9 @@ void zombies_update_round(float dt)
                     int free_count = 0;
                     for (int i = 0; i < n; ++i)
                     {
+                        const Barrier *b=&g.map.barriers[cand[i]];
+                        Vector3 entry=Vector3Add(b->pos,Vector3Scale(barrier_outward(b),.75f));
+                        if (fair && (!nightmare_spawn_clear(entry) || !nightmare_spawn_clear(b->pos))) continue;
                         bool occupied = false;
                         for (int j = 0; j < MAX_ZOMBIES; ++j)
                         {
@@ -215,21 +256,31 @@ void zombies_update_round(float dt)
                     if (!free_count) { s_spawn_timer = .14f; return; }
                     zombies_spawn(cand[pick % free_count], true);
                 }
-                else if (g.map.junction || g.map.spawn_mode==SPAWN_GRAVES)
+                else if (fair || g.map.junction || g.map.spawn_mode==SPAWN_GRAVES)
                 {
                     // Choose local entrances on long maps. A distant grave
                     // beyond two walls can otherwise stall the first wave.
-                    int local[MAX_SPAWN_POINTS], n=0;
+                    int local[MAX_SPAWN_POINTS], n=0, safe[MAX_SPAWN_POINTS], count=0;
                     float radius=g.map.junction ? 32 : 20;
                     for (int i=0; i<g.map.spawn_count; ++i)
                     {
                         Vector3 p=g.map.spawns[i].pos;
+                        if (fair && !nightmare_spawn_clear(p)) continue;
+                        safe[count++]=i;
                         float distance=v3_dist_xz(p,g_player.pos);
                         if (distance>5 && distance<radius && fabsf(p.y-g_player.pos.y)<2.1f)
                             local[n++]=i;
                     }
                     if (g_player.riding) { s_spawn_timer=.3f; return; }
-                    zombies_spawn(n ? local[pick%n] : pick,false);
+                    // On the west edge of the trenches every authored entry
+                    // can be ahead. Only allow a fallback entirely beyond the
+                    // shader's absolute blackout, with room for a full body.
+                    if (!count && fair)
+                        for (int i=0; i<g.map.spawn_count; ++i)
+                            if (v3_dist_xz(g.map.spawns[i].pos,g_player.pos)>NIGHT_VISIBILITY+4)
+                                safe[count++]=i;
+                    if (!count) { s_spawn_timer=.2f; return; }
+                    zombies_spawn(n ? local[pick%n] : safe[pick%count],false);
                 }
                 else
                     zombies_spawn(pick, false);

@@ -19,6 +19,17 @@ static float s_charge = 100.0f;    // flashlight battery %
 static float s_flicker = 0.0f;    // seconds of flicker left
 static int s_shakes = 0;          // total shake presses (stats)
 
+bool nightmare_mode(void) { return s_hard && g_settings.difficulty == NIGHTMARE; }
+
+bool blizzard_outside(void)
+{
+    if (!nightmare_mode() || !g.map.outdoor || g_player.riding) return false;
+    Vector3 p = g_player.pos;
+    if (g.map.spawn_mode==SPAWN_GRAVES && fabsf(p.x)<5.3f && fabsf(p.z)<8.3f) return false;
+    return p.x>=g.map.out_min.x && p.x<=g.map.out_max.x &&
+           p.z>=g.map.out_min.z && p.z<=g.map.out_max.z;
+}
+
 bool hard_mode(void) { return s_hard; }
 float hard_glow(void) { return s_hard ? g_tun.hard_glow_strength : 0.0f; }
 float hardflash_charge(void) { return s_charge; }
@@ -120,7 +131,7 @@ float hard_darkness(void)
 // foreground and UI after compositing so walls never clip the hands.
 static RenderTexture2D view;
 static Shader lantern;
-static int u_lens, u_lamp, u_depth;
+static int u_lens, u_lamp, u_depth, u_storm;
 static bool failed;
 
 void scene_target_free(void)
@@ -153,6 +164,7 @@ bool scene_target_begin(void)
         rlDisableFramebuffer();
         if (!ready) { scene_target_free(); failed = true; return false; }
         lantern = LoadShader(NULL,ASSETS_DIR "/shaders/lantern.fs");
+        u_storm = GetShaderLocation(lantern,"storm");
         u_lens = GetShaderLocation(lantern,"lens");
         u_lamp = GetShaderLocation(lantern,"lamp");
         u_depth = GetShaderLocation(lantern,"depthMap");
@@ -172,7 +184,9 @@ void scene_target_end(void)
                         (float)rlGetCullDistanceNear(),(float)rlGetCullDistanceFar()};
         Vector3 info = {hard_darkness(),hardflash_brightness(),
                         s_flicker>0 ? .032f*sinf(s_flicker*29.f) : 0};
+        Vector2 storm = {nightmare_mode() ? NIGHT_VISIBILITY : 0, blizzard_outside() ? 1 : 0};
         BeginShaderMode(lantern);
+        SetShaderValue(lantern,u_storm,&storm,SHADER_UNIFORM_VEC2);
         SetShaderValue(lantern,u_lens,&lens,SHADER_UNIFORM_VEC4);
         SetShaderValue(lantern,u_lamp,&info,SHADER_UNIFORM_VEC3);
         SetShaderValueTexture(lantern,u_depth,view.depth);

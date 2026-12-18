@@ -209,5 +209,5 @@ void assets_wind(bool outside)
         if (IsSoundPlaying(*wind)) StopSound(*wind);
         return;
     }
-    if (!IsSoundPlaying(*wind)) sfx_play("winter_wind", .31f, 1.0f);
+    if (!IsSoundPlaying(*wind)) sfx_play("winter_wind", nightmare_mode() ? .66f : .31f, nightmare_mode() ? 1.18f : 1.0f);
 }

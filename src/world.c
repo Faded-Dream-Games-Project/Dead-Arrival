@@ -652,6 +652,28 @@ static void snow_init(void)
 
 static void snow_update_draw(float dt)
 {
+    if (nightmare_mode())
+    {
+        if (!blizzard_outside()) return;
+        // A periodic, wind-swept volume. Stable hashes keep weather out of
+        // the encounter RNG. Depth testing hides streaks behind buildings.
+        static float time;
+        if (g.state==GS_PLAYING) time+=dt;
+        float gust=9*time+1.6f*sinf(time*1.7f);
+        for (unsigned i=1; i<=BLIZZARD_DENSITY; ++i)
+        {
+            unsigned seed=i*2654435761u;
+            float x=fmodf((seed&1023)*.016f+gust,16)-8;
+            float y=fmodf(((seed>>10)&1023)*.008f+time*(2.5f+.31f*(i%7)),8);
+            float z=((seed>>20)&1023)*.015625f-8;
+            Vector3 p=Vector3Add(g_player.pos,(Vector3){x,6-y,z+.4f*sinf(time+x)});
+            if (p.y<g_player.pos.y-.2f) continue;
+            Color c={183,217,249,(unsigned char)(105+i%130)};
+            DrawLine3D(p,Vector3Add(p,(Vector3){.12f+.023f*(i%6),-.062f,.02f}),c);
+            if (!(i%5)) DrawCube(p,.043f,.025f,.03f,c);
+        }
+        return;
+    }
     if (!g.map.snow || !g_settings.snow) return;
     if (!s_flakes_init) snow_init();
 

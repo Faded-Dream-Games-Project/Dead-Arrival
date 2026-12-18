@@ -151,8 +151,9 @@ void ui_update(void)
     // menu music lifecycle (not while playing, dead or paused)
     bool in_menu = (g.state != GS_PLAYING && g.state != GS_DEAD && g.state != GS_PAUSED);
     assets_menu_music(in_menu);
-    assets_wind(g.state == GS_PLAYING && g.map_loaded && g.map.snow &&
-                !(g.map.has_train && g_player.pos.y < -1));
+    assets_wind(g.state == GS_PLAYING && g.map_loaded &&
+                (nightmare_mode() ? blizzard_outside() :
+                 g.map.snow && !(g.map.has_train && g_player.pos.y < -1)));
     if (in_menu) assets_menu_music_update();
 
     switch (g.state)
@@ -192,11 +193,11 @@ void ui_update(void)
 
         case GS_DIFFICULTY:
         {
-            menu_nav(3);
+            menu_nav(DIFFICULTY_COUNT+1);
             if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; s_focus = 0; break; }
             if (ui_key_enter())
             {
-                if (s_focus < 2)
+                if (s_focus < DIFFICULTY_COUNT)
                 {
                     g_settings.difficulty = s_focus;
                     settings_save(&g_settings);
@@ -434,7 +435,7 @@ void ui_draw(void)
             MapEntry *e = g.map_count ? &g.map_entries[idx] : NULL;
             menu_scene(e ? e->preview : portrait,false);
             int x = W/16;
-            winter_tag(x,H/9,g_settings.difficulty ? "HARD" : "NORMAL");
+            winter_tag(x,H/9,g_settings.difficulty==NIGHTMARE ? "NIGHTMARE" : g_settings.difficulty ? "HARD" : "NORMAL");
             DrawText("SELECT MAP",x,H/9+36,41,RAYWHITE);
             if (!e) DrawText("No maps found in assets/maps/",x,H/2,21,frost);
             int shown = clampi((H-330)/54,1,g.map_count ? g.map_count : 1);
@@ -468,13 +469,13 @@ void ui_draw(void)
             draw_centered_text("the choice is saved for your next runs too",
                                92, 16, (Color){ 150, 150, 156, 255 });
 
-            Rectangle r = { W / 2.0f - 160, H / 2 - 40.0f, 320, 46 };
-            const char *items[3] = { "NORMAL", "HARD", "BACK" };
-            for (int i = 0; i < 3; i++)
+            Rectangle r = { W / 2.0f - 160, H / 2 - 106.0f, 320, 46 };
+            const char *items[] = { "NORMAL", "HARD", "NIGHTMARE", "BACK" };
+            for (int i = 0; i <= DIFFICULTY_COUNT; i++)
             {
-                if (ui_button(items[i], r, true, i, 3))
+                if (ui_button(items[i], r, true, i, DIFFICULTY_COUNT+1))
                 {
-                    if (i < 2)
+                    if (i < DIFFICULTY_COUNT)
                     {
                         g_settings.difficulty = i;
                         settings_save(&g_settings);
@@ -486,13 +487,13 @@ void ui_draw(void)
                 r.y += 56;
             }
 
-            if (g_settings.difficulty == 1)
-                draw_centered_text("HARD: tougher zombies, runners from round 1, "
-                                   "pitch-black night - your flashlight is the only light",
-                                   H / 2 + 140, 16, (Color){ 255, 120, 90, 255 });
-            else
-                draw_centered_text("NORMAL: the classic carnage",
-                                   H / 2 + 140, 16, (Color){ 150, 150, 156, 255 });
+            const char *notes[] = {
+                "Classic rounds. Runners join from round 10.",
+                "Tougher zombies and a battery-powered light in total darkness.",
+                "Start with Stams I. Outrun the first wave in a blizzard."
+            };
+            if (s_focus >= 0 && s_focus < DIFFICULTY_COUNT)
+                draw_centered_text(notes[s_focus],H/2+142,18,s_focus==NIGHTMARE ? frost : ember);
         } break;
 
         case GS_SETTINGS:
