@@ -89,6 +89,7 @@ void game_start_map(const char *file)
     corpses_reset();
     corpses_set_level(g_settings.bodies<0 ? g_tun.bodies_default_level : g_settings.bodies);
     nav_build(&g.map);      // walkability grid for zombie pathfinding
+    simulation_reset();
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
     hard_reset(g_settings.difficulty != NORMAL);
@@ -329,10 +330,10 @@ static bool game_boot(bool hidden)
     g_camera.target = (Vector3){ 0, PLAYER_EYE, -1 };
 
     if (hidden) SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    if (g_settings.fullscreen && !hidden) SetConfigFlags(FLAG_FULLSCREEN_MODE);
+    if (!hidden && g_settings.vsync) SetConfigFlags(FLAG_VSYNC_HINT);
 
     InitWindow(1280, 720, APP_NAME " (" APP_VERSION ")");
-    SetTargetFPS(hidden ? 0 : 60);
+    display_init(hidden);
     SetTraceLogLevel(LOG_INFO);
 
     // raylib binds ESC to WindowShouldClose() by default, which would kill the
@@ -1556,10 +1557,66 @@ static int cli_snowtest(void)
     return ok ? 0 : 1;
 }
 
+// --timingtest runs a real-time pursuit with a hidden swap chain. Only
+// clear between ticks so fill rate does not cap the high-rate samples.
+static int cli_timing(void)
+{
+    g.autotest=true;
+    if (!game_boot(true)) return 2;
+    const int rates[]={60,144,320,0};
+    float reference_player=0,reference_runner=0;
+    int failures=0;
+    g_settings.difficulty=NIGHTMARE;
+    SetMasterVolume(0);
+    for (int i=0;i<4;i++)
+    {
+        game_start_map("frozen_railroad.map");
+        if (!g.map_loaded) { game_shutdown(); return 2; }
+        g.round_break_t=999;
+        g.autotest=false;
+        g_player.on_ground=true;
+        controls.forward=1;
+        controls.sprint=true;
+        g_player.vel.z=-player_sprint_speed();
+        Zombie *z=zombies_spawn(0,false);
+        if (!z) { g.autotest=true; game_shutdown(); return 2; }
+        z->runner=true;
+        z->state=ZSTATE_CHASE;
+        z->speed=RUNNER_SPEED;
+        z->pos=(Vector3){0,0,50};
+        Vector3 p0=g_player.pos,z0=z->pos;
+        SetTargetFPS(rates[i]);
+        for (int j=0;j<3;j++) { BeginDrawing(); ClearBackground(BLACK); EndDrawing(); }
+        double time=0;
+        int frames=0;
+        while (time<2)
+        {
+            BeginDrawing();
+            ClearBackground(BLACK);
+            EndDrawing();
+            double dt=fmin(2-time,GetFrameTime());
+            simulation_advance(dt);
+            time+=dt;
+            frames++;
+        }
+        g.autotest=true;
+        float player=v3_dist_xz(p0,g_player.pos)*.5f,runner=v3_dist_xz(z0,z->pos)*.5f;
+        printf("TIMING cap=%s measured=%.1f fps player=%.6f runner=%.6f m/s\n",
+               rates[i] ? TextFormat("%d",rates[i]) : "Unlimited",frames/time,player,runner);
+        if (!i) { reference_player=player; reference_runner=runner; }
+        if (player!=reference_player || runner!=reference_runner ||
+            fabsf(player-player_sprint_speed())>.001f || fabsf(runner-RUNNER_SPEED)>.001f) failures++;
+    }
+    game_shutdown();
+    printf("TIMING RESULT: %s\n",failures ? "FAIL" : "PASS");
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
 
+    if (argc >= 2 && !strcmp(argv[1],"--timingtest")) return cli_timing();
     if (argc >= 2 && strcmp(argv[1], "--transfertest") == 0) return cli_transfertest();
     if (argc >= 2 && strcmp(argv[1], "--shifttest") == 0) return cli_shifttest();
     if (argc >= 2 && strcmp(argv[1], "--snowtest") == 0) return cli_snowtest();
@@ -1627,12 +1684,19 @@ int main(int argc, char **argv)
         float dt = GetFrameTime();
         if (dt > 0.05f) dt = 0.05f;      // clamp huge hitches
         g.frame_time = dt;
-        g.time += dt;
-
         // update: UI first (ESC/pause handling + menu input), then gameplay
         // only while actually playing (ui_update may switch out of GS_PLAYING)
         ui_update();
-        if (g.state == GS_PLAYING) game_update_playing(dt);
+        if (g.state == GS_PLAYING)
+        {
+            simulation_sample();
+            simulation_advance(dt);
+        }
+        else
+        {
+            simulation_reset();
+            if (g.state!=GS_PAUSED) g.time+=dt;
+        }
 
         // draw
         BeginDrawing();

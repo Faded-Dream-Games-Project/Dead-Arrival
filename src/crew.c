@@ -250,7 +250,7 @@ bool crew_hands(int idx,float dt)
     const WeaponSlot *s=&g_player.slots[g_player.cur_slot];
     const WeaponDef *def=weapons_get(idx);
     bool compact=def->cls==WCLASS_PISTOL;
-    blend=lerpf(blend,g_player.ads ? 1:0,clampf(dt*14,0,1));
+    blend=lerpf(blend,g_player.ads ? 1:0,1-expf(-dt*14));
     float dip=clampf(s->switch_t/.35f,0,1);
     ReloadPose cycle=s->reload_t>0 ? reload_pose(s) : (ReloadPose){0};
     float conceal=0;
@@ -303,14 +303,14 @@ void crew_gallery_select(int index)
 // Navigation and labels use the same rectangles for drawing and hit testing.
 static Rectangle gallery_button(int which)
 {
-    float w=GetScreenWidth(), h=GetScreenHeight(), margin=(int)w/16;
+    float w=ui_width(), h=ui_height(), margin=(int)w/16;
     if (!which) return (Rectangle){w-margin-121,h-76,121,48};
     return (Rectangle){which<0 ? margin : w-margin-54,h*.47f-27,54,54};
 }
 
 static bool hovered(int which)
 {
-    return CheckCollisionPointRec(GetMousePosition(),gallery_button(which));
+    return CheckCollisionPointRec(ui_mouse(),gallery_button(which));
 }
 
 void crew_gallery_update(void)
@@ -335,7 +335,7 @@ void crew_gallery_update(void)
 void crew_gallery_draw(void)
 {
     ClearBackground(BLACK);
-    int w=GetScreenWidth(),h=GetScreenHeight();
+    int w=ui_width(),h=ui_height();
     DrawRectangleGradientV(0,0,w,h,(Color){23,36,45,255},(Color){5,11,16,255});
     int x=w/16;
     Color rust={245,139,77,255}, white={221,229,226,255}, dim={144,165,176,255};
@@ -343,6 +343,7 @@ void crew_gallery_draw(void)
     DrawText(TextFormat("%02d   /   %02d",selected+1,kit.count+1),w-x-128,54,20,dim);
     DrawLine(x,90,w-x,90,(Color){81,96,98,160});
     Camera3D camera={{0,1.24f,3.8f},{0,.872f,0},{0,1,0},37,CAMERA_PERSPECTIVE};
+    EndMode2D();
     BeginMode3D(camera);
     lighting(camera.position,1.09f);
     if (!selected)
@@ -359,6 +360,7 @@ void crew_gallery_draw(void)
         display_item(selected-1,(Vector3){0,.922f,0},spin,fminf(2.42f,1.44f/fmaxf(.1f,ratio)));
     }
     EndMode3D();
+    ui_begin();
     DrawText(selected ? "EQUIPMENT" : "SURVIVOR",x,h-156,16,rust);
     DrawText(selected ? weapons_get(selected-1)->name : "The Warden",x,h-127,32,white);
     for (int side=-1; side<=1; side+=2)

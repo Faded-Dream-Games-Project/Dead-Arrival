@@ -203,7 +203,7 @@ void ride_hud(void)
         snprintf(label,sizeof(label),"%s    /    Next service to %s in %ds",names[near],names[next],(int)ceilf(eta));
     }
     Color tone=(next==1 || (!next && stop(0)==1)) ? (Color){255,178,78,255} : (Color){116,222,247,255};
-    int width=MeasureText(label,18)+42, x=(GetScreenWidth()-width)/2, y=GetScreenHeight()-191;
+    int width=MeasureText(label,18)+42, x=(ui_width()-width)/2, y=ui_height()-191;
     DrawRectangle(x,y,width,34,(Color){5,14,20,225});
     DrawRectangle(x,y,5,34,tone);
     DrawText(label,x+21,y+8,18,tone);

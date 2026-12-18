@@ -156,7 +156,8 @@ typedef struct Settings {
     bool  invert_y;
     float volume_master;    // 0..1
     float volume_sfx;       // 0..1
-    bool  fullscreen;
+    int   width, height, window_mode, fps_cap;
+    bool  vsync;
     bool  show_fps;
     int   bodies;           // 0 none .. 6 Your High (persistent corpses)
     int   difficulty;       // enum Difficulty
@@ -164,6 +165,20 @@ typedef struct Settings {
     bool  snow;             // light snowfall on snow maps
 } Settings;
 
+enum WindowMode { WINDOWED, BORDERLESS, FULLSCREEN };
+typedef enum DisplayOption {
+    DISPLAY_RESOLUTION, DISPLAY_MODE, DISPLAY_VSYNC, DISPLAY_CAP
+} DisplayOption;
+void display_defaults(Settings *s);
+int display_cap_index(int cap);
+void display_init(bool hidden);
+void display_adjust(DisplayOption option,int dir);
+const char *display_value(DisplayOption option);
+float ui_scale(void);
+int ui_width(void);
+int ui_height(void);
+Vector2 ui_mouse(void);
+void ui_begin(void);
 void settings_load(Settings *s);
 void settings_save(const Settings *s);
 
@@ -911,6 +926,18 @@ void ui_point_popup(Vector3 world_pos, int amount);
 // game flow helpers (main.c)
 void game_start_map(const char *file);
 void game_end_to_menu(void);
+#define INPUT_KEYS 512
+typedef struct GameInput {
+    bool pressed[INPUT_KEYS];
+    bool sprint, aim, fire, clicked;
+    float forward, strafe;
+    Vector2 look;
+} GameInput;
+extern GameInput controls;
+bool game_pressed(int key);
+void simulation_reset(void);
+void simulation_sample(void);
+void simulation_advance(double dt);
 void game_update_playing(float dt);
 void game_draw_playing(void);
 const char *game_asset_path(char *out, int outlen, const char *fmt, ...);

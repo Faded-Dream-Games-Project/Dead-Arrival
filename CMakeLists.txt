@@ -34,6 +34,11 @@ file(GLOB_RECURSE DA_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*
 add_executable(dead_arrival ${DA_SOURCES})
 target_include_directories(dead_arrival PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+if(DEFINED raylib_SOURCE_DIR AND NOT BUILD_SHARED_LIBS AND EXISTS "${raylib_SOURCE_DIR}/src/external/glfw/include/GLFW/glfw3.h")
+    target_include_directories(dead_arrival PRIVATE ${raylib_SOURCE_DIR}/src/external/glfw/include)
+    target_compile_definitions(dead_arrival PRIVATE DA_GLFW_MODES)
+endif()
+
 if(MSVC)
     target_compile_options(dead_arrival PRIVATE /W4)
 else()

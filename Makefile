@@ -74,7 +74,7 @@ else ifeq ($(RAYLIB_MODE),system-header)
     $(info == raylib: system install $(RL_VER) at $(RL_PREFIX))
 else
     RAYLIB_MODE   := bundled
-    RAYLIB_CFLAGS := -I$(RAYLIB_PATH)/src
+    RAYLIB_CFLAGS := -I$(RAYLIB_PATH)/src -DDA_GLFW_MODES -I$(RAYLIB_PATH)/src/external/glfw/include
     RAYLIB_LINK   := $(RAYLIB_PATH)/src/libraylib.a
     $(info == raylib: bundled copy at $(RAYLIB_PATH) - run 'make deps' to fetch raylib $(RAYLIB_TAG))
 endif

@@ -92,13 +92,13 @@ void hard_update(float dt)
     if (!s_hard) return;
 
     // battery drains, brightness floor keeps a dying ember of visibility
-    if (IsKeyPressed(hardflash_key()) && !player_is_down())
+    if (game_pressed(hardflash_key()) && !player_is_down())
         hardflash_toggle();
     if (s_on) s_charge = fmaxf(0.0f, s_charge - g_tun.flash_drain * dt);
     if (s_flicker > 0) s_flicker -= dt;
 
     // shake to recharge (rebindable, default T from settings.ini)
-    if (IsKeyPressed((KeyboardKey)g_settings.key_shake) && !player_is_down())
+    if (game_pressed((KeyboardKey)g_settings.key_shake) && !player_is_down())
         shake_press();
 }
 

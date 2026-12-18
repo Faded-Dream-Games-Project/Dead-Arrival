@@ -83,7 +83,7 @@ void settings_load(Settings *s)
     s->invert_y     = false;
     s->volume_master= 0.9f;
     s->volume_sfx   = 1.0f;
-    s->fullscreen   = false;
+    display_defaults(s);
     s->show_fps     = false;
     s->bodies       = -1;         // -> g_tun.bodies_default_level when applied
     s->difficulty   = 0;          // normal
@@ -95,6 +95,8 @@ void settings_load(Settings *s)
     FILE *f = fopen(path, "rb");
     if (!f) return;
 
+    unsigned fields=0;
+    bool valid=true;
     char section[64] = "", key[64], value[192];
     int r;
     while ((r = cfg_read(f, section, sizeof(section), key, sizeof(key),
@@ -106,14 +108,32 @@ void settings_load(Settings *s)
         else if (strcmp(key, "invert_y") == 0)      s->invert_y     = cfg_bool(value);
         else if (strcmp(key, "volume_master") == 0) s->volume_master= clampf(strtof(value, NULL), 0.0f, 1.0f);
         else if (strcmp(key, "volume_sfx") == 0)    s->volume_sfx   = clampf(strtof(value, NULL), 0.0f, 1.0f);
-        else if (strcmp(key, "fullscreen") == 0)    s->fullscreen   = cfg_bool(value);
+        else if (!strcmp(key,"width") || !strcmp(key,"height") || !strcmp(key,"window_mode") ||
+                 !strcmp(key,"fps_cap") || !strcmp(key,"vsync"))
+        {
+            char *end;
+            long number=strtol(value,&end,10);
+            if (end==value || *end || number<0 || number>65535) { valid=false; continue; }
+            int v=(int)number;
+            if (!strcmp(key,"width")) { s->width=v; fields|=1; }
+            else if (!strcmp(key,"height")) { s->height=v; fields|=2; }
+            else if (!strcmp(key,"window_mode")) { s->window_mode=v; fields|=4; }
+            else if (!strcmp(key,"fps_cap")) { s->fps_cap=v; fields|=8; }
+            else { s->vsync=(v==1); fields|=16; if (v>1) valid=false; }
+        }
+        else if (!strcmp(key,"fullscreen")) s->window_mode=cfg_bool(value) ? FULLSCREEN : WINDOWED;
         else if (strcmp(key, "show_fps") == 0)      s->show_fps     = cfg_bool(value);
-        else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), 0, 6);
+        else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), -1, 6);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), NORMAL, NIGHTMARE);
         else if (strcmp(key, "key_shake") == 0)     s->key_shake    = atoi(value);
         else if (strcmp(key, "snow") == 0)           s->snow         = cfg_bool(value);
     }
     fclose(f);
+    // Accept the old fullscreen-only format. Reject a partial or malformed
+    // display block as one unit without losing key bindings or audio.
+    if (!valid || (fields && fields!=31) || s->width<320 || s->height<200 ||
+        s->window_mode>FULLSCREEN || display_cap_index(s->fps_cap)<0)
+        display_defaults(s);
 }
 
 void settings_save(const Settings *s)
@@ -132,7 +152,9 @@ void settings_save(const Settings *s)
     fprintf(f, "invert_y = %d\n",       s->invert_y ? 1 : 0);
     fprintf(f, "volume_master = %.2f\n", s->volume_master);
     fprintf(f, "volume_sfx = %.2f\n",    s->volume_sfx);
-    fprintf(f, "fullscreen = %d\n",      s->fullscreen ? 1 : 0);
+    fprintf(f, "width = %d\nheight = %d\n",s->width,s->height);
+    fprintf(f, "window_mode = %d\nfps_cap = %d\nvsync = %d\n",
+            s->window_mode,s->fps_cap,s->vsync);
     fprintf(f, "show_fps = %d\n",        s->show_fps ? 1 : 0);
     fprintf(f, "bodies = %d\n",          s->bodies);
     fprintf(f, "difficulty = %d\n",      s->difficulty);

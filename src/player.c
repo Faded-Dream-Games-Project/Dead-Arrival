@@ -89,11 +89,9 @@ static void player_move(float dt)
     }
     else
     {
-        if (IsKeyDown(KEY_W)) fwd += 1;
-        if (IsKeyDown(KEY_S)) fwd -= 1;
-        if (IsKeyDown(KEY_D)) strafe += 1;
-        if (IsKeyDown(KEY_A)) strafe -= 1;
-        sprint = IsKeyDown(KEY_LEFT_SHIFT) && fwd > 0 && !g_player.ads;
+        fwd=controls.forward;
+        strafe=controls.strafe;
+        sprint=controls.sprint && fwd>0 && !g_player.ads;
     }
     g_player.sprinting=sprint;
     float speed = player_move_speed(sprint);
@@ -112,7 +110,7 @@ static void player_move(float dt)
     g_player.vel.x = lerpf(g_player.vel.x, wish.x * speed, clampf(accel * dt, 0, 1));
     g_player.vel.z = lerpf(g_player.vel.z, wish.z * speed, clampf(accel * dt, 0, 1));
 
-    if (!g.autotest && IsKeyPressed(KEY_SPACE) && g_player.on_ground)
+    if (!g.autotest && game_pressed(KEY_SPACE) && g_player.on_ground)
         g_player.vel.y = PLAYER_JUMP_SPEED;
     g_player.vel.y -= PLAYER_GRAVITY * dt;
 
@@ -1068,7 +1066,7 @@ void player_update(float dt, bool input_enabled)
     // Mouse up (md.y < 0) increases pitch -> looks up (standard, non-inverted).
     if (input_enabled && !g.autotest)
     {
-        Vector2 md = GetMouseDelta();
+        Vector2 md = controls.look;
         float sens = 0.0022f * g_settings.sensitivity;
         g_player.yaw   += md.x * sens;
         g_player.pitch -= md.y * sens * (g_settings.invert_y ? -1.0f : 1.0f);
@@ -1082,6 +1080,7 @@ void player_update(float dt, bool input_enabled)
     }
     g_player.recoil = lerpf(g_player.recoil, 0, clampf(dt * 6.0f, 0, 1));
 
+    if (input_enabled && !g.autotest) g_player.ads=controls.aim && !g_player.drink_t;
     // ---- move ----
     if (g_player.riding) g_player.vel = (Vector3){0};
     else if (g.autotest && !g.pathtest)
@@ -1163,8 +1162,8 @@ void player_update(float dt, bool input_enabled)
     if (input_enabled && !g.autotest && !g_player.drink_t)
     {
         for (int i=0;i<g_player.slot_count;i++)
-            if (IsKeyPressed(KEY_ONE+i)) player_switch_slot(i);
-        if (IsKeyPressed(KEY_Q))
+            if (game_pressed(KEY_ONE+i)) player_switch_slot(i);
+        if (game_pressed(KEY_Q))
             for (int i=1;i<g_player.slot_count;i++)
             {
                 int next=(g_player.cur_slot+i)%g_player.slot_count;
@@ -1210,15 +1209,15 @@ void player_update(float dt, bool input_enabled)
         return;
     }
 
-    g_player.ads = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+
 
     const WeaponDef *def = weapons_get(g_player.slots[g_player.cur_slot].def);
     if (def)
     {
-        if (def->is_auto && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) player_fire_current();
+        if (def->is_auto && (controls.fire || controls.clicked)) player_fire_current();
         else
         {
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) fire_pressed_edge = true;
+            if (controls.clicked) fire_pressed_edge = true;
             if (fire_pressed_edge)
             {
                 player_fire_current();
@@ -1227,10 +1226,10 @@ void player_update(float dt, bool input_enabled)
         }
     }
 
-    if (IsKeyPressed(KEY_R)) player_reload_current();
-    if (IsKeyPressed(KEY_V) || IsKeyPressed(KEY_F3)) player_knife();
-    if (IsKeyPressed(KEY_F) || IsKeyPressed(KEY_E)) player_try_interact();
-    if (IsKeyPressed(KEY_G)) player_throw_grenade();
+    if (game_pressed(KEY_R)) player_reload_current();
+    if (game_pressed(KEY_V) || game_pressed(KEY_F3)) player_knife();
+    if (game_pressed(KEY_F) || game_pressed(KEY_E)) player_try_interact();
+    if (game_pressed(KEY_G)) player_throw_grenade();
 
     player_update_camera(dt);
 }

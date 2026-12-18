@@ -15,7 +15,7 @@ static Popup s_popups[MAX_POPUPS];
 
 void ui_point_popup(Vector3 world_pos, int amount)
 {
-    Vector2 s = GetWorldToScreen(world_pos, g_camera);
+    Vector2 s = Vector2Scale(GetWorldToScreen(world_pos,g_camera),1/ui_scale());
     for (int i = 0; i < MAX_POPUPS; i++)
     {
         if (s_popups[i].t > 0) continue;
@@ -32,7 +32,7 @@ void ui_point_popup(Vector3 world_pos, int amount)
 static bool ui_button(const char *label, Rectangle r, bool enabled, int idx, int total)
 {
     (void)total;
-    Vector2 m = GetMousePosition();
+    Vector2 m = ui_mouse();
     bool hover = CheckCollisionPointRec(m, r) && enabled;
     if (hover && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
 
@@ -66,12 +66,11 @@ static void menu_nav(int total)
 }
 
 // ---------------------------------------------------------------------------
-// Settings helpers (rows: 0 sens, 1 fov, 2 master vol, 3 sfx vol,
-// 4 invert Y, 5 show fps, 6 fullscreen, 7 back)
-// ---------------------------------------------------------------------------
-enum { SET_ROW_SENS = 0, SET_ROW_FOV, SET_ROW_MASTER, SET_ROW_SFX,
-       SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_FULLSCREEN, SET_ROW_BODIES,
-       SET_ROW_SNOW, SET_ROW_BACK, SET_ROWS };
+// Settings helpers
+enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_MASTER, SET_ROW_SFX,
+       SET_ROW_INVERT, SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_SNOW,
+       SET_ROW_RESOLUTION, SET_ROW_MODE, SET_ROW_VSYNC, SET_ROW_CAP,
+       SET_ROW_BACK, SET_ROWS };
 
 static const char *bodies_level_name(int lvl)
 {
@@ -86,12 +85,6 @@ static const char *bodies_level_name(int lvl)
         case 6: return "YOUR HIGH";
         default: return "YOUR HIGH";
     }
-}
-
-static void settings_apply_fullscreen(void)
-{
-    if (!IsWindowReady()) return;
-    if (g_settings.fullscreen != IsWindowFullscreen()) ToggleFullscreen();
 }
 
 static void settings_adjust(int row, int dir)
@@ -123,13 +116,10 @@ static void settings_adjust(int row, int dir)
                 corpses_set_level(b);
             }
             break;
-        case SET_ROW_FULLSCREEN:
-            if (dir != 0)
-            {
-                g_settings.fullscreen = !g_settings.fullscreen;
-                settings_apply_fullscreen();
-            }
-            break;
+        case SET_ROW_RESOLUTION: display_adjust(DISPLAY_RESOLUTION,dir); break;
+        case SET_ROW_MODE: display_adjust(DISPLAY_MODE,dir); break;
+        case SET_ROW_VSYNC: display_adjust(DISPLAY_VSYNC,dir); break;
+        case SET_ROW_CAP: display_adjust(DISPLAY_CAP,dir); break;
         case SET_ROW_SNOW:       if (dir != 0) g_settings.snow = !g_settings.snow; break;
         default: break;
     }
@@ -283,7 +273,7 @@ void ui_update(void)
 static void draw_centered_text(const char *txt, int y, int size, Color c)
 {
     int tw = MeasureText(txt, size);
-    DrawText(txt, GetScreenWidth() / 2 - tw / 2, y, size, c);
+    DrawText(txt, ui_width() / 2 - tw / 2, y, size, c);
 }
 
 static Texture2D portrait, title;
@@ -328,7 +318,7 @@ void ui_unload(void)
 
 static void menu_scene(Texture2D photo, bool home)
 {
-    int w = GetScreenWidth(), h = GetScreenHeight();
+    int w = ui_width(), h = ui_height();
     Color ink = { 7, 13, 17, 255 };
     DrawRectangle(0,0,w,h,ink);
     if (photo.id)
@@ -356,13 +346,13 @@ static void menu_scene(Texture2D photo, bool home)
 static void draw_menu_background(void)
 {
     menu_scene(portrait,true);
-    DrawRectangle(0,0,GetScreenWidth(),GetScreenHeight(),(Color){5,11,15,194});
+    DrawRectangle(0,0,ui_width(),ui_height(),(Color){5,11,15,194});
 }
 
 static bool menu_row(const char *label, int idx, int x, int y, int w)
 {
     Rectangle r = {x,y,w,46};
-    bool over = CheckCollisionPointRec(GetMousePosition(),r);
+    bool over = CheckCollisionPointRec(ui_mouse(),r);
     if (over && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
     bool chosen = s_focus == idx;
     if (chosen)
@@ -394,9 +384,17 @@ static void menu_open(int idx)
 // ---------------------------------------------------------------------------
 // Draw
 // ---------------------------------------------------------------------------
+static void draw_overlay(void);
 void ui_draw(void)
 {
-    int W = GetScreenWidth(), H = GetScreenHeight();
+    ui_begin();
+    draw_overlay();
+    EndMode2D();
+}
+
+static void draw_overlay(void)
+{
+    int W = ui_width(), H = ui_height();
     char buf[128];
 
     switch (g.state)
@@ -418,7 +416,7 @@ void ui_draw(void)
             winter_tag(x,y-38,"SNOW DROP");
             if (title.id)
                 DrawTexturePro(title, (Rectangle){0,0,title.width,title.height},
-                    (Rectangle){x,y,W*.492f,W*.492f*title.height/title.width},
+                    (Rectangle){x,y,fminf(W*.492f,640),fminf(W*.492f,640)*title.height/title.width},
                     (Vector2){0},0,WHITE);
             else DrawText("DEAD ARRIVAL",x,y,58,RAYWHITE);
             const char *items[] = {"SINGLE PLAYER","SETTINGS","MODEL GALLERY","QUIT"};
@@ -508,19 +506,17 @@ void ui_draw(void)
             snprintf(rows[SET_ROW_SFX], 64, "SFX volume          < %d%% >", (int)(g_settings.volume_sfx * 100));
             snprintf(rows[SET_ROW_INVERT], 64, "Invert mouse Y      < %s >", g_settings.invert_y ? "ON" : "OFF");
             snprintf(rows[SET_ROW_FPS], 64, "Show FPS            < %s >", g_settings.show_fps ? "ON" : "OFF");
-            snprintf(rows[SET_ROW_FULLSCREEN], 64, "Fullscreen          < %s >", g_settings.fullscreen ? "ON" : "OFF");
+            for (int i=0;i<4;i++)
             {
-                int bl = g_settings.bodies >= 0 ? g_settings.bodies : corpses_level();
-                snprintf(rows[SET_ROW_BODIES], 64, "Bodies              < %s >", bodies_level_name(bl));
-                if (bl >= 5)
-                    draw_centered_text("WARNING: this will slowly kill your FPS",
-                                       470, 16, (Color){ 255, 120, 90, 255 });
+                const char *labels[]={"Resolution","Display mode","VSync","FPS cap"};
+                snprintf(rows[SET_ROW_RESOLUTION+i],64,"%s     < %s >",labels[i],display_value((DisplayOption)i));
             }
+            snprintf(rows[SET_ROW_BODIES],64,"Bodies    < %s >",bodies_level_name(corpses_level()));
             snprintf(rows[SET_ROW_SNOW], 64, "Snowfall            < %s >", g_settings.snow ? "ON" : "OFF");
             snprintf(rows[SET_ROW_BACK], 64, "BACK  (settings save automatically)");
 
-            Vector2 m = GetMousePosition();
-            int y = 130;
+            Vector2 m = ui_mouse();
+            int y = 110;
             for (int i = 0; i < SET_ROWS; i++)
             {
                 Rectangle row = { W / 2.0f - 300, (float)y - 6, 600, 34 };
@@ -535,11 +531,11 @@ void ui_draw(void)
                         settings_adjust(i, left ? -1 : +1);
                     }
                 }
-                bool hi = (s_focus == i);
+                bool hi = (s_focus == i) && !(i==SET_ROW_CAP && g_settings.vsync);
                 if (hi) DrawRectangleRec(row, (Color){ 40, 16, 16, 200 });
                 Color c = hi ? (Color){ 255, 120, 90, 255 } : (Color){ 190, 190, 196, 255 };
                 draw_centered_text(rows[i], y, 22, c);
-                y += 42;
+                y += 40;
             }
             draw_centered_text("LEFT/RIGHT or CLICK to adjust - ESC to go back", H - 60, 16,
                                (Color){ 120, 120, 126, 255 });
@@ -626,9 +622,17 @@ void ui_draw(void)
 // ---------------------------------------------------------------------------
 // HUD
 // ---------------------------------------------------------------------------
+static void draw_hud(void);
 void ui_draw_hud(void)
 {
-    int W = GetScreenWidth(), H = GetScreenHeight();
+    ui_begin();
+    draw_hud();
+    EndMode2D();
+}
+
+static void draw_hud(void)
+{
+    int W = ui_width(), H = ui_height();
     char buf[128];
 
     if (g_player.collapsed)
@@ -758,6 +762,7 @@ void ui_draw_hud(void)
         DrawText(nbuf, W - nw - 26, H - 20, 18, name_col);
 
         // other slots indicator (up to Hoarder's Hooch count)
+        int line=0;
         for (int i = 0; i < g_player.slot_count; i++)
         {
             if (i == g_player.cur_slot) continue;
@@ -768,7 +773,7 @@ void ui_draw_hud(void)
                      g_player.slots[i].upgraded ? "* " : "", od->name);
             int ow = MeasureText(buf, 14);
             // stack the carried weapons above the ammo counter
-            DrawText(buf, W - ow - 26, H - 84 - (i > 1 ? 16 : 0), 14,
+            DrawText(buf, W - ow - 26, H - 84 - 16*line++, 14,
                      (Color){ 130, 130, 136, 255 });
         }
 
