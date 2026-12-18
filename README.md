@@ -14,7 +14,7 @@ and survive as many rounds as the horde allows.
 
 The winter build is free to play. Build it from the `snow-drop-revival` branch, then run
 `./build/dead_arrival` from the repository root. Choose **Single Player**, select
-Normal or Hard and pick a map. Local records are saved by map and difficulty.
+Normal, Hard or Nightmare and pick a map. Local records are saved by map and difficulty.
 
 | St. Aldric's Rest | Theater of the Damned |
 | --- | --- |
@@ -23,6 +23,46 @@ Normal or Hard and pick a map. Local records are saved by map and difficulty.
 | **Hollow Line** | **Frozen Railroad** |
 | ![Trench dugouts and the central signal post](assets/ui/trenches.png) | ![North Junction station](assets/ui/frozen_railroad.png) |
 | Follow the duckboards east to the Relay 07 shelter. | Descend from the ticket hall to Central and catch the next train to Foundry or Rime Basin. |
+
+## Nightmare
+
+Start with one level of Stams 2000. Buy the second level from a Stams machine for
+4,000 points. The opening wave includes two runners. Each round adds two more
+until the entire wave runs. Runners need six metres of clearance. The game
+prefers entries outside your view and can use distant drop points beyond the
+blackout when all entries are ahead.
+
+Nightmare inherits Hard's battery and flashlight. World visibility falls to zero
+at nine metres. Windblown snow in outdoor zones persists even with cosmetic snow
+disabled. The subway concourse and train interior are sheltered.
+
+| Speed in metres per second | No Stams | Stams I | Stams II |
+| --- | ---: | ---: | ---: |
+| Walk or strafe | 3.60 | 4.00 | 4.40 |
+| Sprint | 5.58 | 6.20 | 6.82 |
+| Runner | 6.10 | 6.10 | 6.10 |
+
+These values assume ordinary carried weight. Aiming multiplies walking speed by
+0.6. Heavy items reduce walking speed and unboosted sprint speed. Stams protects
+the boosted sprint speed. Movement, storm and runner constants are in
+`src/game.h`. Normal keeps its original round schedule and starting perks.
+
+Each inventory item uses one of five fictional energy-cell animations. Sprint
+or change slots to cancel. Ammo transfers once at the merge cue. Cancelling
+before the cue leaves inventory unchanged, and cancelling afterward keeps the
+transfer. The falling cells share gravity and contact physics with the 17-joint
+ragdolls. Body retention determines how long bodies remain, up to 16 at once.
+Tune physics and the body cap in `src/physics.h`.
+
+### Display
+
+Choose a resolution and window mode under Settings. Borderless fills the current
+desktop. The bundled GLFW backend enumerates display modes. Builds with a
+private system backend can use fitting window sizes and desktop fullscreen.
+VSync suspends the selected FPS cap. Switching it off reactivates the saved cap.
+The available caps are 60, 120, 144, 200, 260, 320 and Unlimited. Delete the
+display block in `assets/settings.ini` to restore windowed 1280×720 with VSync.
+Gameplay updates at 120 Hz independently of rendering.
 
 ## The Last Transfer
 
@@ -66,7 +106,7 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
   to round corners
 - **Hit-based health** — 2 hits down you (Bulwark Brew 4/6); **economy** — 10/hit,
   60/kill; power-up drops (Insta Kill, Max Ammo, Fire Sale), a mystery box that
-  MOVES after a while, and corpses that stay (Bodies setting)
+  moves after a while, and physically simulated falls
 - **All content is data-driven** — maps, weapon stats, textures and sounds load from `assets/`
   at runtime; nothing is baked into the binary
 - **Art and audio** include 48 Blender-generated materials, 59 sound effects and a music track. The bank combines synthesis and [CC0 recordings](art/foley/README.md), with different footsteps on snow, grass, concrete and wood.
@@ -87,12 +127,12 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
 | Mouse | Look / Left click fire / Right click aim |
 | Space | Jump |
 | R | Reload |
-| 1 / 2 / Q | Switch weapon |
+| 1 through 4 / Q | Select or cycle unlocked slots |
 | F | Interact (buy, mystery box, doors, perks, board the train, rebuild boards) |
 | V | Knife |
 | G | Throw grenade |
-| L | Toggle the flashlight in Hard mode |
-| T | Shake to recharge the flashlight in Hard mode |
+| L | Toggle the flashlight in Hard and Nightmare |
+| T | Shake to recharge the flashlight in Hard and Nightmare |
 | Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
 | Esc | Pause |
 
@@ -152,7 +192,14 @@ tested.
 
 ### Headless regression tests
 
-The game has built-in self-tests used by CI:
+Run `./build/dead_arrival --nighttest` for Nightmare spawning, upgrades, collision,
+reload timing and ragdoll checks. Run `./build/dead_arrival --timingtest` for
+a two-second pursuit at 60, 144, 320 and Unlimited. The timing check clears
+a hidden window between updates to measure simulation consistency separately
+from rendering performance. `--rulestest theater.map` covers the settings
+controls and persistence.
+
+Additional checks used by CI include
 
 ```sh
 xvfb-run -a ./build/dead_arrival --autotest theater.map 1800 out.png   # scripted session
