@@ -22,7 +22,7 @@ void player_reset(Vector3 spawn, float yaw)
     g_player.slot_count = 2;            // Hoarder's Hooch raises to 3/4
     g_player.grenades = GRENADE_START;
     player_reset_grenades();
-    cells_reset();
+    reload_drops_reset();
 
     for (int i = 0; i < MAX_WEAPON_SLOTS; i++) g_player.slots[i].def = -1;
 

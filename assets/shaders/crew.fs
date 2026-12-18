@@ -1,7 +1,7 @@
 #version 330
 in vec3 localPos,worldPos,norm,paint;
 uniform vec3 eye, enamel;
-uniform float exposure;
+uniform float exposure, fade;
 out vec4 finalColor;
 float hash(vec3 p){
     p=fract(p*vec3(.1031,.103,.0973));
@@ -38,5 +38,5 @@ void main(){
     c+=vec3(.35,.52,.67)*edge*(.23+rim*.45);
     if(max(paint.b,paint.r)>.985) c=paint*1.18;
     c*=exposure;
-    finalColor=vec4(c,1);
+    finalColor=vec4(c,1.-fade);
 }

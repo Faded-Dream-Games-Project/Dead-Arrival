@@ -47,14 +47,19 @@ These values assume ordinary carried weight. Aiming multiplies walking speed by
 the boosted sprint speed. Movement, storm and runner constants are in
 `src/game.h`. Normal keeps its original round schedule and starting perks.
 
-Each inventory item uses one of five fictional energy-cell animations. Sprint
-or change slots to cancel. Ammo transfers once at the merge cue. Cancelling
+Each of the 26 inventory items has a separate animation track. The 21 regular
+items have painted magazine props. The Coldner and four other fictional
+specials have luminous cells. Sprint or change slots to cancel. Ammo transfers once at the merge cue. Cancelling
 before the cue leaves inventory unchanged, and cancelling afterward keeps the
-transfer. The falling cells share gravity and contact physics with the 17-joint
+transfer. The dropped pieces share gravity and contact physics with the 17-joint
 ragdolls. Body retention determines how long bodies remain, up to 16 at once.
 Tune physics and the body cap in `src/physics.h`.
 
 ### Display
+
+Interface size controls the in-game HUD, settings, pause and results screens.
+Auto grows more slowly than the display above 720p. Select Compact for
+smaller text or Classic to restore the previous scale.
 
 Choose a resolution and window mode under Settings. Borderless fills the current
 desktop. The bundled GLFW backend enumerates display modes. Builds with a

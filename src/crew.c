@@ -7,8 +7,10 @@ typedef struct {
     Model car, leaf, can, blade;
     Model body, hem, glove[2], leg[2], props[MAX_WEAPONS];
     BoundingBox bounds[MAX_WEAPONS];
+    int part[MAX_WEAPONS];
+    Vector3 pivot[MAX_WEAPONS];
     Shader shader;
-    int eye, exposure, enamel, count;
+    int eye, exposure, enamel, fade, sleeve, count;
 } Crew;
 static Crew kit;
 static float blend;
@@ -30,6 +32,8 @@ static Model load_piece(const char *id)
 void crew_load(void)
 {
     kit.shader=LoadShader(ASSETS_DIR "/shaders/crew.vs",ASSETS_DIR "/shaders/crew.fs");
+    kit.sleeve=GetShaderLocation(kit.shader,"sleeve");
+    kit.fade=GetShaderLocation(kit.shader,"fade");
     kit.enamel=GetShaderLocation(kit.shader,"enamel");
     kit.eye=GetShaderLocation(kit.shader,"eye");
     kit.exposure=GetShaderLocation(kit.shader,"exposure");
@@ -49,6 +53,17 @@ void crew_load(void)
         const WeaponDef *d=weapons_get(i);
         if (!d) break;
         kit.props[i]=load_piece(d->id);
+        kit.part[i]=-1;
+        // Mesh order varies between exporters. Both pieces share one
+        // origin, with the smaller Z span reserved for the movable art.
+        if (kit.props[i].meshCount==2)
+        {
+            BoundingBox a=GetMeshBoundingBox(kit.props[i].meshes[0]);
+            BoundingBox b=GetMeshBoundingBox(kit.props[i].meshes[1]);
+            int part=kit.part[i]=(a.max.z-a.min.z < b.max.z-b.min.z) ? 0 : 1;
+            BoundingBox bb=part ? b : a;
+            kit.pivot[i]=Vector3Scale(Vector3Add(bb.max,bb.min),.5f);
+        }
         if (kit.props[i].meshCount)
         {
             kit.bounds[i]=GetModelBoundingBox(kit.props[i]);
@@ -88,7 +103,7 @@ bool crew_ready(void)
     for (int i=0; i<2; ++i)
         if (!painted(kit.leg[i]) || !painted(kit.glove[i])) return false;
     for (int i=0; i<kit.count; ++i)
-        if (!painted(kit.props[i])) return false;
+        if (!painted(kit.props[i]) || kit.part[i]<0 || kit.fade<0 || kit.sleeve<0) return false;
     return true;
 }
 
@@ -242,21 +257,13 @@ static void slash_pose(void)
 }
 
 
-// Foreground camera has its own field of view to keep the hands in frame
-// independently of the player's preferred world FOV.
-bool crew_hands(int idx,float dt)
+#define FOREGROUND_FOV 57.f
+
+static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
 {
-    if (idx<0 || idx>=kit.count || !kit.props[idx].meshCount || !kit.glove[1].meshCount) return false;
-    const WeaponSlot *s=&g_player.slots[g_player.cur_slot];
-    const WeaponDef *def=weapons_get(idx);
+    const WeaponDef *def=weapons_get(s->def);
     bool compact=def->cls==WCLASS_PISTOL;
-    blend=lerpf(blend,g_player.ads ? 1:0,1-expf(-dt*14));
     float dip=clampf(s->switch_t/.35f,0,1);
-    ReloadPose cycle=s->reload_t>0 ? reload_pose(s) : (ReloadPose){0};
-    float conceal=0;
-    bool drinking=g_player.drink_t>0, slash=g_player.knife_t>0;
-    if (drinking) conceal=ramp(0,.14f,DRINK_TIME-g_player.drink_t)*ramp(0,.14f,g_player.drink_t);
-    if (slash) conceal=ramp(0,.09f,KNIFE_CD-g_player.knife_t)*ramp(0,.09f,g_player.knife_t);
     float kick=clampf(g_player.recoil,0,.115f);
     float walk=clampf(Vector2Length((Vector2){g_player.vel.x,g_player.vel.z})/4,0,1);
     float sway=walk*(1-.83f*blend);
@@ -265,16 +272,96 @@ bool crew_hands(int idx,float dt)
             +.003f*sinf(g.time*1.75f)-.59f*conceal;
     float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f;
     float yaw=lerpf(.183f,0,blend)+.31f*dip+cycle.yaw;
-    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f),MatrixRotateZ(-.32f*dip+cycle.roll));
+    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f+cycle.pitch),MatrixRotateZ(-.32f*dip+cycle.roll));
     pose=at(MatrixMultiply(pose,MatrixRotateY(yaw)),Vector3Add((Vector3){x,y,z},cycle.shift));
-    Camera3D cam={{0,0,0},{0,0,-1},{0,1,0},57,CAMERA_PERSPECTIVE};
+    return pose;
+}
+
+// Project the moving piece back into the world camera at the same screen
+// position even if the player changes field of view.
+Vector3 crew_part_origin(const WeaponSlot *s)
+{
+    Vector3 look=Vector3Normalize(Vector3Subtract(g_camera.target,g_camera.position));
+    if (s->def<0 || s->def>=kit.count || g_camera.fovy<=0)
+        return Vector3Add(g_camera.position,Vector3Scale(look,.5f));
+    Vector3 side=Vector3Normalize(Vector3CrossProduct(look,g_camera.up));
+    Vector3 up=Vector3CrossProduct(side,look);
+    Vector3 local=Vector3Transform(kit.pivot[s->def],item_pose(s,reload_pose(s),0));
+    float depth=-local.z*tanf(FOREGROUND_FOV*.5f*DEG2RAD)/tanf(g_camera.fovy*.5f*DEG2RAD);
+    Vector3 delta=Vector3Add(Vector3Scale(side,local.x),Vector3Scale(up,local.y));
+    return Vector3Add(g_camera.position,Vector3Add(delta,Vector3Scale(look,depth)));
+}
+
+static void moving_piece(int idx,Matrix rotation,Vector3 position)
+{
+    Model model=kit.props[idx];
+    Vector3 p=kit.pivot[idx];
+    int i=kit.part[idx];
+    Matrix centered=MatrixMultiply(MatrixTranslate(-p.x,-p.y,-p.z),rotation);
+    DrawMesh(model.meshes[i],model.materials[model.meshMaterial[i]],at(centered,position));
+}
+
+void crew_draw_drop(int idx,Vector3 position,float spin,float alpha)
+{
+    if (idx<0 || idx>=kit.count || kit.part[idx]<0) return;
+    lighting(g_camera.position,hard_mode()?(.61f*hardflash_brightness()):1);
+    float fade=1-alpha;
+    SetShaderValue(kit.shader,kit.fade,&fade,SHADER_UNIFORM_FLOAT);
+    moving_piece(idx,MatrixRotateXYZ((Vector3){spin*.8f,spin*.46f,spin}),position);
+    fade=0;
+    SetShaderValue(kit.shader,kit.fade,&fade,SHADER_UNIFORM_FLOAT);
+}
+
+// A wide foreground pose can expose the end of a sleeve, especially
+// on ultrawide displays. Keep the elbow below the edge of the frame.
+static void draw_glove(int side,Matrix pose,float weight)
+{
+    Vector3 elbow=side ? (Vector3){.228f,-.314f,.348f} : (Vector3){-.418f,-.287f,.429f};
+    Vector3 end=Vector3Transform(elbow,pose);
+    Vector3 offset={0,fminf(0,end.z*.544f-.125f-end.y)*weight,0};
+    if (offset.y<0)
+    {
+        Vector3 local=Vector3Transform(offset,MatrixTranspose(pose));
+        Vector4 pull={local.x,local.y,local.z,side ? 1 : -1};
+        SetShaderValue(kit.shader,kit.sleeve,&pull,SHADER_UNIFORM_VEC4);
+    }
+    piece(kit.glove[side],pose);
+    if (offset.y<0)
+    {
+        Vector4 reset={0};
+        SetShaderValue(kit.shader,kit.sleeve,&reset,SHADER_UNIFORM_VEC4);
+    }
+}
+
+// Foreground camera has its own field of view to keep the hands in frame
+// independently of the player's preferred world FOV.
+bool crew_hands(int idx,float dt)
+{
+    if (idx<0 || idx>=kit.count || !kit.props[idx].meshCount || !kit.glove[1].meshCount) return false;
+    const WeaponSlot *s=&g_player.slots[g_player.cur_slot];
+    const WeaponDef *def=weapons_get(idx);
+    bool compact=def->cls==WCLASS_PISTOL;
+    blend=lerpf(blend,g_player.ads && s->reload_t<=0 ? 1:0,1-expf(-dt*14));
+    ReloadPose cycle=s->reload_t>0 ? reload_pose(s) : (ReloadPose){0};
+    float conceal=0;
+    bool drinking=g_player.drink_t>0, slash=g_player.knife_t>0;
+    if (drinking) conceal=ramp(0,.14f,DRINK_TIME-g_player.drink_t)*ramp(0,.14f,g_player.drink_t);
+    if (slash) conceal=ramp(0,.09f,KNIFE_CD-g_player.knife_t)*ramp(0,.09f,g_player.knife_t);
+    Matrix pose=item_pose(s,cycle,conceal);
+    Camera3D cam={{0,0,0},{0,0,-1},{0,1,0},FOREGROUND_FOV,CAMERA_PERSPECTIVE};
     BeginMode3D(cam);
     lighting(cam.position,hard_mode()?(.61f*hardflash_brightness()):1);
     if (slash) slash_pose();
     else if (drinking) drink_pose();
     if (conceal>=.99f) { EndMode3D(); return true; }
-    piece(kit.props[idx],pose);
-    piece(kit.glove[1],pose);
+    Model model=kit.props[idx];
+    if (cycle.detached && kit.part[idx]>=0)
+    {
+        int body=1-kit.part[idx];
+        DrawMesh(model.meshes[body],model.materials[model.meshMaterial[body]],pose);
+    }
+    else piece(model,pose);
+    draw_glove(1,pose,cycle.weight);
     float reach=compact?.049f:.244f;
     if (def->cls==WCLASS_LMG) reach=.278f;
     if (def->cls==WCLASS_SPECIAL) reach=.158f;
@@ -282,13 +369,25 @@ bool crew_hands(int idx,float dt)
     Matrix left=MatrixMultiply(support,pose);
     if (cycle.weight>0)
     {
-        Vector3 position=Vector3Lerp((Vector3){left.m12,left.m13,left.m14},cycle.hand,cycle.weight);
+        Vector3 anchor=Vector3Transform(kit.pivot[idx],pose);
+        Vector3 center=Vector3Lerp(anchor,(Vector3){-.241f,-.488f,-.552f},cycle.away);
+        center=Vector3Add(center,cycle.offset);
+        if (cycle.carry && kit.part[idx]>=0)
+        {
+            Matrix rotation=QuaternionToMatrix(QuaternionFromMatrix(pose));
+            rotation=MatrixMultiply(rotation,MatrixRotateZ(cycle.twist));
+            moving_piece(idx,rotation,center);
+        }
+        if (cycle.pulse>.01f)
+            DrawCircle3D(anchor,.04f+.064f*cycle.pulse,(Vector3){0,1,0},24,Fade(cycle.glow,cycle.pulse));
+
+        Vector3 palm=Vector3Add(center,(Vector3){-.021f,-.015f,-.012f});
+        Vector3 position=Vector3Lerp((Vector3){left.m12,left.m13,left.m14},palm,cycle.weight);
         Quaternion rotation=QuaternionSlerp(QuaternionFromMatrix(left),
-            QuaternionFromAxisAngle((Vector3){0,0,1},-.46f+.22f*cycle.angle),cycle.weight);
+            QuaternionFromAxisAngle((Vector3){0,0,1},-.46f+.19f*cycle.twist),cycle.weight);
         left=at(QuaternionToMatrix(rotation),position);
-        reload_draw_cell(cycle);
     }
-    piece(kit.glove[0],left);
+    draw_glove(0,left,cycle.weight);
     EndMode3D();
     return true;
 }

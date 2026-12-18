@@ -142,6 +142,8 @@ static void test_cycles(void)
 {
     game_start_map("frozen_railroad.map");
     int n=0,passed=0;
+    ReloadPose poses[MAX_WEAPONS]={0};
+    bool distinct=true, effects=true, staged=true;
     for (int i=0;weapons_get(i);i++)
     {
         n++;
@@ -152,6 +154,13 @@ static void test_cycles(void)
         player_reload_current();
         float duration=s->reload_duration;
         reload_update(s,duration*.49f);
+        poses[i]=reload_pose(s);
+        if (!poses[i].carry || !poses[i].detached) staged=false;
+        if ((poses[i].glow.a>0)!=(weapons_get(i)->cls==WCLASS_SPECIAL)) effects=false;
+        for (int j=0;j<i;j++)
+            if (Vector3Distance(poses[i].shift,poses[j].shift)<.001f &&
+                fabsf(poses[i].roll-poses[j].roll)<.001f &&
+                Vector3Distance(poses[i].offset,poses[j].offset)<.001f) distinct=false;
         if (s->ammo || s->reserve!=5) continue;
         g_player.sprinting=true;
         reload_update(s,duration*.4f);
@@ -164,12 +173,17 @@ static void test_cycles(void)
         player_switch_slot(slot);
         player_reload_current();
         reload_update(s,duration*.81f);
+        ReloadPose settled=reload_pose(s);
+        if (settled.carry || settled.detached || (settled.pulse>0)!=(settled.glow.a>0)) staged=false;
         if (!s->ammo || s->ammo+s->reserve!=5 || s->reload_t<=0) continue;
         reload_update(s,duration*.21f);
         if (!s->reload_t && s->ammo+s->reserve==5) passed++;
     }
     printf("NIGHT cycles %d/%d\n",passed,n);
     check(passed==n && n>0,"timelines, interruptions and conservation");
+    check(staged,"movable art follows the inventory transfer");
+    check(effects,"energy effects restricted to fictional specials");
+    check(distinct,"individual first-person poses across inventory IDs");
 }
 
 int regression_night(void)
