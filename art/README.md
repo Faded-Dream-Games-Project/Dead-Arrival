@@ -43,7 +43,7 @@ The following command regenerates the scene and all 32 GLBs from the art script.
 blender -b --factory-startup --python-exit-code 1 -P tools/build_crew.py
 ```
 
-The game expects one GLB per equipment ID. Meshes use vertex colour, +Y up and a local origin for the first-person view. The gallery computes each pivot from the mesh bounds. Run `./build/dead_arrival --shifttest` to check the model imports and shaders.
+The game expects one GLB per equipment ID. Meshes use vertex colour, +Y up and a local origin for the first-person view. Each inventory GLB contains two meshes sharing the same local origin. The shorter mesh along Z is the movable prop, named .Magazine for ordinary items and .Cell for fictional specials. Keep its painted details in that mesh. The gallery computes its pivot from the combined bounds. The animation uses the movable mesh's own centre. Run `./build/dead_arrival --shifttest` to check the model imports and shaders.
 
 ## The Last Transfer
 

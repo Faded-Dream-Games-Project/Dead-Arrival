@@ -1,4 +1,4 @@
-"""North Junction art kit. Blender 4.3, game Y up, one colour mesh per prop.
+"""North Junction art kit. Blender 4.3, game Y up, paired vertex-colour meshes for inventory props.
 These are fictional, solid exterior models for display in a videogame.
 Run blender -b --factory-startup --python-exit-code 1 -P tools/build_crew.py
 """
@@ -73,7 +73,7 @@ def add(v,fs,c,soft=False):
         polys.append(tuple(first+i for i in f))
         smooth.append(soft)
 
-def build(name,bevel=0):
+def build(name,bevel=0,write=True):
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(points,[],polys)
     mesh.update()
@@ -96,13 +96,14 @@ def build(name,bevel=0):
     obj=bpy.data.objects.new(name,mesh)
     group.objects.link(obj)
     points.clear(); polys.clear(); colors.clear(); smooth.clear()
-    export(obj,name)
+    if write: export(obj,name)
     return obj
 
-def export(obj,name):
+def export(obj,name,extra=None):
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=obj
     obj.select_set(True)
+    if extra: extra.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(DEST/(name+'.glb')),use_selection=True,
         export_format='GLB',export_materials='NONE',export_vertex_color='ACTIVE',
         export_all_vertex_colors=True,export_yup=True,export_animations=False)
@@ -340,6 +341,118 @@ designs = [
 ('decimator','pulse',coal,orange,.616,.145,0,8),
 ('coldner','pulse',teal,cream,.477,.12,2,6)]
 
+# Separate solid silhouettes for the animation. All pieces are cosmetic.
+# The same vertices are used for the gallery, hand and loose world prop.
+def loose_art(data,index,lit):
+    name,profile,paint,accent,L,w,k,count=data
+    trim=[brass,silver,cream,orange][k]
+    shell=shade(iron,.74) if paint==coal else shade(paint,.79)
+    if profile=='pulse':
+        # The five invented instruments have different fluted glass and
+        # enamel housings. Only these pieces have a luminous core.
+        token=index-21
+        r=[.046,.058,.045,.066,.052][token]
+        n=[6,8,5,12,10][token]
+        a=(0,-.045,-.132)
+        b=(0,-.166-.009*token,-.132)
+        sweep(a,b,[(0,r),(.12,r*1.12),(.18,r*.82),(.78,r*.82),(.9,r),(1,r*.83)],lit,n,False)
+        for t in (.08,.86): band(a,b,t,r*1.08,.14,paint,n)
+        for i in range(n):
+            angle=tau*i/n
+            x,z=.91*r*sin(angle),-.132+.91*r*cos(angle)
+            rod((x,-.06,z),(x,b[1]+.027,z),.005,accent,n=6)
+        for j in range(1+token%3):
+            band(a,b,.36+.14*j,r*.96,.05,accent,n)
+        rod(b,(0,b[1]-.009,b[2]),r*.74,accent,n=n)
+        rod((0,b[1]-.01,b[2]),(0,b[1]-.013,b[2]),r*.45,lit,n=n)
+    elif profile=='drum':
+        a=(0,-.114,-.065)
+        b=(0,-.114,-.176)
+        sweep(a,b,[(0,.092),(.07,.111),(.94,.111),(1,.092)],shell,24)
+        for t in (.1,.9): band(a,b,t,.116,.085,iron,24)
+        rod((0,-.114,-.063),(0,-.114,-.059),.085,coal,n=24)
+        for i in range(12):
+            ang=tau*i/12
+            x,y=sin(ang),cos(ang)
+            edge((x*.043,-.114+y*.043,-.057),(x*.075,-.114+y*.075,-.057),.004,iron)
+        rod((0,-.114,-.057),(0,-.114,-.054),.038,brass,n=16)
+        rod((0,-.114,-.054),(0,-.114,-.049),.026,accent,n=8)
+    elif profile=='wheel':
+        # A faceted brass medallion on the outside of the painted shell.
+        for x,r,colour in [(-.058,.056,coal),(-.066,.05,silver),(-.073,.04,iron),(-.077,.018,brass)]:
+            rod((x+.005,-.015,-.051),(x-.006,-.015,-.051),r,colour,n=14)
+        for i in range(8):
+            ang=tau*i/8
+            y,z=-.015+.033*sin(ang),-.051+.033*cos(ang)
+            rod((-.082,y,z),(-.077,y,z),.005,brass,n=6)
+    elif profile in ('short','heavy') and k==3:
+        # Broad horizontal silhouette with contrasting tip and raised bands.
+        depth=.092 if profile=='heavy' else .073
+        for x,width,col in [(-.109,.158,shell),(-.188,.02,coal),(-.174,.008,trim)]:
+            box(x,-.037,-.115,width,.075,depth,col)
+        for j in range(4):
+            box(-.079-j*.024,-.037,-.115,.006,.08,depth+.008,shade(iron,1.25))
+        box(-.199,-.037,-.115,.006,.05,depth*.72,accent)
+    elif profile=='heavy':
+        box(0,-.111,-.133,.15,.145,.128,shell)
+        for yy in (-.051,-.169): box(0,yy,-.133,.166,.017,.142,iron)
+        for side in signs:
+            box(.076*side,-.11,-.133,.006,.085,.097,accent)
+            for j in range(count//2+1):
+                box(.081*side,-.11,-.094-.078*j/(count//2),.005,.074,.006,coal)
+        box(0,-.106,-.065,.102,.049,.008,coal)
+        for j in range(1+k): box(-.029+.014*j,-.106,-.06,.008,.036,.004,trim)
+    elif profile in ('pump','twin','scout'):
+        # Low, wide painted tile motifs along the existing underside.
+        d=.144 if profile!='twin' else .172
+        length=.112+.008*count
+        bottom=-.111 if profile=='scout' else -.13
+        path=[(d-length*.5,-.032),(d+length*.5,-.032),(d+length*.5-.013,bottom+.016),
+              (d+length*.5-.034,bottom),(d-length*.5+.023,bottom)]
+        panel(0,w*.95,path,shell)
+        for side in signs:
+            x=w*.48*side
+            box(x,bottom+.031,-d,.008,.043,length*.62,accent)
+            for j in range(count):
+                box(x*1.09,bottom+.031,-d+length*.54*(.5-(j+.5)/count),.006,.036,.005,iron)
+        box(0,bottom,-d,w,.01,length*.62,coal)
+        box(0,bottom-.005,-d,w*.38,.006,length*.35,trim)
+    else:
+        # Each item's art direction controls the taper, silhouette and paint.
+        small=profile=='compact'
+        centre=.088 if small else .109
+        width=w*(.62 if small else .73)
+        span=.05 if small else .077
+        far=.135+.009*k if small else [.18,.214,.196,.146][k]
+        bend=[.013,.044,.026,-.015][k]
+        if small: bend*=.32
+        if index in (10,12): far-=.042
+        top=-.026
+        def xy(u,v):
+            return centre+u*span+bend*(.68*v+.32*v*v), top-(far+top)*v
+        def strip(v0,v1,extent,thickness,c):
+            panel(0,thickness,[xy(-extent,v0),xy(extent,v0),xy(extent,v1),xy(-extent,v1)],c)
+        path=[xy(-.5,0),xy(.5,0),xy(.5,.53),xy(.48,1),xy(-.48,1),xy(-.5,.53)]
+        panel(0,width,path,shell)
+        strip(.86,1.04,.55,width+.009,coal)
+        strip(.86,.91,.56,width+.011,trim)
+        strip(.09,.17,.51,width+.004,iron)
+        for side in signs:
+            x=side*width*.5
+            for j in range(2+k):
+                u=(j+1)/(3+k)-.5
+                d1,y1=xy(u,.22)
+                d2,y2=xy(u,.78)
+                edge((x,y1,-d1),(x,y2,-d2),.0029,shade(iron,1.35))
+            for j in range(1+count%3):
+                d,y=xy(-.34,.3+j*.128)
+                rod((x,y,-d),(x*1.19,y,-d),.0032,brass,n=7)
+        # Enamel inlay catches the light on the rear-facing bevel.
+        d,y=xy(-.5,.39)
+        box(0,y,-d+.002,width*.56,.009,.006,accent)
+    return build(name+('.Cell' if profile=='pulse' else '.Magazine'),.0013,False)
+
+
 def prop(data,index):
     name,profile,paint,accent,L,w,k,count=data
     small=profile in ('compact','wheel')
@@ -402,26 +515,6 @@ def prop(data,index):
         panel(0,w*.84,[(rear-.192,-.158),(rear-.171,-.158),(rear-.155,.016),(rear-.178,.016)],coal)
         for i in range(3):
             box(0,.011,-rear+.089+i*.013,w*.818,.014,.007,shade(accent,.74))
-    if profile in ('short','long','heavy') and index not in (10,12):
-        if k==3:
-            box(-.111,-.032,-.1,.149,.061,.084,iron)
-            box(-.187,-.032,-.1,.017,.067,.088,coal)
-        elif profile=='heavy':
-            box(0,-.108,-.127,.162,.137,.129,accent)
-            for y in (-.050,-.163):
-                box(0,y,-.127,.172,.016,.143,iron)
-            for j in range(5):
-                box(-.084,-.111,-.087-.02*j,.009,.08,.008,coal)
-        else:
-            panel(0,w*.71,[(.053,-.028),(.129,-.03),(.155,-.157),(.178,-.211),
-                            (.114,-.224),(.083,-.172)],coal)
-            for side in signs:
-                for j in range(3):
-                    edge((side*w*.36,-.057,-.076-j*.017),(side*w*.36,-.187,-.112-j*.017),.004,iron)
-    if profile=='drum':
-        rod((0,-.108,-.064),(0,-.108,-.184),.119,iron,n=20)
-        rod((0,-.108,-.06),(0,-.108,-.063),.092,coal,n=20)
-        rod((0,-.108,-.055),(0,-.108,-.061),.037,brass,n=16)
     if not energy:
         dist=L-cut
         if profile=='twin':
@@ -484,7 +577,12 @@ def prop(data,index):
                 rod((x,.096,-.085),(x,.096,-.215),.024,teal,n=12)
                 for z in (-.088,-.13,-.184,-.213):
                     rod((x,.096,z),(x,.096,z+.01),.026,ice,n=16)
-    obj=build(name,.0019)
+    obj=build(name,.0019,False)
+    loose=loose_art(data,index,lit)
+    # Both meshes share one local frame in the GLB. Keep the assembly
+    # parented when moving it onto the Blender display wall.
+    export(obj,name,loose)
+    loose.parent=obj
     obj.location=(1.34+.61*(index%7),2.34-(index//7)*1.5,1.02)
     obj.rotation_euler.x=.25
 
