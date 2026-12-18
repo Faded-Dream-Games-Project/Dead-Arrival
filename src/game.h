@@ -57,6 +57,8 @@ bool cfg_bool(const char *v);
 #define PLAYER_EYE           1.62f
 #define PLAYER_WALK_SPEED    3.6f
 #define PLAYER_SPRINT_MULT   1.55f
+#define STAMS_BONUS_PER_LEVEL 0.40f  // metres/sec before sprint and aim scaling
+#define RUNNER_SPEED          6.10f
 #define PLAYER_JUMP_SPEED    5.2f
 #define PLAYER_GRAVITY       14.0f
 #define PLAYER_STEP_HEIGHT   0.55f     // auto step-up (curbs, duckboards, mounds)
@@ -266,15 +268,12 @@ typedef struct GameTunables {
     float runner_chance_base;
     float runner_chance_per_round;
     float runner_chance_max;
-    float runner_speed_min;
-    float runner_speed_max;
     // [perks] single/double values (index 0 = single, 1 = double)
     int   bulwark_hits[2];
     float quickfizz_reload[2];
     float twintrigger_rpm[2];
     float mend_delay[2];
     float mend_regen_time;
-    float stams_sprint[2];
     int   pointcrater_hit_single;
     int   pointcrater_kill_single;
     float secondwind_collapse_time;
@@ -677,6 +676,7 @@ void player_damage_hit(void);         // one zombie hit (attack cooldown is in z
 bool player_is_down(void);
 int  points_per_hit(void);            // Point Crater aware
 int  points_per_kill(void);
+float player_move_speed(bool sprint);
 float player_sprint_speed(void);     // Stams aware (walk * mult, or Stams value)
 void player_secondwind_update(float dt);  // collapse countdown + revive
 

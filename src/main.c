@@ -945,15 +945,20 @@ static int cli_rulestest(const char *mapfile)
         player_perk_grant(PK_CRATER);   // double
         RULE_CHECK(points_per_hit() == 40, "crater double points/hit = 40");
         RULE_CHECK(points_per_kill() == 240, "crater double points/kill = 240");
-        // stams sprint: single 6.2 (walk 3.6 * sprint mult), double 7.0
-        float walk = PLAYER_WALK_SPEED * PLAYER_SPRINT_MULT;
-        player_perk_grant(PK_STAMS);
-        RULE_CHECK(fabsf(player_sprint_speed() - 6.2f) < 0.01f,
-                   "stams single sprint = 6.2");
-        player_perk_grant(PK_STAMS);
-        RULE_CHECK(fabsf(player_sprint_speed() - 7.0f) < 0.01f,
-                   "stams double sprint = 7.0");
-        (void)walk;
+        float base = player_sprint_speed();
+        RULE_CHECK(base < RUNNER_SPEED, "unboosted sprint loses to runners");
+        for (int level=1; level<=2; ++level)
+        {
+            player_perk_grant(PK_STAMS);
+            float walk = PLAYER_WALK_SPEED + STAMS_BONUS_PER_LEVEL*level;
+            RULE_CHECK(fabsf(player_move_speed(false)-walk)<.001f, "Stams walk and strafe");
+            g_player.ads=true;
+            RULE_CHECK(fabsf(player_move_speed(false)-walk*.6f)<.001f, "Stams aimed movement");
+            g_player.ads=false;
+            RULE_CHECK(fabsf(player_move_speed(true)-walk*PLAYER_SPRINT_MULT)<.001f,
+                       "linear Stams sprint bonus");
+            RULE_CHECK(player_sprint_speed()>RUNNER_SPEED, "boosted sprint escapes runners");
+        }
     }
 
     // ---- 3) Second Wind edges ------------------------------------------

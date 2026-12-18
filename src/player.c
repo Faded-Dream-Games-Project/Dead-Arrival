@@ -94,11 +94,7 @@ static void player_move(float dt)
         if (IsKeyDown(KEY_A)) strafe -= 1;
         sprint = IsKeyDown(KEY_LEFT_SHIFT) && fwd > 0 && !g_player.ads;
     }
-    // carried weapon weight (Decimator-class heavies slow you down)
-    const WeaponDef *wdef = weapons_get(g_player.slots[g_player.cur_slot].def);
-    float move_mult = wdef ? wdef->move_mult : 1.0f;
-    float speed = PLAYER_WALK_SPEED * (sprint ? PLAYER_SPRINT_MULT : 1.0f)
-                                 * (g_player.ads ? 0.6f : 1.0f) * move_mult;
+    float speed = player_move_speed(sprint);
     // on the rails: barely any movement
     if (player_on_rails()) speed = 0.35f;
 
@@ -354,11 +350,25 @@ int points_per_kill(void)
     return g_tun.pts_per_kill;
 }
 
+static float walk_speed(void)
+{
+    return PLAYER_WALK_SPEED + STAMS_BONUS_PER_LEVEL * player_perk_level(PK_STAMS);
+}
+
 float player_sprint_speed(void)
 {
-    if (PK_STAMS >= 0 && perk_owned_double(PK_STAMS)) return g_tun.stams_sprint[1];
-    if (PK_STAMS >= 0 && perk_owned(PK_STAMS))        return g_tun.stams_sprint[0];
-    return PLAYER_WALK_SPEED * PLAYER_SPRINT_MULT;
+    return walk_speed() * PLAYER_SPRINT_MULT;
+}
+
+float player_move_speed(bool sprint)
+{
+    const WeaponDef *d = weapons_get(g_player.slots[g_player.cur_slot].def);
+    float weight = d ? d->move_mult : 1;
+    // Keep the paid escape speed even with a heavy inventory. Walking and
+    // aiming retain the weight penalty. Strafing uses the same unit vector.
+    if (sprint && !g_player.ads)
+        return player_sprint_speed() * (perk_owned(PK_STAMS) ? 1 : weight);
+    return walk_speed() * weight * (g_player.ads ? .6f : 1);
 }
 
 // Second Wind: when the player would go down, they collapse for a while

@@ -41,7 +41,7 @@ float round_zombie_speed(int round, bool *runner)
             g_tun.runner_chance_base +
             g_tun.runner_chance_per_round * (round - g_tun.runner_start_round));
     *runner = (frand_range(0.0f, 1.0f) < runner_chance);
-    if (*runner) return frand_range(g_tun.runner_speed_min, g_tun.runner_speed_max);
+    if (*runner) return RUNNER_SPEED;
     return fminf(1.9f + hard_zombie_speed_cap_add(), 0.9f + 0.06f * round);
 }
 
@@ -319,6 +319,10 @@ void zombies_update(float dt, bool player_alive)
         if (frand_range(0, 1) < dt * 0.12f)
             sfx_play_at("zombie_groan", z->pos, 0.55f);
 
+        // A runner that repeatedly crosses the edge of melee range must
+        // still finish its cooldown while pursuing a moving player.
+        if (z->runner && z->state == ZSTATE_CHASE)
+            z->attack_cd = fmaxf(0, z->attack_cd - dt);
         switch (z->state)
         {
             case ZSTATE_AT_BARRIER:

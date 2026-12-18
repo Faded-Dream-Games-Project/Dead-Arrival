@@ -180,14 +180,11 @@ static void tun_defaults(void)
     g_tun.runner_chance_base = 0.25f;
     g_tun.runner_chance_per_round = 0.05f;
     g_tun.runner_chance_max = 0.75f;
-    g_tun.runner_speed_min = 5.8f;     // > normal sprint (5.58), < Stams (6.2)
-    g_tun.runner_speed_max = 6.1f;
     g_tun.bulwark_hits[0] = 4;         g_tun.bulwark_hits[1] = 6;
     g_tun.quickfizz_reload[0] = 0.55f; g_tun.quickfizz_reload[1] = 0.35f;
     g_tun.twintrigger_rpm[0] = 1.3f;   g_tun.twintrigger_rpm[1] = 1.6f;
     g_tun.mend_delay[0] = 10.0f;       g_tun.mend_delay[1] = 5.0f;
     g_tun.mend_regen_time = 3.0f;
-    g_tun.stams_sprint[0] = 6.2f;      g_tun.stams_sprint[1] = 7.0f;
     g_tun.pointcrater_hit_single = 20;
     g_tun.pointcrater_kill_single = 120;
     g_tun.secondwind_collapse_time = 10.0f;
@@ -272,8 +269,6 @@ void tunables_load(const char *path)
             else if (strcmp(key, "chance_base") == 0)        g_tun.runner_chance_base = fv;
             else if (strcmp(key, "chance_per_round") == 0)   g_tun.runner_chance_per_round = fv;
             else if (strcmp(key, "chance_max") == 0)         g_tun.runner_chance_max = fv;
-            else if (strcmp(key, "speed_min") == 0)          g_tun.runner_speed_min = fv;
-            else if (strcmp(key, "speed_max") == 0)          g_tun.runner_speed_max = fv;
         }
         else if (strcmp(section, "perks") == 0)
         {
@@ -287,8 +282,6 @@ void tunables_load(const char *path)
             else if (strcmp(key, "mend_delay_single") == 0)   g_tun.mend_delay[0] = fv;
             else if (strcmp(key, "mend_delay_double") == 0)   g_tun.mend_delay[1] = fv;
             else if (strcmp(key, "mend_regen_time") == 0)     g_tun.mend_regen_time = fv;
-            else if (strcmp(key, "stams_sprint_single") == 0) g_tun.stams_sprint[0] = fv;
-            else if (strcmp(key, "stams_sprint_double") == 0) g_tun.stams_sprint[1] = fv;
             else if (strcmp(key, "pointcrater_hit_single") == 0)  g_tun.pointcrater_hit_single = iv;
             else if (strcmp(key, "pointcrater_kill_single") == 0) g_tun.pointcrater_kill_single = iv;
             else if (strcmp(key, "secondwind_collapse_time") == 0) g_tun.secondwind_collapse_time = fv;
