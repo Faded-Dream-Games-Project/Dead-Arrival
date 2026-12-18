@@ -22,6 +22,7 @@ void player_reset(Vector3 spawn, float yaw)
     g_player.slot_count = 2;            // Hoarder's Hooch raises to 3/4
     g_player.grenades = GRENADE_START;
     player_reset_grenades();
+    cells_reset();
 
     for (int i = 0; i < MAX_WEAPON_SLOTS; i++) g_player.slots[i].def = -1;
 
@@ -94,6 +95,7 @@ static void player_move(float dt)
         if (IsKeyDown(KEY_A)) strafe -= 1;
         sprint = IsKeyDown(KEY_LEFT_SHIFT) && fwd > 0 && !g_player.ads;
     }
+    g_player.sprinting=sprint;
     float speed = player_move_speed(sprint);
     // on the rails: barely any movement
     if (player_on_rails()) speed = 0.35f;
@@ -197,11 +199,12 @@ int player_give_weapon(int def_idx, bool from_box)
     }
     if (slot < 0) slot = g_player.cur_slot;
 
+    reload_cancel(&g_player.slots[g_player.cur_slot]);
     g_player.slots[slot].def = def_idx;
     g_player.slots[slot].ammo = def->mag;
     g_player.slots[slot].reserve = def->reserve;
     g_player.slots[slot].cooldown = 0.3f;
-    g_player.slots[slot].reload_t = 0;
+    reload_cancel(&g_player.slots[slot]);
     g_player.slots[slot].switch_t = 0.3f;
     g_player.slots[slot].upgraded = false;
     g_player.slots[slot].variant = HEXVAR_NONE;
@@ -464,29 +467,11 @@ void player_switch_slot(int slot)
     if (slot == g_player.cur_slot) return;
     if (slot < 0 || slot >= g_player.slot_count) return;
     if (g_player.slots[slot].def < 0) return;
+    reload_cancel(&g_player.slots[g_player.cur_slot]);
     g_player.cur_slot = slot;
     g_player.slots[slot].switch_t = 0.35f;
-    g_player.slots[slot].reload_t = 0;
+    reload_cancel(&g_player.slots[slot]);
     sfx_play("weapon_switch", 0.5f, 1.0f);
-}
-
-void player_reload_current(void)
-{
-    WeaponSlot *s = &g_player.slots[g_player.cur_slot];
-    const WeaponDef *def = weapons_get(s->def);
-    if (!def || s->reload_t > 0 || s->ammo >= weapon_mag_size(s) || s->reserve <= 0) return;
-    s->reload_t = weapon_reload_time(s);
-    sfx_play("reload", 0.7f, frand_range(0.95f, 1.05f));
-}
-
-static void finish_reload(WeaponSlot *s, const WeaponDef *def)
-{
-    (void)def;
-    int need = weapon_mag_size(s) - s->ammo;
-    int take = (s->reserve < need) ? s->reserve : need;
-    s->ammo += take;
-    s->reserve -= take;
-    sfx_play("reload_end", 0.7f, 1.0f);
 }
 
 // get world-space muzzle position
@@ -610,6 +595,7 @@ void player_fire_current(void)
 void player_knife(void)
 {
     if (g_player.knife_t > 0) return;
+    reload_cancel(&g_player.slots[g_player.cur_slot]);
     g_player.knife_t = KNIFE_CD;
     sfx_play("knife", 0.8f, frand_range(0.9f, 1.1f));
 
@@ -867,6 +853,7 @@ void player_try_interact(void)
         PerkMachine *p = &g.map.perks[pk];
         if (player_try_spend(perk_price_now(p)))
         {
+            reload_cancel(&g_player.slots[g_player.cur_slot]);
             player_perk_grant(p->type);
             g_player.drink_t=DRINK_TIME;
             g_player.drink_type=p->type;
@@ -1172,19 +1159,26 @@ void player_update(float dt, bool input_enabled)
 
     if (g_player.points > g_player.max_points) g_player.max_points = g_player.points;
 
-    // ---- weapon slots ----
-    for (int i = 0; i < 2; i++)
+    // Resolve a swap before advancing the old slot over a commit boundary.
+    if (input_enabled && !g.autotest && !g_player.drink_t)
+    {
+        for (int i=0;i<g_player.slot_count;i++)
+            if (IsKeyPressed(KEY_ONE+i)) player_switch_slot(i);
+        if (IsKeyPressed(KEY_Q))
+            for (int i=1;i<g_player.slot_count;i++)
+            {
+                int next=(g_player.cur_slot+i)%g_player.slot_count;
+                if (g_player.slots[next].def>=0) { player_switch_slot(next); break; }
+            }
+    }
+    for (int i = 0; i < g_player.slot_count; i++)
     {
         WeaponSlot *s = &g_player.slots[i];
         const WeaponDef *def = weapons_get(s->def);
         if (!def) continue;
         s->cooldown = fmaxf(0, s->cooldown - dt);
         s->switch_t = fmaxf(0, s->switch_t - dt);
-        if (s->reload_t > 0)
-        {
-            s->reload_t -= dt;
-            if (s->reload_t <= 0) finish_reload(s, def);
-        }
+        reload_update(s,dt);
     }
 
     if (!input_enabled || g_player.drink_t>0) { player_update_camera(dt); return; }
@@ -1234,9 +1228,6 @@ void player_update(float dt, bool input_enabled)
     }
 
     if (IsKeyPressed(KEY_R)) player_reload_current();
-    if (IsKeyPressed(KEY_ONE)) player_switch_slot(0);
-    if (IsKeyPressed(KEY_TWO)) player_switch_slot(1);
-    if (IsKeyPressed(KEY_Q)) player_switch_slot(1 - g_player.cur_slot);
     if (IsKeyPressed(KEY_V) || IsKeyPressed(KEY_F3)) player_knife();
     if (IsKeyPressed(KEY_F) || IsKeyPressed(KEY_E)) player_try_interact();
     if (IsKeyPressed(KEY_G)) player_throw_grenade();
@@ -1358,8 +1349,13 @@ void player_draw_viewmodel(float dt)
     down += boby;
     right += bobx;
 
-    // reload dip
-    if (s->reload_t > 0) down -= 0.16f * (s->reload_t / fmaxf(def->reload_time, 0.01f));
+    if (s->reload_t>0)
+    {
+        ReloadPose pose=reload_pose(s);
+        right+=pose.shift.x;
+        down+=pose.shift.y;
+        fwd-=pose.shift.z;
+    }
     if (s->switch_t > 0) down -= 0.20f * (s->switch_t / 0.35f);
 
     Color tint = def->tint;

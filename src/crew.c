@@ -252,7 +252,7 @@ bool crew_hands(int idx,float dt)
     bool compact=def->cls==WCLASS_PISTOL;
     blend=lerpf(blend,g_player.ads ? 1:0,clampf(dt*14,0,1));
     float dip=clampf(s->switch_t/.35f,0,1);
-    if (s->reload_t>0) dip+=sinf(PI*clampf(s->reload_t/fmaxf(.01f,def->reload_time),0,1));
+    ReloadPose cycle=s->reload_t>0 ? reload_pose(s) : (ReloadPose){0};
     float conceal=0;
     bool drinking=g_player.drink_t>0, slash=g_player.knife_t>0;
     if (drinking) conceal=ramp(0,.14f,DRINK_TIME-g_player.drink_t)*ramp(0,.14f,g_player.drink_t);
@@ -264,9 +264,9 @@ bool crew_hands(int idx,float dt)
     float y=lerpf(compact?-.097f:-.15f,def->cls==WCLASS_SNIPER?-.204f:-.143f,blend)-dip*.136f+.012f*sway*cosf(g_player.bob_t*2)
             +.003f*sinf(g.time*1.75f)-.59f*conceal;
     float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f;
-    float yaw=lerpf(.183f,0,blend)+.31f*dip;
-    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f),MatrixRotateZ(-.32f*dip));
-    pose=at(MatrixMultiply(pose,MatrixRotateY(yaw)),(Vector3){x,y,z});
+    float yaw=lerpf(.183f,0,blend)+.31f*dip+cycle.yaw;
+    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f),MatrixRotateZ(-.32f*dip+cycle.roll));
+    pose=at(MatrixMultiply(pose,MatrixRotateY(yaw)),Vector3Add((Vector3){x,y,z},cycle.shift));
     Camera3D cam={{0,0,0},{0,0,-1},{0,1,0},57,CAMERA_PERSPECTIVE};
     BeginMode3D(cam);
     lighting(cam.position,hard_mode()?(.61f*hardflash_brightness()):1);
@@ -279,7 +279,16 @@ bool crew_hands(int idx,float dt)
     if (def->cls==WCLASS_LMG) reach=.278f;
     if (def->cls==WCLASS_SPECIAL) reach=.158f;
     Matrix support=MatrixTranslate(compact?.012f:-.002f,compact?-.043f:-.014f,-reach);
-    piece(kit.glove[0],MatrixMultiply(support,pose));
+    Matrix left=MatrixMultiply(support,pose);
+    if (cycle.weight>0)
+    {
+        Vector3 position=Vector3Lerp((Vector3){left.m12,left.m13,left.m14},cycle.hand,cycle.weight);
+        Quaternion rotation=QuaternionSlerp(QuaternionFromMatrix(left),
+            QuaternionFromAxisAngle((Vector3){0,0,1},-.46f+.22f*cycle.angle),cycle.weight);
+        left=at(QuaternionToMatrix(rotation),position);
+        reload_draw_cell(cycle);
+    }
+    piece(kit.glove[0],left);
     EndMode3D();
     return true;
 }

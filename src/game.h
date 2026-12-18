@@ -229,6 +229,7 @@ typedef struct WeaponSlot {
     int   ammo;             // in magazine
     int   reserve;          // spare
     float cooldown;         // time until next shot
+    float reload_duration;
     float reload_t;         // >0 while reloading
     float switch_t;         // raise/lower animation timer
     bool  upgraded;         // Hexforged
@@ -650,6 +651,7 @@ typedef struct Player {
     int     drink_type, drink_machine;
     float   knife_t;
     float   interact_cd;
+    bool   sprinting;
     bool    ads;           // aiming down sights
     float   dead_t;
     int     perk_level[MAX_PERK_TYPES];   // 0 none / 1 single / 2 double
@@ -704,6 +706,19 @@ int  player_give_weapon(int def_idx, bool from_box);
 int  player_ammo_refill(int def_idx);
 bool player_try_spend(int amount);
 void player_fire_current(void);
+typedef struct ReloadPose {
+    Vector3 shift, hand;
+    float weight, roll, yaw, angle, size, pulse;
+    Color glow;
+} ReloadPose;
+ReloadPose reload_pose(const WeaponSlot *s);
+float reload_progress(const WeaponSlot *s);
+void reload_draw_cell(ReloadPose pose);
+void reload_cancel(WeaponSlot *s);
+void reload_update(WeaponSlot *s, float dt);
+void cells_reset(void);
+void cells_update(float dt);
+void cells_draw(void);
 void player_reload_current(void);
 void player_switch_slot(int slot);
 void player_knife(void);

@@ -775,7 +775,7 @@ void ui_draw_hud(void)
         // reload bar
         if (s->reload_t > 0)
         {
-            float t = 1.0f - s->reload_t / fmaxf(weapon_reload_time(s), 0.01f);
+            float t = reload_progress(s);
             DrawRectangle(W / 2 - 80, H - 130, 160, 8, (Color){ 30, 30, 30, 200 });
             DrawRectangle(W / 2 - 80, H - 130, (int)(160 * t), 8, (Color){ 220, 180, 90, 255 });
             draw_centered_text("RELOADING", H - 150, 14, (Color){ 220, 180, 90, 255 });

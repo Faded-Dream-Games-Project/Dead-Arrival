@@ -133,6 +133,7 @@ void game_end_to_menu(void)
 
 void game_update_playing(float dt)
 {
+    cells_update(dt);
     // player death sequence
     if (player_is_down())
     {
@@ -273,6 +274,7 @@ void game_draw_playing(void)
         rails_strike_draw(&g.map);
         ride_draw();
         corpses_draw();
+        cells_draw();
         crew_draw_body();
         zombies_draw();
         if (!on_rails) player_draw_grenades();
