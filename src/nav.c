@@ -21,7 +21,7 @@
 #define NAV_CLEARANCE     (ZOMBIE_HEIGHT + 0.10f)   // headroom needed to stand
 #define NAV_STEP_UP       (ZOMBIE_STEP_HEIGHT - 0.03f)
 #define NAV_MAX_DROP      3.2f            // ledges zombies may walk off
-#define NAV_INFLATE       0.28f // allow for the half-cell offset at tight doorways
+#define NAV_INFLATE       ZOMBIE_RADIUS // allow for the half-cell offset at tight doorways
 #define NAV_REBUILD_T     0.15f
 #define NAV_INF           0x7fffffff
 
@@ -165,6 +165,15 @@ void nav_build(const GameMap *m)
                 if (px < ox0 || px > ox1 || pz < oz0 || pz > oz1) continue;
                 if (oy0 < top + NAV_CLEARANCE - 0.01f && oy1 > top + 0.02f)
                     clear = false;        // something sits on/above this top
+            }
+            // Vending machines are permanent obstacles, never floor cells.
+            for (int j=0; clear && j<m->perk_count+m->has_pap; ++j)
+            {
+                BoundingBox bb;
+                if (!map_solid(m,m->box_count+j,&bb)) continue;
+                if (px>bb.min.x-NAV_INFLATE && px<bb.max.x+NAV_INFLATE &&
+                    pz>bb.min.z-NAV_INFLATE && pz<bb.max.z+NAV_INFLATE &&
+                    bb.min.y<top+NAV_CLEARANCE && bb.max.y>top+.02f) clear=false;
             }
             if (!clear) continue;
 
@@ -312,7 +321,7 @@ bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to)
 // casts the centre ray plus two parallel rays offset by the zombie radius -
 // a single centre ray would call jambs and wall-hugging lines "clear" even
 // though the zombie's body clips the wall beside it.
-static bool body_line_clear(const GameMap *m, Vector3 from, Vector3 to)
+bool body_line_clear(const GameMap *m, Vector3 from, Vector3 to)
 {
     Vector3 dv = { to.x - from.x, 0.0f, to.z - from.z };
     float dl = Vector3Length(dv);

@@ -150,36 +150,7 @@ static void player_move(float dt)
         }
     }
 
-    // closed buyable doors block exactly like barriers
-    for (int i = 0; i < g.map.door_count; i++)
-    {
-        const Door *d = &g.map.doors[i];
-        if (d->open) continue;
-        BoundingBox bb = door_bb(d);
-        BoundingBox e = {
-            (Vector3){ g_player.pos.x - PLAYER_RADIUS, g_player.pos.y, g_player.pos.z - PLAYER_RADIUS },
-            (Vector3){ g_player.pos.x + PLAYER_RADIUS, g_player.pos.y + PLAYER_HEIGHT, g_player.pos.z + PLAYER_RADIUS }
-        };
-        if (e.min.x < bb.max.x && e.max.x > bb.min.x &&
-            e.min.y < bb.max.y && e.max.y > bb.min.y &&
-            e.min.z < bb.max.z && e.max.z > bb.min.z)
-        {
-            if (d->face <= 1)
-            {
-                if (g_player.pos.z < d->pos.z)
-                    g_player.pos.z = fminf(g_player.pos.z, bb.min.z - PLAYER_RADIUS);
-                else
-                    g_player.pos.z = fmaxf(g_player.pos.z, bb.max.z + PLAYER_RADIUS);
-            }
-            else
-            {
-                if (g_player.pos.x < d->pos.x)
-                    g_player.pos.x = fminf(g_player.pos.x, bb.min.x - PLAYER_RADIUS);
-                else
-                    g_player.pos.x = fmaxf(g_player.pos.x, bb.max.x + PLAYER_RADIUS);
-            }
-        }
-    }
+    zombies_block_player(before);
     if (g_player.on_ground)
     {
         g_player.step_distance += v3_dist_xz(before,g_player.pos);

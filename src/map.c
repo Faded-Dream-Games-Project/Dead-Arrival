@@ -516,148 +516,105 @@ static bool bb_overlap(BoundingBox a, BoundingBox b)
             a.min.z < b.max.z && a.max.z > b.min.z);
 }
 
-// Try stepping the entity up onto a box top (returns true if stepped)
-static bool try_step_up(GameMap *m, Vector3 *pos, float radius, float height,
-                        float step_height, BoundingBox hit_box)
+// Keep collision dimensions in one place for movement, sight lines,
+// navigation and loose physics objects. Machine positions are floor anchors.
+int map_solid_count(const GameMap *m)
 {
-    float rise = hit_box.max.y - pos->y;
-    if (rise <= 0.0f || rise > step_height) return false;
+    return m->box_count+m->perk_count+m->has_pap+m->door_count+m->mbox_count;
+}
 
-    Vector3 up = { pos->x, hit_box.max.y + 0.001f, pos->z };
-    BoundingBox test = entity_bb(up, radius, height);
-    for (int i = 0; i < m->box_count; i++)
+bool map_solid(const GameMap *m, int i, BoundingBox *out)
+{
+    if (i<m->box_count) { *out=box_bb(&m->boxes[i]); return true; }
+    i-=m->box_count;
+    if (i<m->perk_count)
     {
-        BoundingBox bb = box_bb(&m->boxes[i]);
-        if (bb_overlap(test, bb)) return false;   // no headroom
+        *out=box_bb(&(MapBox){m->perks[i].pos,{.94f,2,.65f}});
+        return true;
     }
-    *pos = up;
+    i-=m->perk_count;
+    if (m->has_pap && i--==0)
+    {
+        *out=box_bb(&(MapBox){m->pap_pos,{1.34f,2.2f,.84f}});
+        return true;
+    }
+    if (i<m->door_count)
+    {
+        if (m->doors[i].open) return false;
+        *out=door_bb(&m->doors[i]);
+        return true;
+    }
+    i-=m->door_count;
+    const MysteryBoxState *st=&g_mbox[i];
+    if (!st->active && !firesale_active() && st->roll_t<=0 && st->offer_t<=0 && !st->lid_angle)
+        return false;
+    Vector3 p=m->mboxes[i].pos;
+    p.y-=.35f;
+    *out=box_bb(&(MapBox){p,{2.22f,.81f,.86f}});
     return true;
 }
 
-// Resolve one horizontal axis against a blocker AABB. When the entity is
-// moving, push it back against the motion; when it is stationary (spawn
-// points, scripted moves), pop it out on the NEAREST side - pushing to the
-// max face unconditionally would teleport an embedded entity across the
-// whole map (seen as "spawned outside the map").
-static void resolve_axis(int axis, Vector3 *pos, float *vel, float radius,
-                         BoundingBox bb)
+bool map_body_fits(GameMap *m, Vector3 pos, float radius, float height)
 {
-    float p = (axis == 0) ? pos->x : pos->z;
-    float lo = (axis == 0) ? bb.min.x : bb.min.z;
-    float hi = (axis == 0) ? bb.max.x : bb.max.z;
-    float v = *vel;
-
-    if (v > 0)   p = lo - radius - 0.001f;
-    else if (v < 0) p = hi + radius + 0.001f;
-    else
-    {
-        float dmin = p - lo, dmax = hi - p;
-        p = (dmin < dmax) ? lo - radius - 0.001f : hi + radius + 0.001f;
-    }
-    if (axis == 0) { pos->x = p; *vel = 0; }
-    else           { pos->z = p; *vel = 0; }
+    BoundingBox e=entity_bb(pos,radius,height), bb;
+    for (int i=0; i<map_solid_count(m); ++i)
+        if (map_solid(m,i,&bb) && bb_overlap(e,bb)) return false;
+    return true;
 }
 
+// Resolve one horizontal component at a time so tangent motion is preserved.
+// Also handle an object appearing around an actor (e.g. a moving chest).
 bool map_move_aabb(GameMap *m, Vector3 *pos, Vector3 *vel, float dt,
                    float radius, float height, float step_height, bool *on_ground)
 {
-    bool collided = false;
-    *on_ground = false;
-
-    // --- X axis ---
-    pos->x += vel->x * dt;
-    for (int i = 0; i < m->box_count; i++)
+    bool collided=false;
+    *on_ground=false;
+    int count=map_solid_count(m);
+    BoundingBox bb;
+    for (int axis=0; axis<2; ++axis)
     {
-        BoundingBox bb = box_bb(&m->boxes[i]);
-        BoundingBox e = entity_bb(*pos, radius, height);
-        if (!bb_overlap(e, bb)) continue;
-        if (try_step_up(m, pos, radius, height, step_height, bb)) continue;
-        resolve_axis(0, pos, &vel->x, radius, bb);
-        collided = true;
-    }
-    // closed buyable doors are solid for every entity (zombies included)
-    for (int i = 0; i < m->door_count; i++)
-    {
-        if (m->doors[i].open) continue;
-        BoundingBox bb = door_bb(&m->doors[i]);
-        BoundingBox e = entity_bb(*pos, radius, height);
-        if (!bb_overlap(e, bb)) continue;
-        resolve_axis(0, pos, &vel->x, radius, bb);
-        collided = true;
-    }
-
-    // --- Z axis ---
-    pos->z += vel->z * dt;
-    for (int i = 0; i < m->box_count; i++)
-    {
-        BoundingBox bb = box_bb(&m->boxes[i]);
-        BoundingBox e = entity_bb(*pos, radius, height);
-        if (!bb_overlap(e, bb)) continue;
-        if (try_step_up(m, pos, radius, height, step_height, bb)) continue;
-        resolve_axis(1, pos, &vel->z, radius, bb);
-        collided = true;
-    }
-    for (int i = 0; i < m->door_count; i++)
-    {
-        if (m->doors[i].open) continue;
-        BoundingBox bb = door_bb(&m->doors[i]);
-        BoundingBox e = entity_bb(*pos, radius, height);
-        if (!bb_overlap(e, bb)) continue;
-        resolve_axis(1, pos, &vel->z, radius, bb);
-        collided = true;
-    }
-
-    // --- Y axis ---
-    pos->y += vel->y * dt;
-    for (int i = 0; i < m->box_count; i++)
-    {
-        BoundingBox bb = box_bb(&m->boxes[i]);
-        BoundingBox e = entity_bb(*pos, radius, height);
-        if (!bb_overlap(e, bb)) continue;
-        if (vel->y <= 0)
+        float *p=axis ? &pos->z : &pos->x;
+        float *v=axis ? &vel->z : &vel->x;
+        float start=*p;
+        *p+=*v*dt;
+        for (int i=0; i<count; ++i)
         {
-            pos->y = bb.max.y;
-            *on_ground = true;
-            vel->y = 0;
-        }
-        else
-        {
-            pos->y = bb.min.y - height - 0.001f;
-            vel->y = 0;
-        }
-        collided = true;
-    }
-
-    // ground probe (standing still on a surface)
-    if (!*on_ground)
-    {
-        Vector3 probe = { pos->x, pos->y - 0.08f, pos->z };
-        BoundingBox e = entity_bb(probe, radius, height);
-        for (int i = 0; i < m->box_count; i++)
-        {
-            if (bb_overlap(e, box_bb(&m->boxes[i])))
+            if (!map_solid(m,i,&bb) || !bb_overlap(entity_bb(*pos,radius,height),bb)) continue;
+            float rise=bb.max.y-pos->y;
+            if (rise>0 && rise<=step_height)
             {
-                if (vel->y <= 0.01f) { *on_ground = true; vel->y = 0; }
-                break;
+                Vector3 up={pos->x,bb.max.y+.001f,pos->z};
+                if (map_body_fits(m,up,radius,height)) { *pos=up; continue; }
             }
+            float lo=(axis ? bb.min.z : bb.min.x)-radius-.001f;
+            float hi=(axis ? bb.max.z : bb.max.x)+radius+.001f;
+            if (start>lo+.002f && start<hi-.002f)
+            {
+                float other=axis ? fminf(pos->x-bb.min.x,bb.max.x-pos->x)
+                                 : fminf(pos->z-bb.min.z,bb.max.z-pos->z);
+                if (fminf(start-lo,hi-start)>other+radius+.002f) continue;
+            }
+            *p=(start-lo < hi-start) ? lo : hi;
+            *v=0;
+            collided=true;
         }
+    }
+
+    pos->y+=vel->y*dt;
+    for (int i=0; i<count; ++i)
+    {
+        if (!map_solid(m,i,&bb) || !bb_overlap(entity_bb(*pos,radius,height),bb)) continue;
+        if (vel->y<=0) { pos->y=bb.max.y; *on_ground=true; }
+        else pos->y=bb.min.y-height-.001f;
+        vel->y=0;
+        collided=true;
+    }
+    if (!*on_ground && vel->y<=.01f)
+    {
+        Vector3 probe={pos->x,pos->y-.08f,pos->z};
+        if (!map_body_fits(m,probe,radius,height)) { *on_ground=true; vel->y=0; }
     }
     return collided;
-}
-
-// Would an entity with this AABB fit at pos without overlapping anything?
-// (nav/steering probe for choosing wall-slide directions)
-bool map_body_fits(GameMap *m, Vector3 pos, float radius, float height)
-{
-    BoundingBox e = entity_bb(pos, radius, height);
-    for (int i = 0; i < m->box_count; i++)
-        if (bb_overlap(e, box_bb(&m->boxes[i]))) return false;
-    for (int i = 0; i < m->door_count; i++)
-    {
-        if (m->doors[i].open) continue;
-        if (bb_overlap(e, door_bb(&m->doors[i]))) return false;
-    }
-    return true;
 }
 
 RayCollision map_raycast(GameMap *m, Ray ray, float max_dist)
@@ -666,9 +623,10 @@ RayCollision map_raycast(GameMap *m, Ray ray, float max_dist)
     best.hit = false;
     best.distance = max_dist;
 
-    for (int i = 0; i < m->box_count; i++)
+    for (int i = 0; i < map_solid_count(m); i++)
     {
-        BoundingBox bb = box_bb(&m->boxes[i]);
+        BoundingBox bb;
+        if (!map_solid(m,i,&bb)) continue;
         // cheap reject
         if (ray.position.x < bb.min.x - max_dist && ray.direction.x <= 0) continue;
         if (ray.position.x > bb.max.x + max_dist && ray.direction.x >= 0) continue;

@@ -1050,6 +1050,24 @@ static int cli_rulestest(const char *mapfile)
     #undef RULE_CHECK
 }
 
+// Evaluate a reachable standing position beside each solid fixture.
+static bool reach_fixture(Vector3 from, Vector3 center)
+{
+    for (int i=0; i<12; ++i)
+    {
+        Vector3 p=center;
+        p.x+=1.36f*sinf(i*PI/6);
+        p.z+=1.36f*cosf(i*PI/6);
+        p.y+=.61f;
+        RayCollision floor=map_raycast(&g.map,(Ray){p,{0,-1,0}},1.4f);
+        if (!floor.hit) continue;
+        p.y=floor.point.y+.002f;
+        if (map_body_fits(&g.map,p,PLAYER_RADIUS,PLAYER_HEIGHT) &&
+            nav_reachable(&g.map,from,p)) return true;
+    }
+    return false;
+}
+
 static int cli_reachtest(const char *mapfile)
 {
     g.autotest = true;
@@ -1124,7 +1142,7 @@ static int cli_reachtest(const char *mapfile)
             // player standing at the target is reachable (covers one-way
             // drops correctly - see nav_reachable)
             total++;
-            if (!nav_reachable(&g.map, spawns[s], targets[t]))
+            if (!reach_fixture(spawns[s], targets[t]))
             {
                 printf("REACHTEST FAIL %s (%.1f, %.1f, %.1f) -> %s (%.1f, %.1f, %.1f)\n",
                        snames[s], spawns[s].x, spawns[s].y, spawns[s].z,

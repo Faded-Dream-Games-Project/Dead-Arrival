@@ -52,7 +52,7 @@ bool cfg_bool(const char *v);
 #define MAX_MAPS             32
 #define MAX_SOUNDS           64
 
-#define PLAYER_RADIUS        0.38f
+#define PLAYER_RADIUS        0.32f
 #define PLAYER_HEIGHT        1.75f
 #define PLAYER_EYE           1.62f
 #define PLAYER_WALK_SPEED    3.6f
@@ -67,7 +67,7 @@ bool cfg_bool(const char *v);
 // Bulwark Brew perk. No regen at all without Mend Tonic.
 #define PLAYER_BASE_HITS     2
 
-#define ZOMBIE_RADIUS        0.40f
+#define ZOMBIE_RADIUS        0.31f
 #define ZOMBIE_HEIGHT        1.92f
 #define ZOMBIE_JAW_HEIGHT    1.56f
 #define RISE_SECONDS         1.8f
@@ -497,6 +497,8 @@ void map_peek(const char *file, char *name, int name_len, char *desc, int desc_l
 int  map_room_of(const GameMap *m, Vector3 p);        // room index or -1
 
 // collision helpers
+int map_solid_count(const GameMap *m);
+bool map_solid(const GameMap *m, int index, BoundingBox *out);
 bool map_move_aabb(GameMap *m, Vector3 *pos, Vector3 *vel, float dt,
                    float radius, float height, float step_height, bool *on_ground);
 bool map_body_fits(GameMap *m, Vector3 pos, float radius, float height);
@@ -581,6 +583,9 @@ typedef struct Zombie {
                            // otherwise pin the zombie in place)
 } Zombie;
 
+void crowd_block_player(const Zombie *actors, Vector3 before);
+void crowd_resolve(Zombie *actors);
+void zombies_block_player(Vector3 before);
 void zombies_reset(void);
 void zombies_update_round(float dt);            // spawning + round flow
 void zombies_update(float dt, bool player_alive);
@@ -606,6 +611,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
 // ---------------------------------------------------------------------------
 // Navigation (nav.c): walkability grid + BFS flow field for zombie AI
 // ---------------------------------------------------------------------------
+bool body_line_clear(const GameMap *m, Vector3 from, Vector3 to);
 void nav_build(const GameMap *m);                 // after map_load
 void nav_unload(void);
 void nav_update(const GameMap *m, Vector3 player_pos, float dt);  // 1x/frame

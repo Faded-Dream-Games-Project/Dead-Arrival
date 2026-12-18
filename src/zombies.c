@@ -256,34 +256,44 @@ void zombies_update_round(float dt)
                     if (!free_count) { s_spawn_timer = .14f; return; }
                     zombies_spawn(cand[pick % free_count], true);
                 }
-                else if (fair || g.map.junction || g.map.spawn_mode==SPAWN_GRAVES)
+                else
                 {
                     // Choose local entrances on long maps. A distant grave
                     // beyond two walls can otherwise stall the first wave.
                     int local[MAX_SPAWN_POINTS], n=0, safe[MAX_SPAWN_POINTS], count=0;
+                    int distant[MAX_SPAWN_POINTS], far_count=0;
                     float radius=g.map.junction ? 32 : 20;
                     for (int i=0; i<g.map.spawn_count; ++i)
                     {
                         Vector3 p=g.map.spawns[i].pos;
-                        if (fair && !nightmare_spawn_clear(p)) continue;
+                        bool occupied=false;
+                        for (int j=0; j<MAX_ZOMBIES; ++j)
+                        {
+                            const Zombie *o=&g_zombies[j];
+                            if (o->active && o->state!=ZSTATE_DYING &&
+                                v3_dist_xz(o->pos,p)<2*ZOMBIE_RADIUS) { occupied=true; break; }
+                        }
+                        if (occupied) continue;
+                        if (fair && !nightmare_spawn_clear(p))
+                        {
+                            if (v3_dist_xz(p,g_player.pos)>NIGHT_VISIBILITY+4)
+                                distant[far_count++]=i;
+                            continue;
+                        }
                         safe[count++]=i;
                         float distance=v3_dist_xz(p,g_player.pos);
-                        if (distance>5 && distance<radius && fabsf(p.y-g_player.pos.y)<2.1f)
+                        if ((g.map.junction || g.map.spawn_mode==SPAWN_GRAVES) && distance>5 && distance<radius && fabsf(p.y-g_player.pos.y)<2.1f)
                             local[n++]=i;
                     }
                     if (g_player.riding) { s_spawn_timer=.3f; return; }
                     // On the west edge of the trenches every authored entry
                     // can be ahead. Only allow a fallback entirely beyond the
                     // shader's absolute blackout, with room for a full body.
-                    if (!count && fair)
-                        for (int i=0; i<g.map.spawn_count; ++i)
-                            if (v3_dist_xz(g.map.spawns[i].pos,g_player.pos)>NIGHT_VISIBILITY+4)
-                                safe[count++]=i;
+                    if (!count && far_count) safe[count++]=distant[pick%far_count];
                     if (!count) { s_spawn_timer=.2f; return; }
                     zombies_spawn(n ? local[pick%n] : safe[pick%count],false);
                 }
-                else
-                    zombies_spawn(pick, false);
+
                 s_to_spawn--;
                 s_spawn_timer = round_spawn_interval(g.round);
             }
@@ -320,6 +330,18 @@ static void zombie_face(Zombie *z, Vector3 target)
 {
     float dx = target.x - z->pos.x, dz = target.z - z->pos.z;
     z->yaw = atan2f(dx, dz);
+}
+
+void zombies_block_player(Vector3 before)
+{
+    crowd_block_player(g_zombies,before);
+}
+
+static bool melee_clear(Vector3 p)
+{
+    p.y+=1;
+    Vector3 delta=Vector3Subtract(Vector3Add(g_player.pos,(Vector3){0,1,0}),p);
+    return !map_raycast(&g.map,(Ray){p,Vector3Normalize(delta)},Vector3Length(delta)).hit;
 }
 
 void zombies_update(float dt, bool player_alive)
@@ -442,7 +464,7 @@ void zombies_update(float dt, bool player_alive)
             case ZSTATE_FALLING:
             {
                 z->vel.y -= ZOMBIE_GRAVITY * dt;
-                z->pos.y += z->vel.y * dt;
+
                 bool og = false;
                 // simple landing probe (reuse full move for XZ too)
                 map_move_aabb(&g.map, &z->pos, &z->vel, dt, ZOMBIE_RADIUS,
@@ -504,7 +526,7 @@ void zombies_update(float dt, bool player_alive)
                 // attack range is 3D: a zombie standing on a berm 2.6 m
                 // above your head is NOT in melee range - keep walking
                 float dy = fabsf(z->pos.y - g_player.pos.y);
-                if (dist < ZOMBIE_ATTACK_RANGE && dy <= 1.2f)
+                if (dist < ZOMBIE_ATTACK_RANGE && dy <= 1.2f && melee_clear(z->pos))
                 {
                     z->state = ZSTATE_ATTACK;
                     z->state_t = 0;
@@ -523,7 +545,7 @@ void zombies_update(float dt, bool player_alive)
                 // bunker roof directly above the player, the straight line
                 // goes through solid ground: consult nav even up close.
                 float dy_total = fabsf(z->pos.y - g_player.pos.y);
-                if (dist > 3.0f || dy_total > 1.2f)
+                if (dist > 3.0f || dy_total > 1.2f || !melee_clear(z->pos))
                 {
                     // "can I WALK straight to the player?" - cast the ray at
                     // step height, not eye height: zombies can see over an
@@ -538,7 +560,8 @@ void zombies_update(float dt, bool player_alive)
                     {
                         Ray ray = { eye, { dv.x / dl, dv.y / dl, dv.z / dl } };
                         RayCollision rc = map_raycast(&g.map, ray, dl);
-                        visible = !rc.hit && dy_total < 1.2f;
+                        visible = !rc.hit && dy_total < 1.2f &&
+                                  (dist>6 || body_line_clear(&g.map,eye,chest));
                     }
                     if (!visible)
                     {
@@ -619,43 +642,14 @@ void zombies_update(float dt, bool player_alive)
                     }
                 }
 
-                // separation from other zombies: strong up close so the horde
-                // fans out into an attack arc, weak at range so zombies
-                // funnel through doorways as a column instead of jamming
-                // shoulder-first into the walls beside the opening
-                float sep_w = 0.8f * clampf(4.0f / fmaxf(dist, 0.5f), 0.25f, 1.0f);
-                for (int j = 0; j < MAX_ZOMBIES; j++)
+                // Rotate around a crowded approach instead of trying to
+                // walk through the first rank.
+                if (dist<3.2f && dy<1.2f && z->stuck_t>.15f)
                 {
-                    if (j == i) continue;
-                    Zombie *o = &g_zombies[j];
-                    if (!o->active || o->state == ZSTATE_DYING) continue;
-                    // XZ-only separation would shove zombies standing on a
-                    // berm/roof by crowds below them (they are not actually
-                    // touching) - only separate within a plausible body band
-                    if (fabsf(z->pos.y - o->pos.y) > 1.2f) continue;
-                    float dx = z->pos.x - o->pos.x, dz = z->pos.z - o->pos.z;
-                    float d2 = dx * dx + dz * dz;
-                    float spacing = dist < 3.0f ? .535f : .65f;
-                    if (d2 > 0.0001f && d2 < spacing * spacing)
-                    {
-                        float d = sqrtf(d2);
-                        dir.x += dx / d * sep_w;
-                        dir.z += dz / d * sep_w;
-                    }
-                }
-                // When a crowd pushes the front approach shut, peel around
-                // the flank until a space opens.
-                if (dist<3.2f && dy<1.2f && dist>.1f)
-                {
-                    float x=(g_player.pos.x-z->pos.x)/dist;
-                    float zdir=(g_player.pos.z-z->pos.z)/dist;
-                    float forward=dir.x*x+dir.z*zdir;
-                    if (forward<.45f)
-                    {
-                        float side=(i%2 ? 1.f : -1.f);
-                        dir.x=.3f*x+side*zdir;
-                        dir.z=.3f*zdir-side*x;
-                    }
+                    float side=(i%2 ? 1.f : -1.f);
+                    float dx=dir.x;
+                    dir.x=.3f*dx+side*dir.z;
+                    dir.z=.3f*dir.z-side*dx;
                 }
                 len = sqrtf(dir.x * dir.x + dir.z * dir.z);
                 if (len > 0.001f) { dir.x /= len; dir.z /= len; }
@@ -735,7 +729,7 @@ void zombies_update(float dt, bool player_alive)
                 float dist = v3_dist_xz(z->pos, g_player.pos);
                 // 3D range (see CHASE): too far above/below -> resume chase
                 float dy = fabsf(z->pos.y - g_player.pos.y);
-                if (dist > ZOMBIE_ATTACK_RANGE * 1.25f || dy > 1.2f)
+                if (dist > ZOMBIE_ATTACK_RANGE * 1.25f || dy > 1.2f || !melee_clear(z->pos))
                 {
                     z->state = ZSTATE_CHASE;
                     break;
@@ -752,6 +746,7 @@ void zombies_update(float dt, bool player_alive)
             default: break;
         }
     }
+    crowd_resolve(g_zombies);
 }
 
 // ---------------------------------------------------------------------------
