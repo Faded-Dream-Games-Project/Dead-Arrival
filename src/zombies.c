@@ -436,7 +436,12 @@ void zombies_update(float dt, bool player_alive)
                     Vector3 inside = { b->pos.x - out.x * 0.95f, b->pos.y, b->pos.z - out.z * 0.95f };
                     Vector3 d = Vector3Subtract(inside, z->pos);
                     float len = Vector3Length(d);
-                    if (len < 0.3f)
+                    // A survivor guarding a cleared opening can block the
+                    // scripted landing point. Let the zombie engage once
+                    // across the sill, even if it cannot take the last step.
+                    bool guarded=len<.95f && v3_dist_xz(z->pos,g_player.pos)<ZOMBIE_ATTACK_RANGE &&
+                                 fabsf(z->pos.y-g_player.pos.y)<1.2f && melee_clear(z->pos);
+                    if (len < 0.3f || guarded)
                     {
                         z->state = ZSTATE_CHASE;
                         z->state_t = 0;
