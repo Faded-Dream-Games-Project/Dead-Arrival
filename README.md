@@ -40,11 +40,13 @@ disabled. The subway concourse and train interior are sheltered.
 | --- | ---: | ---: | ---: |
 | Walk or strafe | 3.60 | 4.00 | 4.40 |
 | Sprint | 5.58 | 6.20 | 6.82 |
-| Runner | 6.10 | 6.10 | 6.10 |
+| Runner | 4.60 | 4.60 | 4.60 |
 
-These values assume ordinary carried weight. Aiming multiplies walking speed by
-0.6. Heavy items reduce walking speed and unboosted sprint speed. Stams protects
-the boosted sprint speed. Movement, storm and runner constants are in
+Runners catch walkers on all difficulties. Hold Shift while moving forward
+to escape, even without Stams. The table assumes ordinary carried weight.
+Aiming multiplies walking speed by 0.6. Heavy items reduce walking speed and
+unboosted sprint speed, with a sprint minimum of 5.10 m/s. Stams removes
+the sprint penalty. Movement, storm and runner constants are in
 `src/game.h`. Normal keeps its original round schedule and starting perks.
 
 Each of the 26 inventory items has a separate animation track. The 21 regular

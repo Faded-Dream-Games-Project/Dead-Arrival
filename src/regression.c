@@ -123,19 +123,49 @@ static void test_contacts(void)
     simulation_advance(.4);
     check(g_player.pos.z-z->pos.z>1.5f,"can retreat from contact");
 
-    // An unboosted player running in a straight line is caught and hit twice.
-    simulation_reset();
-    g_player.pos=(Vector3){0,0,48};
-    g_player.vel=(Vector3){0,0,-player_sprint_speed()};
-    z->runner=true;
-    z->speed=RUNNER_SPEED;
-    z->frozen_t=0;
-    z->pos=(Vector3){0,0,50};
-    controls.forward=1;
-    controls.sprint=true;
-    simulation_advance(3.2);
     g.autotest=true;
-    check(player_is_down(),"unboosted runner pursuit and attack cooldown");
+}
+
+// Start from rest with a runner two metres behind in a clear stretch of
+// the concourse. Compare actual separation after acceleration and attacks.
+static void test_pursuit(void)
+{
+    for (int difficulty=NORMAL;difficulty<=NIGHTMARE;difficulty++)
+    {
+        g_settings.difficulty=difficulty;
+        game_start_map("frozen_railroad.map");
+        g.round_break_t=999;
+        for (int trial=0;trial<4;trial++)
+        {
+            simulation_reset();
+            zombies_reset();
+            player_reset((Vector3){0,0,48},90);
+            g_player.on_ground=true;
+            if (trial==1)
+            {
+                for (int i=0;weapons_get(i);i++)
+                    if (weapons_get(i)->move_mult<1) player_give_weapon(i,false);
+            }
+            if (trial==2) player_perk_grant(PK_STAMS);
+            Zombie *z=zombies_spawn(0,false);
+            if (!z) { check(false,"runner pursuit spawn"); continue; }
+            z->runner=true;
+            z->state=ZSTATE_CHASE;
+            z->speed=RUNNER_SPEED;
+            z->pos=(Vector3){0,0,50};
+            controls.forward=1;
+            controls.sprint=trial!=3;
+            g.autotest=false;
+            simulation_advance(3.2);
+            g.autotest=true;
+            float gap=z->pos.z-g_player.pos.z;
+            printf("NIGHT pursuit difficulty=%d trial=%d gap=%.3f hits=%d\n",
+                   difficulty,trial,gap,g_player.hits_taken);
+            if (trial==3) check(player_is_down(),"walking fails to escape repeated attacks");
+            else check(!g_player.hits_taken && gap>3,"sprint opens a gap from rest");
+        }
+    }
+    g_settings.difficulty=NORMAL;
 }
 
 static void test_cycles(void)
@@ -193,6 +223,7 @@ int regression_night(void)
     if (IsAudioDeviceReady()) SetMasterVolume(0);
     test_waves();
     test_contacts();
+    test_pursuit();
     test_cycles();
     check(corpses_test(),"live rig, collision, sleep and removal");
     printf("NIGHT RESULT: %s (%d failures)\n",failures ? "FAIL" : "PASS",failures);

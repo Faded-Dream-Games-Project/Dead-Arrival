@@ -31,10 +31,8 @@ float round_zombie_hp(int round)
 
 float round_zombie_speed(int round, bool *runner)
 {
-    // Runners (Snow Drop): red-skinned sprinters that join the horde from
-    // g_tun.runner_start_round on. They are FASTER than a normal sprint
-    // (3.6 * 1.55 = 5.58) but SLOWER than a single-buy Stams sprint (6.2),
-    // so only a Stams player can outrun them.
+    // All difficulties use the same chase speed. Runners catch walkers,
+    // but even a player carrying a heavy item can sprint away.
     float runner_chance = 0.0f;
     if (round >= hard_runner_start_round())
         runner_chance = fminf(g_tun.runner_chance_max,

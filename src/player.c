@@ -336,10 +336,13 @@ float player_move_speed(bool sprint)
 {
     const WeaponDef *d = weapons_get(g_player.slots[g_player.cur_slot].def);
     float weight = d ? d->move_mult : 1;
-    // Keep the paid escape speed even with a heavy inventory. Walking and
-    // aiming retain the weight penalty. Strafing uses the same unit vector.
+    // Even the heaviest item leaves an escape route. Stams still removes
+    // the sprint penalty entirely. Walking and aiming keep the full weight.
     if (sprint && !g_player.ads)
-        return player_sprint_speed() * (perk_owned(PK_STAMS) ? 1 : weight);
+    {
+        float speed = player_sprint_speed();
+        return perk_owned(PK_STAMS) ? speed : fmaxf(MIN_SPRINT_SPEED,speed*weight);
+    }
     return walk_speed() * weight * (g_player.ads ? .6f : 1);
 }
 

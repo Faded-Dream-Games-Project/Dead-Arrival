@@ -58,7 +58,8 @@ bool cfg_bool(const char *v);
 #define PLAYER_WALK_SPEED    3.6f
 #define PLAYER_SPRINT_MULT   1.55f
 #define STAMS_BONUS_PER_LEVEL 0.40f  // metres/sec before sprint and aim scaling
-#define RUNNER_SPEED          6.10f
+#define RUNNER_SPEED          4.60f  // beats even a double Stams walk
+#define MIN_SPRINT_SPEED      5.10f  // keep an escape margin with heavy items
 #define PLAYER_JUMP_SPEED    5.2f
 #define PLAYER_GRAVITY       14.0f
 #define PLAYER_STEP_HEIGHT   0.55f     // auto step-up (curbs, duckboards, mounds)

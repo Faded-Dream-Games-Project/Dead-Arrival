@@ -954,8 +954,18 @@ static int cli_rulestest(const char *mapfile)
         player_perk_grant(PK_CRATER);   // double
         RULE_CHECK(points_per_hit() == 40, "crater double points/hit = 40");
         RULE_CHECK(points_per_kill() == 240, "crater double points/kill = 240");
-        float base = player_sprint_speed();
-        RULE_CHECK(base < RUNNER_SPEED, "unboosted sprint loses to runners");
+        player_perks_clear();
+        WeaponSlot *current=&g_player.slots[g_player.cur_slot];
+        int original=current->def;
+        bool escape=true;
+        for (int i=0;weapons_get(i);i++)
+        {
+            current->def=i;
+            if (player_move_speed(true)<=RUNNER_SPEED || player_move_speed(false)>=RUNNER_SPEED)
+                escape=false;
+        }
+        current->def=original;
+        RULE_CHECK(escape,"sprinting without Stams escapes runners with every carried item");
         for (int level=1; level<=2; ++level)
         {
             player_perk_grant(PK_STAMS);
@@ -966,6 +976,7 @@ static int cli_rulestest(const char *mapfile)
             g_player.ads=false;
             RULE_CHECK(fabsf(player_move_speed(true)-walk*PLAYER_SPRINT_MULT)<.001f,
                        "linear Stams sprint bonus");
+            RULE_CHECK(player_move_speed(false)<RUNNER_SPEED, "runners catch boosted walking");
             RULE_CHECK(player_sprint_speed()>RUNNER_SPEED, "boosted sprint escapes runners");
         }
     }
