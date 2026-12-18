@@ -1041,6 +1041,7 @@ static int cli_rulestest(const char *mapfile)
         (void)added;
     }
 
+    RULE_CHECK(ui_pause_test(), "pause and settings restore cursor and consume each release once");
     RULE_CHECK(ui_settings_test()==0, "all settings decrement and increment hitboxes match keyboard");
 
     // ---- 5) settings save/load round trip --------------------------------

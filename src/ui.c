@@ -29,18 +29,13 @@ void ui_point_popup(Vector3 world_pos, int amount)
 // ---------------------------------------------------------------------------
 // Immediate-mode button helper (mouse + keyboard focus)
 // ---------------------------------------------------------------------------
-static bool ui_button(const char *label, Rectangle r, bool enabled, int idx, int total)
+static void draw_button(const char *label, Rectangle r, int idx)
 {
-    (void)total;
-    Vector2 m = ui_mouse();
-    bool hover = CheckCollisionPointRec(m, r) && enabled;
-    if (hover && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
+    Color base  = (Color){ 30, 30, 36, 220 };
+    Color frame = (Color){ 180, 40, 40, 255 };
+    Color textc = RAYWHITE;
 
-    Color base  = enabled ? (Color){ 30, 30, 36, 220 } : (Color){ 20, 20, 24, 160 };
-    Color frame = enabled ? (Color){ 180, 40, 40, 255 } : (Color){ 70, 70, 74, 200 };
-    Color textc = enabled ? RAYWHITE : (Color){ 120, 120, 126, 255 };
-
-    if (s_focus == idx && enabled)
+    if (s_focus == idx)
     {
         base = (Color){ 56, 20, 20, 235 };
         frame = (Color){ 255, 90, 70, 255 };
@@ -51,10 +46,6 @@ static bool ui_button(const char *label, Rectangle r, bool enabled, int idx, int
     int fs = 22;
     int tw = MeasureText(label, fs);
     DrawText(label, (int)(r.x + (r.width - tw) / 2), (int)(r.y + r.height / 2 - fs / 2), fs, textc);
-
-    bool clicked = false;
-    if (enabled && hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) clicked = true;
-    return clicked;
 }
 
 static bool ui_key_enter(void) { return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER); }
@@ -66,6 +57,58 @@ static void menu_nav(int total)
 }
 
 // ---------------------------------------------------------------------------
+// Pause input belongs to the update pass. Capturing the mouse on resume
+// warps it over Settings, so drawing must never inspect that release again.
+enum { PAUSE_RESUME, PAUSE_SETTINGS, PAUSE_MENU, PAUSE_EXIT, PAUSE_ROWS };
+static int pause_pressed=-1;
+
+static Rectangle pause_button(int row)
+{
+    return (Rectangle){ui_width()*.5f-140,ui_height()*.5f-70+56*row,280,46};
+}
+
+static void pause_open(void)
+{
+    g.state=GS_PAUSED;
+    s_focus=PAUSE_RESUME;
+    pause_pressed=-1;
+    if (IsCursorHidden()) EnableCursor();
+    Rectangle r=pause_button(PAUSE_RESUME);
+    SetMousePosition((int)((r.x+r.width*.5f)*ui_scale()),(int)((r.y+r.height*.5f)*ui_scale()));
+}
+
+static int pause_pointer(Vector2 mouse,bool moved,bool press,bool release)
+{
+    int over=-1;
+    for (int i=0;i<PAUSE_ROWS;i++)
+        if (CheckCollisionPointRec(mouse,pause_button(i))) { over=i; break; }
+    if ((moved || press) && over>=0) s_focus=over;
+    if (press) pause_pressed=over;
+    if (!release) return -1;
+    int action=over==pause_pressed ? over : -1;
+    pause_pressed=-1;
+    return action;
+}
+
+static void pause_select(int action)
+{
+    pause_pressed=-1;
+    switch (action)
+    {
+        case PAUSE_RESUME:
+            g.state=GS_PLAYING;
+            DisableCursor();
+            break;
+        case PAUSE_SETTINGS:
+            g.state=GS_SETTINGS;
+            s_settings_from=GS_PAUSED;
+            s_focus=0;
+            break;
+        case PAUSE_MENU: game_end_to_menu(); break;
+        case PAUSE_EXIT: g.want_quit=true; break;
+    }
+}
+
 // Settings helpers
 enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_INVERT, SET_ROW_MASTER, SET_ROW_SFX,
        SET_ROW_SNOW, SET_ROW_MODE, SET_ROW_RESOLUTION, SET_ROW_VSYNC, SET_ROW_CAP,
@@ -116,12 +159,15 @@ static void settings_adjust(int row, int dir)
     if (!g.autotest) settings_save(&g_settings);
 }
 
+static int pressed_row=-1, pressed_dir;
+
 static void settings_leave(void)
 {
-    settings_save(&g_settings);
+    if (!g.autotest) settings_save(&g_settings);
     // return to wherever settings was opened from (main menu or pause menu)
-    g.state = (s_settings_from == GS_PAUSED) ? GS_PAUSED : GS_MENU;
-    s_focus = 0;
+    pressed_row=-1;
+    if (s_settings_from==GS_PAUSED) pause_open();
+    else { g.state=GS_MENU; s_focus=0; }
 }
 
 // ---------------------------------------------------------------------------
@@ -149,7 +195,6 @@ static Rectangle settings_arrow(int row,int dir)
 
 // Mouse and keyboard dispatch through the same adjustment function.
 // Keep the original hit target while dragging, and cancel a release outside.
-static int pressed_row=-1, pressed_dir;
 static void settings_pointer(Vector2 mouse,bool moved,bool press,bool release)
 {
     if (press) pressed_row=-1;
@@ -170,6 +215,32 @@ static void settings_pointer(Vector2 mouse,bool moved,bool press,bool release)
         break;
     }
     if (release) pressed_row=-1;
+}
+
+// In the hidden rules test, exercise the same press/release routing as
+// the pause menu and replay a release at the cursor capture position.
+bool ui_pause_test(void)
+{
+    int previous=s_settings_from;
+    bool ok=true;
+    pause_open();
+    Vector2 center={ui_width()*.5f,ui_height()*.5f};
+    Vector2 resume={center.x,center.y-47};
+    if (pause_pointer(center,true,true,false)!=-1) ok=false;
+    pause_select(pause_pointer(center,false,false,true));
+    if (g.state!=GS_SETTINGS || IsCursorHidden()) ok=false;
+    DisableCursor();
+    settings_leave();
+    if (g.state!=GS_PAUSED || IsCursorHidden()) ok=false;
+    if (pause_pointer(resume,false,false,true)!=-1) ok=false;
+    pause_pointer(center,true,true,false);
+    if (pause_pointer(resume,true,false,true)!=-1) ok=false;
+    pause_pointer(resume,true,true,false);
+    pause_select(pause_pointer(resume,false,false,true));
+    if (g.state!=GS_PLAYING || !IsCursorHidden()) ok=false;
+    if (pause_pointer(center,false,false,true)!=-1) ok=false;
+    s_settings_from=previous;
+    return ok;
 }
 
 // Exercise the actual press and release hitboxes, including the boundary
@@ -232,6 +303,10 @@ int ui_settings_test(void)
 // ---------------------------------------------------------------------------
 void ui_update(void)
 {
+    // Recover if the window lost cursor ownership during a mode change.
+    if ((g.state==GS_PAUSED || g.state==GS_SETTINGS) && IsCursorHidden())
+        EnableCursor();
+
     // menu music lifecycle (not while playing, dead or paused)
     bool in_menu = (g.state != GS_PLAYING && g.state != GS_DEAD && g.state != GS_PAUSED);
     assets_menu_music(in_menu);
@@ -312,25 +387,18 @@ void ui_update(void)
         case GS_PLAYING:
         {
             // gameplay input lives in player.c; ESC opens the pause menu
-            if (IsKeyPressed(KEY_ESCAPE))
-            {
-                g.state = GS_PAUSED;
-                s_focus = 0;
-                EnableCursor();
-            }
+            if (IsKeyPressed(KEY_ESCAPE)) pause_open();
         } break;
 
         case GS_PAUSED:
         {
-            menu_nav(4);
-            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_PLAYING; DisableCursor(); }
-            if (ui_key_enter())
-            {
-                if (s_focus == 0) { g.state = GS_PLAYING; DisableCursor(); }
-                else if (s_focus == 1) { g.state = GS_SETTINGS; s_settings_from = GS_PAUSED; s_focus = 0; }
-                else if (s_focus == 2) game_end_to_menu();
-                else g.want_quit = true;
-            }
+            menu_nav(PAUSE_ROWS);
+            int action=pause_pointer(ui_mouse(),Vector2LengthSqr(GetMouseDelta())>0,
+                                     IsMouseButtonPressed(MOUSE_BUTTON_LEFT),
+                                     IsMouseButtonReleased(MOUSE_BUTTON_LEFT));
+            if (IsKeyPressed(KEY_ESCAPE)) action=PAUSE_RESUME;
+            else if (ui_key_enter()) action=s_focus;
+            if (action>=0) pause_select(action);
         } break;
 
         case GS_DEAD:
@@ -667,7 +735,10 @@ static void draw_overlay(void)
             const char *items[] = { "NORMAL", "HARD", "NIGHTMARE", "BACK" };
             for (int i = 0; i <= DIFFICULTY_COUNT; i++)
             {
-                if (ui_button(items[i], r, true, i, DIFFICULTY_COUNT+1))
+                bool hover=CheckCollisionPointRec(ui_mouse(),r);
+                if (hover && Vector2LengthSqr(GetMouseDelta())>0) s_focus=i;
+                draw_button(items[i],r,i);
+                if (hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
                 {
                     if (i < DIFFICULTY_COUNT)
                     {
@@ -702,19 +773,8 @@ static void draw_overlay(void)
             DrawRectangle(0, 0, W, H, (Color){ 0, 0, 0, 160 });
             draw_centered_text("PAUSED", H / 2 - 170, 44, RAYWHITE);
 
-            Rectangle r = { W / 2.0f - 140, H / 2 - 70.0f, 280, 46 };
-            const char *items[4] = { "RESUME THE CARNAGE", "SETTINGS", "QUIT TO MENU", "EXIT GAME" };
-            for (int i = 0; i < 4; i++)
-            {
-                if (ui_button(items[i], r, true, i, 4))
-                {
-                    if (i == 0) { g.state = GS_PLAYING; DisableCursor(); }
-                    else if (i == 1) { g.state = GS_SETTINGS; s_settings_from = GS_PAUSED; s_focus = 0; }
-                    else if (i == 2) game_end_to_menu();
-                    else g.want_quit = true;
-                }
-                r.y += 56;
-            }
+            const char *items[PAUSE_ROWS]={"RESUME THE CARNAGE","SETTINGS","QUIT TO MENU","EXIT GAME"};
+            for (int i=0;i<PAUSE_ROWS;i++) draw_button(items[i],pause_button(i),i);
         } break;
 
         case GS_DEAD:

@@ -913,6 +913,7 @@ extern Settings g_settings;
 extern Camera3D g_camera;
 
 int ui_settings_test(void);
+bool ui_pause_test(void);
 void ui_update(void);
 void crew_load(void);
 void crew_unload(void);
