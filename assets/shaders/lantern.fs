@@ -4,7 +4,7 @@
 in vec2 fragTexCoord;
 out vec4 finalColor;
 uniform sampler2D texture0, depthMap;
-uniform vec2 storm;   // visibility radius in metres, blowing snow
+uniform vec3 storm;   // visibility radius in metres, blowing snow, clock
 uniform vec4 lens;       // aspect, tan(fov/2), near, far
 uniform vec3 lamp;       // night mix, charge, shake displacement
 
@@ -32,8 +32,16 @@ void main()
     if (storm.x > 0.) {
         float visibility = 1.-smoothstep(.38*storm.x,storm.x,d);
         vec3 nearLight = surface*vec3(.17,.21,.27)*(1.-smoothstep(0.,3.4,d));
-        vec3 mist = vec3(.12,.18,.24)*storm.y*lamp.y*spill*smoothstep(.5,4.,d);
-        night = (night + nearLight + mist)*visibility;
+        night = (night + nearLight)*visibility;
+        if (storm.y > .5) {
+            // Moving sheets of powder scatter the light, with stronger
+            // extinction through the outer half of the cone.
+            float sheet = sin(8.*xy.x+24.*xy.y-3.*storm.z+.7*sin(19.*xy.y+storm.z));
+            float gust = .7+.16*sheet+.14*sin(16.*xy.y+1.7*storm.z);
+            float scatter = gust*smoothstep(.3,5.,d);
+            vec3 haze = vec3(.21,.32,.43)*lamp.y*(.72*spill+.28*spot);
+            night = mix(night,haze,.63*scatter) + haze*scatter*.15;
+        }
     }
     finalColor=vec4(mix(surface,night,lamp.x),1);
 }

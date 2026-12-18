@@ -184,9 +184,9 @@ void scene_target_end(void)
                         (float)rlGetCullDistanceNear(),(float)rlGetCullDistanceFar()};
         Vector3 info = {hard_darkness(),hardflash_brightness(),
                         s_flicker>0 ? .032f*sinf(s_flicker*29.f) : 0};
-        Vector2 storm = {nightmare_mode() ? NIGHT_VISIBILITY : 0, blizzard_outside() ? 1 : 0};
+        Vector3 storm = {nightmare_mode() ? NIGHT_VISIBILITY : 0, blizzard_outside() ? 1 : 0, g.time};
         BeginShaderMode(lantern);
-        SetShaderValue(lantern,u_storm,&storm,SHADER_UNIFORM_VEC2);
+        SetShaderValue(lantern,u_storm,&storm,SHADER_UNIFORM_VEC3);
         SetShaderValue(lantern,u_lens,&lens,SHADER_UNIFORM_VEC4);
         SetShaderValue(lantern,u_lamp,&info,SHADER_UNIFORM_VEC3);
         SetShaderValueTexture(lantern,u_depth,view.depth);

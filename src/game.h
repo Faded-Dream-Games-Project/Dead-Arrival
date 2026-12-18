@@ -139,7 +139,7 @@ static inline void str_copy(char *dst, size_t dstlen, const char *src)
 // Settings (settings.ini, portable next to the game)
 // ---------------------------------------------------------------------------
 enum Difficulty { NORMAL, HARD, NIGHTMARE, DIFFICULTY_COUNT };
-#define BLIZZARD_DENSITY  3600
+#define BLIZZARD_DENSITY  7200
 #define NIGHT_VISIBILITY  9.0f
 #define NIGHT_FIRST_RUNNERS  2
 #define NIGHT_RUNNERS_PER_ROUND  2

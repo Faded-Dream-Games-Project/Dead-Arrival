@@ -1,6 +1,7 @@
 // world.c - static world rendering: textured map boxes, boarded barriers,
 // wall-buy chalk outlines, mystery boxes with their roll animation.
 #include "game.h"
+#include "rlgl.h"
 
 MysteryBoxState g_mbox[MAX_MYSTERY_BOXES];
 
@@ -657,9 +658,10 @@ static void snow_update_draw(float dt)
         if (!blizzard_outside()) return;
         // A periodic, wind-swept volume. Stable hashes keep weather out of
         // the encounter RNG. Depth testing hides streaks behind buildings.
-        static float time;
-        if (g.state==GS_PLAYING) time+=dt;
+        float time=g.time;
         float gust=9*time+1.6f*sinf(time*1.7f);
+        Vector3 look=Vector3Normalize(Vector3Subtract(g_camera.target,g_camera.position));
+        rlBegin(RL_TRIANGLES);
         for (unsigned i=1; i<=BLIZZARD_DENSITY; ++i)
         {
             unsigned seed=i*2654435761u;
@@ -668,10 +670,23 @@ static void snow_update_draw(float dt)
             float z=((seed>>20)&1023)*.015625f-8;
             Vector3 p=Vector3Add(g_player.pos,(Vector3){x,6-y,z+.4f*sinf(time+x)});
             if (p.y<g_player.pos.y-.2f) continue;
-            Color c={183,217,249,(unsigned char)(105+i%130)};
-            DrawLine3D(p,Vector3Add(p,(Vector3){.12f+.023f*(i%6),-.062f,.02f}),c);
-            if (!(i%5)) DrawCube(p,.043f,.025f,.03f,c);
+            Vector3 delta=Vector3Subtract(p,g_camera.position);
+            float depth=Vector3DotProduct(look,delta);
+            if (depth<.42f || depth>NIGHT_VISIBILITY) continue;
+            // Each flake is a tapered ribbon aligned with its wind vector.
+            // Limit its projected width when it passes close to the eye.
+            float scale=clampf(depth*.46f,.16f,1);
+            Vector3 drift={.063f+.015f*(i%7),-.026f-.004f*(i%5),.016f};
+            Vector3 tail=Vector3Subtract(p,Vector3Scale(drift,scale));
+            Vector3 side=Vector3Scale(Vector3Normalize(Vector3CrossProduct(drift,look)),
+                                      scale*(.004f+.0026f*(i%5)));
+            rlColor4ub(166,203,222,39);
+            rlVertex3f(tail.x,tail.y,tail.z);
+            rlColor4ub(218,234,255,(unsigned char)(143+i%109));
+            rlVertex3f(p.x-side.x,p.y-side.y,p.z-side.z);
+            rlVertex3f(p.x+side.x,p.y+side.y,p.z+side.z);
         }
+        rlEnd();
         return;
     }
     if (!g.map.snow || !g_settings.snow) return;
