@@ -84,6 +84,7 @@ void settings_load(Settings *s)
     s->volume_master= 0.9f;
     s->volume_sfx   = 1.0f;
     display_defaults(s);
+    s->interface_size=UI_AUTO;
     s->show_fps     = false;
     s->bodies       = -1;         // -> g_tun.bodies_default_level when applied
     s->difficulty   = 0;          // normal
@@ -122,6 +123,11 @@ void settings_load(Settings *s)
             else { s->vsync=(v==1); fields|=16; if (v>1) valid=false; }
         }
         else if (!strcmp(key,"fullscreen")) s->window_mode=cfg_bool(value) ? FULLSCREEN : WINDOWED;
+        else if (!strcmp(key,"interface_size"))
+        {
+            int size=atoi(value);
+            s->interface_size=(size>=0 && size<UI_SIZE_COUNT) ? size : UI_AUTO;
+        }
         else if (strcmp(key, "show_fps") == 0)      s->show_fps     = cfg_bool(value);
         else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), -1, 6);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), NORMAL, NIGHTMARE);
@@ -155,6 +161,7 @@ void settings_save(const Settings *s)
     fprintf(f, "width = %d\nheight = %d\n",s->width,s->height);
     fprintf(f, "window_mode = %d\nfps_cap = %d\nvsync = %d\n",
             s->window_mode,s->fps_cap,s->vsync);
+    fprintf(f, "interface_size = %d\n",s->interface_size);
     fprintf(f, "show_fps = %d\n",        s->show_fps ? 1 : 0);
     fprintf(f, "bodies = %d\n",          s->bodies);
     fprintf(f, "difficulty = %d\n",      s->difficulty);

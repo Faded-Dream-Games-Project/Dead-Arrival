@@ -183,9 +183,22 @@ const char *display_value(DisplayOption option)
 
 // Scale geometry and hit testing together. Draw straight to the display
 // framebuffer so text is never resampled from a low-resolution UI texture.
+float ui_scale_for(int width,int height,int size)
+{
+    float fit=fmaxf(.1f,fminf(width/1280.f,height/720.f));
+    if (size==UI_CLASSIC || fit<1) return fit;
+    // Keep the 720p layout readable. Above that resolution only part of
+    // the extra pixel budget goes into text, the rest becomes play space.
+    float scale=1+.35f*(fit-1);
+    return size==UI_COMPACT ? scale*.85f : scale;
+}
+
 float ui_scale(void)
 {
-    return fmaxf(.1f,fminf(GetScreenWidth()/1280.f,GetScreenHeight()/720.f));
+    bool game=g.state==GS_PLAYING || g.state==GS_PAUSED ||
+              g.state==GS_DEAD || g.state==GS_SETTINGS;
+    return ui_scale_for(GetScreenWidth(),GetScreenHeight(),
+                        game ? g_settings.interface_size : UI_CLASSIC);
 }
 int ui_width(void) { return (int)ceilf(GetScreenWidth()/ui_scale()); }
 int ui_height(void) { return (int)ceilf(GetScreenHeight()/ui_scale()); }

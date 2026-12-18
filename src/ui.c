@@ -69,7 +69,7 @@ static void menu_nav(int total)
 // Settings helpers
 enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_INVERT, SET_ROW_MASTER, SET_ROW_SFX,
        SET_ROW_SNOW, SET_ROW_MODE, SET_ROW_RESOLUTION, SET_ROW_VSYNC, SET_ROW_CAP,
-       SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_BACK, SET_ROWS };
+       SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_SIZE, SET_ROW_BACK, SET_ROWS };
 
 static bool settings_enabled(int row);
 
@@ -103,6 +103,9 @@ static void settings_adjust(int row, int dir)
                 corpses_set_level(b);
             }
             break;
+        case SET_ROW_SIZE:
+            g_settings.interface_size=(g_settings.interface_size+dir+UI_SIZE_COUNT)%UI_SIZE_COUNT;
+            break;
         case SET_ROW_RESOLUTION: display_adjust(DISPLAY_RESOLUTION,dir); break;
         case SET_ROW_MODE: display_adjust(DISPLAY_MODE,dir); break;
         case SET_ROW_VSYNC: display_adjust(DISPLAY_VSYNC,dir); break;
@@ -132,7 +135,8 @@ static bool settings_enabled(int row)
 static Rectangle settings_row(int row)
 {
     const int x=(ui_width()-1112)/2, y=(ui_height()-720)/2;
-    if (row==SET_ROW_BACK) return (Rectangle){x,y+607,158,48};
+    if (row==SET_ROW_BACK) return (Rectangle){x,y+552,158,48};
+    if (row==SET_ROW_SIZE) return (Rectangle){x+574,y+549,538,54};
     return (Rectangle){x+(row/6)*574,y+183+(row%6)*61,538,54};
 }
 
@@ -208,6 +212,15 @@ int ui_settings_test(void)
     if (g_settings.fps_cap!=cap) failures++;
     g_settings.window_mode=BORDERLESS;
     if (settings_enabled(SET_ROW_RESOLUTION)) failures++;
+    const int screens[][2]={{1280,720},{1600,900},{1920,1080},{2560,1440},{3840,2160},{3440,1440}};
+    for (unsigned j=0;j<sizeof(screens)/sizeof(*screens);++j)
+    {
+        int w=screens[j][0],h=screens[j][1];
+        float automatic=ui_scale_for(w,h,UI_AUTO);
+        float classic=ui_scale_for(w,h,UI_CLASSIC);
+        if (automatic>classic || (h>720 && automatic>=classic) ||
+            ui_scale_for(w,h,UI_COMPACT)>=automatic) failures++;
+    }
     g_settings=old;
     corpses_set_level(previous);
     if (IsAudioDeviceReady()) SetMasterVolume(old.volume_master);
@@ -469,6 +482,11 @@ static const char *setting_value(int row)
             int value=g_settings.bodies<0 ? corpses_level() : g_settings.bodies;
             return value ? TextFormat("%d seconds",6+2*value) : "Fall only";
         }
+        case SET_ROW_SIZE:
+        {
+            static const char *sizes[]={"Auto","Compact","Classic"};
+            return sizes[g_settings.interface_size];
+        }
         case SET_ROW_RESOLUTION: return display_value(DISPLAY_RESOLUTION);
         case SET_ROW_MODE: return display_value(DISPLAY_MODE);
         case SET_ROW_CAP: return g_settings.vsync ? "VSync" : display_value(DISPLAY_CAP);
@@ -482,7 +500,7 @@ static void draw_settings(void)
     static const char *labels[]={
         "Mouse sensitivity","Field of view","Invert mouse Y","Master volume",
         "Effects volume","Snowfall","Display mode","Resolution","VSync","FPS cap",
-        "FPS counter","Body retention"
+        "FPS counter","Body retention","Interface size"
     };
     static const char *help[]={
         "Adjust how quickly the camera turns.",
@@ -496,7 +514,8 @@ static void draw_settings(void)
         "VSync follows the display refresh rate.",
         "Turn off VSync to set a frame limit.",
         "Show frame rate in the upper left.",
-        "Keep up to 16 fallen zombies on the ground."
+        "Keep up to 16 fallen zombies on the ground.",
+        "Auto adapts the HUD and settings. Compact is smaller. Classic restores the original scale."
     };
     int x=(ui_width()-1112)/2,y=(ui_height()-720)/2;
     Vector2 mouse=ui_mouse();
@@ -544,7 +563,7 @@ static void draw_settings(void)
     if (s_focus>=0 && s_focus<SET_ROW_BACK) note=help[s_focus];
     if (s_focus==SET_ROW_CAP && !g_settings.vsync) note="Unlimited removes the frame limit.";
     if (s_focus==SET_ROW_RESOLUTION && settings_enabled(s_focus)) note="Choose a size supported by this display.";
-    DrawText(note,x+185,y+624,17,frost);
+    DrawText(note,x,y+628,17,frost);
 }
 
 static void menu_open(int idx)

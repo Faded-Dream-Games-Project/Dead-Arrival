@@ -150,6 +150,8 @@ bool blizzard_outside(void);
 int nightmare_runners(int round);
 bool nightmare_spawn_clear(Vector3 p);
 
+enum InterfaceSize { UI_AUTO, UI_COMPACT, UI_CLASSIC, UI_SIZE_COUNT };
+
 typedef struct Settings {
     float sensitivity;      // 0.5 .. 4.0
     float fov;              // 60 .. 100
@@ -158,6 +160,7 @@ typedef struct Settings {
     float volume_sfx;       // 0..1
     int   width, height, window_mode, fps_cap;
     bool  vsync;
+    int   interface_size;
     bool  show_fps;
     int   bodies;           // 0 none .. 6 Your High (persistent corpses)
     int   difficulty;       // enum Difficulty
@@ -174,6 +177,7 @@ int display_cap_index(int cap);
 void display_init(bool hidden);
 void display_adjust(DisplayOption option,int dir);
 const char *display_value(DisplayOption option);
+float ui_scale_for(int width,int height,int size);
 float ui_scale(void);
 int ui_width(void);
 int ui_height(void);

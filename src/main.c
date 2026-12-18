@@ -1041,6 +1041,7 @@ static int cli_rulestest(const char *mapfile)
         save.width=1600;
         save.height=900;
         save.fps_cap=260;
+        save.interface_size=UI_COMPACT;
         save.vsync=false;
         save.key_shake = 84;
         save.snow = false;
@@ -1050,7 +1051,7 @@ static int cli_rulestest(const char *mapfile)
         RULE_CHECK(load.bodies == 3, "settings round trip: bodies");
         RULE_CHECK(load.difficulty == NIGHTMARE, "settings round trip: difficulty");
         RULE_CHECK(load.window_mode==BORDERLESS && load.width==1600 && load.height==900 &&
-                   load.fps_cap==260 && !load.vsync,"settings round trip: display");
+                   load.fps_cap==260 && load.interface_size==UI_COMPACT && !load.vsync,"settings round trip: display");
         RULE_CHECK(load.key_shake == 84, "settings round trip: key_shake");
         RULE_CHECK(load.snow == false, "settings round trip: snow");
         // restore the on-disk state
