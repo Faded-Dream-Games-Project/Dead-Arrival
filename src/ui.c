@@ -721,13 +721,6 @@ void ui_draw_hud(void)
             DrawText(fs, W / 2 - tw / 2, by, 22, (Color){ 255, 180, 40, 255 });
             by += 26;
         }
-        // Bodies warning: corpse cap nearly reached (perf hint)
-        if (corpses_level() >= 3 && corpses_count() > 48)
-        {
-            const char *txt = "many bodies on the floor";
-            int tw = MeasureText(txt, 14);
-            DrawText(txt, W / 2 - tw / 2, by, 14, (Color){ 200, 170, 120, 200 });
-        }
     }
 
     // ---- grenades (next to ammo, bottom right) ----

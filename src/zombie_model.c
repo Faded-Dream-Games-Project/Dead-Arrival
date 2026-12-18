@@ -1,6 +1,6 @@
 // One animated rail worker shared by the horde. The smaller mesh borrows
 // the same texture and clips, so changing detail never resets the gait.
-#include "game.h"
+#include "physics.h"
 #include "rlgl.h"
 
 #define YARD ASSETS_DIR "/models/yard17"
@@ -150,18 +150,12 @@ static void draw_pose(Vector3 pos, float yaw, Color tint, enum Clip clip, float 
     DrawModelEx(m, pos, (Vector3){ 0, 1, 0 }, yaw*RAD2DEG, sizes[outfit], tint);
 }
 
-bool zombie_model_draw(const Zombie *z, Color tint)
+static enum Clip live_clip(const Zombie *z,float *progress,float *blend,Vector3 *origin)
 {
-    if (!crew.ready) return false;
     enum Clip clip = z->runner ? RUN : WALK;
     float crouch = 0;
     float phase = fmodf(z->anim_t/(2.0f*PI), 1.0f);
-    if (z->state == ZSTATE_DYING)
-    {
-        clip = FALL;
-        phase = fminf(1.0f, z->state_t/0.9f);
-    }
-    else if (z->state == ZSTATE_ATTACK)
+    if (z->state == ZSTATE_ATTACK)
     {
         clip = REACH;
         phase = fmodf(1.5f - z->attack_cd/ZOMBIE_ATTACK_CD, 1.0f);
@@ -184,10 +178,6 @@ bool zombie_model_draw(const Zombie *z, Color tint)
     else if (z->state == ZSTATE_FALLING)
         clip = IDLE;
 
-    if (z->state == ZSTATE_CHASE || z->state == ZSTATE_ATTACK || clip == FALL)
-        contact_shadow(z->pos, z->yaw, clip == FALL ? phase : 0.0f);
-
-    Color flash = { 255, 120, 110, 255 };
     Vector3 pos = z->pos;
     if (clip == TEAR_HIGH)
     {
@@ -198,22 +188,62 @@ bool zombie_model_draw(const Zombie *z, Color tint)
         pos = Vector3Subtract(pos, Vector3Scale(barrier_outward(&g.map.barriers[z->at_barrier]),
                                                .14f*crouch));
     }
+    *progress=phase;
+    *blend=crouch;
+    *origin=pos;
+    return clip;
+}
+
+bool zombie_model_draw(const Zombie *z, Color tint)
+{
+    if (!crew.ready) return false;
+    float phase,crouch;
+    Vector3 pos;
+    enum Clip clip=live_clip(z,&phase,&crouch,&pos);
+    if (z->state==ZSTATE_CHASE || z->state==ZSTATE_ATTACK) contact_shadow(pos,z->yaw,0);
+    Color flash={255,120,110,255};
     draw_pose(pos, z->yaw, ColorLerp(tint, flash, z->hit_flash*0.7f), clip, phase, crouch, z->outfit,
               fmaxf(clampf(z->frozen_t/.21f,0,1), .48f*clampf(z->slow_t/.55f,0,1)));
     return true;
 }
 
-bool zombie_model_corpse(Vector3 pos, float yaw, Color tint, float age, int outfit)
+// Copy the interpolated live frame before the shared mesh is reused.
+// Raylib stores model-space transforms for the entire hierarchy.
+bool zombie_capture(const Zombie *z, Transform *pose)
 {
-    if (!crew.ready) return false;
-    // The dying actor supplies the first 0.9 seconds. Never draw both.
-    if (age >= 0.9f)
+    Model m=crew.near;
+    if (!crew.ready || m.skeleton.boneCount!=JOINT_COUNT) return false;
+    static const char *names[]={"Hips","Spine","Chest","Neck","Head",
+        "Upper.R","Elbow.R","Wrist.R","Upper.L","Elbow.L","Wrist.L",
+        "Thigh.R","Shin.R","Boot.R","Thigh.L","Shin.L","Boot.L"};
+    for (int i=0;i<JOINT_COUNT;i++)
+        if (strcmp(m.skeleton.bones[i].name,names[i])) return false;
+    float phase,crouch;
+    Vector3 origin;
+    enum Clip clip=live_clip(z,&phase,&crouch,&origin);
+    ModelAnimation anim=crew.clips[clip], low=crew.clips[TEAR_LOW];
+    float frame=phase*(anim.keyframeCount-1);
+    if (clip==TEAR_HIGH)
+        UpdateModelAnimationEx(m,anim,frame,low,phase*(low.keyframeCount-1),crouch);
+    else UpdateModelAnimation(m,anim,frame);
+
+    Quaternion yaw=QuaternionFromAxisAngle((Vector3){0,1,0},z->yaw);
+    for (int i=0;i<JOINT_COUNT;i++)
     {
-        // The Bodies setting can retain 500 actors. Skip ones fully behind us.
-        Vector3 look = Vector3Normalize(Vector3Subtract(g_camera.target, g_camera.position));
-        if (Vector3DotProduct(look, Vector3Subtract(pos, g_camera.position)) < -1.5f) return true;
-        contact_shadow(pos, yaw, 1.0f);
-        draw_pose(pos, yaw, tint, FALL, 1.0f, 0, outfit, 0);
+        pose[i]=m.currentPose[i];
+        pose[i].translation=Vector3Add(origin,Vector3RotateByQuaternion(pose[i].translation,yaw));
+        pose[i].rotation=QuaternionMultiply(yaw,pose[i].rotation);
     }
     return true;
+}
+
+void zombie_draw_ragdoll(Transform *pose, int outfit, Color color)
+{
+    Model m=crew.far.meshCount ? crew.far : crew.near;
+    ModelAnimation frame={.boneCount=JOINT_COUNT,.keyframeCount=1,.keyframePoses=&pose};
+    UpdateModelAnimation(m,frame,0);
+    float ice=0;
+    if (crew.ice_loc>=0) SetShaderValue(crew.shader,crew.ice_loc,&ice,SHADER_UNIFORM_FLOAT);
+    if (crew.outfit_loc>=0) SetShaderValue(crew.shader,crew.outfit_loc,&outfit,SHADER_UNIFORM_INT);
+    DrawModel(m,Vector3Zero(),1,color);
 }

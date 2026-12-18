@@ -593,7 +593,6 @@ void zombies_draw(void);
 void zombie_model_load(void);
 void zombie_model_unload(void);
 bool zombie_model_draw(const Zombie *z, Color tint);
-bool zombie_model_corpse(Vector3 pos, float yaw, Color tint, float age, int outfit);
 Zombie *zombies_spawn(int barrier_or_spawn_idx, bool at_barrier);
 int  zombies_alive_count(void);
 int  zombies_pending_count(void);
@@ -782,7 +781,7 @@ void corpses_add(const Zombie *z);
 void corpses_update(float dt);
 void corpses_draw(void);
 int  corpses_count(void);
-void corpses_set_level(int level);   // 0 none .. 4 horde
+void corpses_set_level(int level);   // 0 fall only .. 6 longest retention
 int  corpses_level(void);
 
 // power-up drops (powerups.c)

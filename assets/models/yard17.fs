@@ -36,5 +36,5 @@ void main()
         shell+=vec3(.44,.55,.57)*(1.-smoothstep(.0,.061,second-nearest));
         color=mix(color,shell*(.69+surface.g*.75),ice*.92);
     }
-    finalColor = vec4(color,1);
+    finalColor = vec4(color,colDiffuse.a);
 }

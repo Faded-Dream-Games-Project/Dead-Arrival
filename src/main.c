@@ -1,6 +1,6 @@
 // main.c - entry point, CLI (--list-maps / --autotest), main loop and the
 // playing-state game flow (start map, update, draw, death handling).
-#include "game.h"
+#include "physics.h"
 
 Game g;
 static float s_death_timer = 0;
@@ -87,7 +87,7 @@ void game_start_map(const char *file)
     zombies_reset();
     powerups_reset();
     corpses_reset();
-    corpses_set_level(corpses_level());
+    corpses_set_level(g_settings.bodies<0 ? g_tun.bodies_default_level : g_settings.bodies);
     nav_build(&g.map);      // walkability grid for zombie pathfinding
     player_reset(g.map.player_spawn, g.map.player_yaw);
 
@@ -140,6 +140,7 @@ void game_update_playing(float dt)
         // camera sinks a little, then stops (do not fall through the floor)
         float sink = fminf(1.5f,s_death_timer)*.8f;
         zombies_update(dt, false);
+        corpses_update(dt);
         player_update_grenades(dt);
         particles_update(dt);
         if (s_death_timer > 1.8f && g.state == GS_PLAYING)
@@ -1006,7 +1007,7 @@ static int cli_rulestest(const char *mapfile)
                "no wind: down stays down");
 
     // ---- 4) corpse cap eviction ----------------------------------------
-    corpses_set_level(2);             // SMALL = 60... per the new table
+    corpses_set_level(2);
     corpses_reset();
     {
         // find the actual cap for level 2
@@ -1021,8 +1022,8 @@ static int cli_rulestest(const char *mapfile)
         }
         int count = corpses_count();
         char m[96];
-        snprintf(m, sizeof(m), "corpse count %d <= cap (level 2)", count);
-        RULE_CHECK(count <= 120 && count > 0, m);
+        snprintf(m, sizeof(m), "ragdoll pool %d (level 2)", count);
+        RULE_CHECK(count == MAX_RAGDOLLS, m);
         (void)added;
     }
 

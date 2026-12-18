@@ -1,6 +1,6 @@
 // zombies.c - round flow, spawning (barriers / graves / drop-from-above),
 // zombie AI (steering + step-up + gravity), attack and death handling.
-#include "game.h"
+#include "physics.h"
 
 static Zombie g_zombies[MAX_ZOMBIES];
 static int  s_to_spawn = 0;        // zombies left to spawn this round
@@ -824,6 +824,10 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
     Zombie *z = &g_zombies[index];
     if (!z->active || z->state == ZSTATE_DYING) return;
 
+    // Use the incoming game event before a temporary damage boost.
+    float force=clampf(.55f+sqrtf(fmaxf(dmg,0))*.069f,.6f,2.1f);
+    Vector3 incoming=Vector3Normalize(Vector3Subtract(at,g_camera.position));
+    incoming.y=clampf(incoming.y+.19f,-.2f,.45f);
     // Instakill power-up: any damage kills
     if (instakill_active()) dmg = z->hp + 1.0f;
     z->hp -= dmg;
@@ -834,6 +838,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
     if (z->hp <= 0)
     {
         if (z->state == ZSTATE_RISING) z->pos.y = z->grave_y;
+        corpse_impact(z,at,Vector3Scale(incoming,force),headshot);
         z->state = ZSTATE_DYING;
         z->state_t = 0;
         g_player.points += points_per_kill();
@@ -847,8 +852,7 @@ void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
         // Snow Drop: chance to drop a power-up at the corpse
         powerups_maybe_drop(z->pos);
 
-        // remember the corpse for the Bodies setting
-        corpses_add(z);
+
     }
 }
 
@@ -950,22 +954,14 @@ void zombies_draw(void)
     for (int i = 0; i < MAX_ZOMBIES; i++)
     {
         Zombie *z = &g_zombies[i];
-        if (!z->active) continue;
+        if (!z->active || z->state==ZSTATE_DYING) continue;
 
         if (zombie_model_draw(z, zombie_body_tint(z))) continue;
 
         float flash = z->hit_flash * 0.7f;
         float yaw = z->yaw;
 
-        // dying: fall forward
-        float fall = 0.0f;
-        float sink = 0.0f;
-        if (z->state == ZSTATE_DYING)
-        {
-            fall = fminf(1.0f, z->state_t / 0.9f);
-            sink = fall * 0.4f;
-        }
-        float y0 = z->pos.y - sink;
+        float y0=z->pos.y;
 
         Color tint = zombie_body_tint(z);
 
@@ -976,9 +972,9 @@ void zombies_draw(void)
         zpart((Vector3){ z->pos.x, y0 + 1.02f, z->pos.z },
               (Vector3){ 0.56f, 0.72f, 0.32f }, yaw, flash, tint, cloth);
 
-        // head (tilts when falling)
-        float heady = y0 + 1.56f - fall * 0.5f;
-        zpart((Vector3){ z->pos.x, heady, z->pos.z + fall * 0.45f },
+        // head
+        float heady = y0 + 1.56f;
+        zpart((Vector3){ z->pos.x, heady, z->pos.z },
               (Vector3){ 0.34f, 0.34f, 0.34f }, yaw, flash, tint, skin);
 
         // arms: classic forward reach; swing while walking
@@ -993,7 +989,7 @@ void zombies_draw(void)
 
         Vector3 armc = {
             z->pos.x + fwd.x * arm_fwd + rgt.x * 0.36f,
-            y0 + 1.22f - fall * 0.6f,
+            y0 + 1.22f,
             z->pos.z + fwd.z * arm_fwd + rgt.z * 0.36f };
         // arms oriented along the facing direction
         Matrix arm_rot = MatrixMultiply(
@@ -1010,7 +1006,7 @@ void zombies_draw(void)
             MatrixScale(0.16f, 0.16f, arm_len),
             MatrixMultiply(MatrixRotateY(yaw),
                 MatrixTranslate(z->pos.x + fwd.x * arm_fwd - rgt.x * 0.36f,
-                                y0 + 1.22f - fall * 0.6f,
+                                y0 + 1.22f,
                                 z->pos.z + fwd.z * arm_fwd - rgt.z * 0.36f)));
         DrawMesh(s_zcube, s_zmat, arm_rot2);
 
