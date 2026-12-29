@@ -503,6 +503,14 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     if (empty && pistol) open=fmaxf(open,1-ramp(seat+.04f,seat+.135f,t));
     if (empty && !pistol) open=fmaxf(open,ramp(seat,seat+.095f,t)-ramp(seat+.095f,.965f,t));
     action=MatrixTranslate(0,0,r->travel*open);
+    if (!strcmp(r->kind,"toggle"))
+    {
+        action=hinge(r->pivot,MatrixRotateX(.75f*open));
+        Vector3 knuckle={0,.008f,.009f};
+        Vector3 delta=Vector3Subtract(Vector3Transform(knuckle,action),knuckle);
+        joint(model,EXTRA,at(hinge(knuckle,MatrixRotateX(-.58f*open)),delta),root);
+        away.z+=out*.02f;
+    }
     if (!strcmp(r->kind,"slide")) tube=MatrixTranslate(0,-.002f*open,.005f*open);
     feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.35f*turn)),away);
     if (show) joint(model,FEED,feed,root);

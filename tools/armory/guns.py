@@ -32,6 +32,33 @@ def m1911():
     barrel(155,158,4,bright,-9)
     export('m1911','slide',26,(-5,-33,14),37,(-1,-115,-21),scale=1.48)
 
+def p08():
+    grip(0,-37,-109,28,iron,oak,-14)
+    panel(0,30,[(-51,-2),(78,-2),(70,-21),(22,-23),(-23,-20),(-48,-14)],blue)
+    guard(28,-18,47,iron)
+    pin(-10,-19,16,5)
+    box(-16,-11,28,5,12,25,steel)
+    magazine([(6,-15,13),(-38,-111,15)],21,steel)
+    part('feed')
+    rod((-16,-112,-38),(16,-112,-38),6,walnut)
+    part('barrel')
+    barrel(38,77,14,iron,6)
+    bore(75,176,10,blue,y=6,end=7)
+    barrel(72,79,14.4,steel,6)
+    sight(-35,168,28,12,12,'blade',mint)
+    part('action')
+    beam([(-46,6,25,13,3),(-29,7,24,16,3),(-8,7,21,14,4)],iron)
+    for x in sides:
+        rod((x*10,8,-9),(x*19,8,-9),10,steel)
+        for k in range(10):
+            a=k*tau/10
+            rod((x*13,8+9*sin(a),-9+9*cos(a)),(x*19,8+9*sin(a),-9+9*cos(a)),1.5,blue)
+    pin(-10,8,19,4,iron)
+    part('forward link')
+    panel(0,20,[(-10,13),(36,13),(37,3),(-10,3)],steel)
+    pin(30,8,11,3)
+    export('p08','toggle',28,(-4,-31,10),14,(0,-110,-37),(0,7,-46),1.42)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
