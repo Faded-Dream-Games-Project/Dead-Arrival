@@ -520,7 +520,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
     draw_glove(1,hand_pose(root,(Vector3){.002f,-.007f,0},.69f),1);
     Vector3 palm=Vector3Transform(aim,feed);
-    palm.y+=.013f;
+    palm.y+=pistol ? .031f : .013f;
     Vector3 left=Vector3Lerp(r->support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
