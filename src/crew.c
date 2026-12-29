@@ -552,21 +552,40 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         away.y-=.50f*(ramp(.327f,.425f,t)-ramp(.435f,.55f,t));
         feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.27f*turn)),away);
     }
+    bool clip=!strcmp(r->kind,"clip");
+    if (clip)
+    {
+        open=fmaxf(shot,(empty ? 1 : ramp(.02f,.14f,t))*(1-ramp(seat+.035f,seat+.16f,t)));
+        action=MatrixTranslate(0,0,r->travel*open);
+        float eject=ramp(.12f,.29f,t);
+        float insert=1-ramp(.39f,seat,t);
+        float arc=1-ramp(.42f,seat-.11f,t);
+        show=s->ammo>0 || t>=.38f;
+        Vector3 lift=t<.38f ? (Vector3){-.24f*eject*eject,.41f*eject,0} :
+            (Vector3){-.16f*arc,.122f*insert+.05f*arc,.08f*arc};
+        feed=at(hinge(r->feed,MatrixRotateZ(.35f*arc*insert*(t>.38f))),lift);
+        if (t<.38f && (empty || t>.29f)) feed=MatrixTranslate(-.16f,.17f,.08f);
+        if (t==0) feed=still;
+        if (t>.29f && t<.38f) show=false;
+        reach=ramp(.14f,.38f,t)-ramp(seat+.02f,.93f,t);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
     joint(model,BARREL,tube,root);
     joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
     Vector3 grip={.002f,-.007f,0};
+    if (clip) grip=(Vector3){0,.004f,.041f};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
     if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
     draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
     Vector3 palm=cylinder ? aim : Vector3Transform(aim,feed);
-    palm.y+=pistol ? .031f : .013f;
+    palm.y+=clip ? .061f : pistol ? .031f : .013f;
+    if (clip) palm.x-=.036f;
     Vector3 left=Vector3Lerp(r->support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
-    if (!pistol && empty && t>seat)
+    if (!pistol && !clip && empty && t>seat)
     {
         Vector3 bolt=Vector3Transform(r->pivot,action);
         bolt.y+=.032f;
