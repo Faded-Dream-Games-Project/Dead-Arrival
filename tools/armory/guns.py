@@ -862,6 +862,45 @@ def decimator():
     barrel(205,605,21,0xc777ff)
     export('decimator','rotary',91,(0,-103,308),22,(-81,-148,131),(0,-118,133),.88)
 
+def coldner():
+    grip(1,-29,-147,35,blue,iron,-44,False)
+    guard(28,-41,61,iron)
+    panel(0,60,[(-103,-13),(-72,36),(125,42),(232,4),(211,-32),(77,-49),(-35,-41)],0x809ba0,5)
+    for x in sides:
+        line(x*28,[(-51,16),(-141,37),(-247,6),(-249,-82),(-135,-25),(-45,-23)],10,blue)
+        panel(x*32,7,[(-68,16),(-2,29),(73,16),(79,-34),(-34,-34)],0x244662)
+        line(x*37,[(-56,9),(-18,20),(75,6),(176,-16)],4,0x68eaff)
+        for f in range(-27,52,15): box(x*37,-15,f,5,21,6,black)
+    box(0,-39,-249,73,109,23,iron,6)
+    pin(23,-15,38,5)
+    box(0,37,48,42,18,176,iron)
+    sight(4,446,69,42,21,'hood',0x67eaff)
+    part('feed')
+    barrel(70,278,34,0x44caff,-60)
+    for x in sides:
+        box(x*33,-54,173,9,21,198,iron,3)
+        for f in [89,146,209,249]: pin(f,-54,38,3,steel)
+    for i in range(6): box(0,43,59+i*11,46,9,5,blue)
+    for f in [279,411]: barrel(f,f+6,44,blue)
+    for f in [62,73,131,197,260,271]: barrel(f,f+8,37,blue,-60)
+    for y in [-86,-55]: box(-27,y,176,12,8,184,steel)
+    barrel(51,64,21,brass,-60)
+    barrel(44,55,14,iron,-60)
+    part('action')
+    barrel(176,264,31,0x254967)
+    for i in range(8): barrel(194+8*i,198+i*8,33,steel)
+    part('barrel')
+    bore(224,512,15,blue)
+    for i in range(13):
+        f=261+i*13
+        barrel(f,f+6,44-i,0x6291a4)
+        barrel(f+6,f+10,25,0x65eaff)
+    for x in sides:
+        line(x*39,[(248,7),(277,43),(394,41),(458,11)],5,iron)
+        line(x*36,[(236,-42),(361,-36),(418,-14)],5,blue)
+    barrel(425,503,24,iron,end=20)
+    export('coldner','coolant',69,(0,-63,212),35,(0,-75,156),(0,-58,134),1.01)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
