@@ -136,6 +136,14 @@ def python():
     box(-11,5,152,3,10,112,steel)
     marking(-12.6,5,179,'357002',6,blue)
     for f in [105,203]: pegs(f,5,12,2)
+    part('speedloader')
+    barrel(-9,3,21,blue,-7)
+    barrel(-13,-9,17,steel,-7)
+    barrel(-28,-11,8,iron,-7)
+    for f in [-28,-23,-18]: barrel(f,f+2,9,steel,-7)
+    for i in range(6):
+        a=tau*i/6
+        barrel(-11,1,3,brass,-7+14*cos(a),14*sin(a))
     export('python','cylinder',35,(-6,-46,16),15,(0,-7,14),(-14,-29,41),1.31)
 
 def mp40():

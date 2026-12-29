@@ -209,6 +209,7 @@ static void inventory_model(int i,Matrix pose)
     for (int j=0;j<m.meshCount;j++)
     {
         if (j==EXTRA && weapons_get(i)->dual) continue;
+        if (j==EXTRA+7 && !strcmp(rigs[i].kind,"cylinder")) continue;
         if (j==FEED && (!strcmp(rigs[i].kind,"pump") || !strcmp(rigs[i].kind,"long_recoil"))) continue;
         DrawMesh(m.meshes[j],m.materials[m.meshMaterial[j]],pose);
     }
@@ -661,7 +662,8 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     {
         float swing=ramp(.1f,.26f,t)-ramp(.8f,.94f,t);
         Matrix crane=hinge(r->pivot,MatrixRotateZ(1.7f*swing));
-        Matrix spin=hinge((Vector3){0,-.007f,0},MatrixRotateZ((s->ammo-shot)*PI/3));
+        float angle=s->reload_t>0 ? s->reload_start : s->ammo-shot;
+        Matrix spin=hinge((Vector3){0,-.007f,0},MatrixRotateZ(angle*PI/3));
         feed=MatrixMultiply(spin,crane);
         action=hinge((Vector3){0,-.018f,.03f},MatrixRotateX(-.45f*shot));
         joint(model,EXTRA+6,crane,root);
@@ -678,9 +680,16 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
             joint(model,EXTRA+j,at(feed,offset),root);
         }
         aim=Vector3Transform(r->feed,crane);
-        if (t>.44f) aim=Vector3Add(aim,path);
+        if (t>.44f)
+        {
+            float withdraw=ramp(seat,seat+.082f,t);
+            Vector3 offset=Vector3Add(path,(Vector3){-.087f*withdraw,-.074f*withdraw,.12f*withdraw});
+            if (t<seat+.082f)
+                joint(model,EXTRA+7,at(feed,offset),root);
+            aim=Vector3Add(aim,offset);
+        }
         else aim=Vector3Add(aim,(Vector3){-.14f*release,-.162f*release,.081f*release});
-        aim.y+=.016f;
+        aim.y+=.007f;
         aim.z+=.02f;
         reach=ramp(.04f,.25f,t)-ramp(.79f,.97f,t);
     }

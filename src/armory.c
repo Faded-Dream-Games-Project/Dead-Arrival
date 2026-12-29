@@ -133,6 +133,7 @@ int armory_capture(const char *id,const char *path,int loaded)
         samples[0]=.105f; samples[1]=.215f; samples[2]=.524f;
         samples[3]=.59f; samples[4]=.73f; samples[5]=.91f;
     }
+    if (!strcmp(id,"python")) { samples[2]=.615f; samples[3]=.663f; samples[4]=.748f; }
     int parts=0;
     for (int k=0;k<9;k++)
     {
