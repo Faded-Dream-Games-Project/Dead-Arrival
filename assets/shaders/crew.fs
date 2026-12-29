@@ -40,6 +40,16 @@ vec3 finishMaterial(vec3 n,vec3 v,vec3 p,float cavity,int id){
     vec3 reflection=vec3(.73,.86,1.)*(strip*.40+horizon*.22+rim*.28);
     reflection+=vec3(.94,.73,.5)*pow(max(0.,dot(r,normalize(vec3(-.8,-.4,-.54)))),19.)*.22;
     vec3 base=paint;
+    if(id==6 || id==7){
+        float weave=sin(p.x*2310.+p.z*890.)*sin(p.y*2220.-p.x*1050.);
+        float relief=noise(p*520.);
+        if(id==7){
+            vec3 tint=handPass==1 ? vec3(1.13,.91,.72) : handPass==2 ? vec3(.55,.79,.92) :
+                      handPass==3 ? vec3(.76,.91,.68) : handPass==4 ? vec3(.97,.65,.53) : vec3(.58,.68,.86);
+            return tint*base*light*(.74+.28*relief+.06*weave+.18*grit)*cavity;
+        }
+        return (base*light*(.78+.31*relief+.22*grit)+reflection*(.12+.19*rough))*cavity;
+    }
     if(id==4) return paint*1.14+vec3(.06)*strip;
     if(id==2){
         float warp=noise(p*vec3(37.,53.,9.))*.19+noise(p*vec3(77.,66.,13.))*.038;

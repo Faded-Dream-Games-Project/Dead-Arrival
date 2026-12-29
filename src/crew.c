@@ -42,7 +42,7 @@ typedef struct {
 } Outfit;
 
 typedef struct {
-    Model car, leaf, can, blade;
+    Model car, leaf, can, blade, field[2];
     Model pickups[PU_COUNT];
     Outfit outfits[SURVIVOR_COUNT];
     Model props[MAX_WEAPONS];
@@ -92,6 +92,8 @@ void crew_load(void)
     kit.leaf=load_piece("metro_leaf");
     kit.can=load_piece("soda");
     kit.blade=load_piece("winter_knife");
+    kit.field[0]=load_piece("field_left");
+    kit.field[1]=load_piece("field_right");
     kit.pickups[PU_INSTAKILL]=load_piece("drop_instakill");
     kit.pickups[PU_MAXAMMO]=load_piece("drop_maxammo");
     kit.pickups[PU_FIRE_SALE]=load_piece("drop_firesale");
@@ -141,6 +143,7 @@ void crew_load(void)
 static void release(Model m) { if (m.meshes) UnloadModel(m); }
 void crew_unload(void)
 {
+    release(kit.field[0]); release(kit.field[1]);
     release(kit.car); release(kit.leaf); release(kit.can); release(kit.blade);
     for (int i=0;i<PU_COUNT;i++) release(kit.pickups[i]);
     for (int i=0; i<SURVIVOR_COUNT; ++i)
@@ -167,6 +170,7 @@ static bool painted(Model m)
 
 bool crew_ready(void)
 {
+    if (!painted(kit.field[0]) || !painted(kit.field[1])) return false;
     if (!painted(kit.car) || !painted(kit.leaf) || !painted(kit.can) || !painted(kit.blade)) return false;
     if (!kit.count || kit.eye < 0 || kit.exposure < 0) return false;
     for (int i=0;i<PU_COUNT;i++) if (!painted(kit.pickups[i])) return false;
@@ -465,7 +469,9 @@ void crew_draw_drop(int idx,Vector3 position,float spin,float alpha)
 
 // A wide foreground pose can expose the end of a sleeve, especially
 // on ultrawide displays. Keep the elbow below the edge of the frame.
-static void draw_glove(int side,Matrix pose,float weight)
+static Matrix hinge(Vector3 pivot, Matrix turn);
+static void joint(Model model,int j,Matrix local,Matrix root);
+static void field_hand(int side,Matrix pose,float weight,float tension)
 {
     Vector3 elbow=side ? (Vector3){.228f,-.314f,.348f} : (Vector3){-.418f,-.287f,.429f};
     Vector3 end=Vector3Transform(elbow,pose);
@@ -478,9 +484,18 @@ static void draw_glove(int side,Matrix pose,float weight)
         Vector4 pull={local.x,local.y,local.z,side ? 1 : -1};
         SetShaderValue(kit.shader,kit.sleeve,&pull,SHADER_UNIFORM_VEC4);
     }
-    int hand=1;
+    int hand=g_settings.survivor+1;
     SetShaderValue(kit.shader,kit.hand,&hand,SHADER_UNIFORM_INT);
-    piece(worn()->glove[side],pose);
+    Model glove=kit.field[side];
+    if (glove.meshCount==3)
+    {
+        joint(glove,0,MatrixIdentity(),pose);
+        joint(glove,1,MatrixIdentity(),pose);
+        Matrix curl=side ? hinge((Vector3){.054f,-.062f,0},MatrixRotateY(tension*.135f)) :
+                         hinge((Vector3){-.060f,-.064f,0},MatrixRotateZ(-.22f*tension));
+        joint(glove,2,curl,pose);
+    }
+    else piece(worn()->glove[side],pose);
     hand=0;
     SetShaderValue(kit.shader,kit.hand,&hand,SHADER_UNIFORM_INT);
     if (offset.y<0)
@@ -488,6 +503,11 @@ static void draw_glove(int side,Matrix pose,float weight)
         Vector4 reset={0};
         SetShaderValue(kit.shader,kit.sleeve,&reset,SHADER_UNIFORM_VEC4);
     }
+}
+
+static void draw_glove(int side,Matrix pose,float weight)
+{
+    field_hand(side,pose,weight,0);
 }
 
 static Matrix hinge(Vector3 pivot, Matrix turn)
@@ -553,7 +573,7 @@ static void paired_pistols(const WeaponSlot *s,float conceal)
             if (t<seat) joint(m,FEED,MatrixIdentity(),belt);
             joint(m,EXTRA,MatrixIdentity(),belt);
         }
-        draw_glove(1,hand_pose(root,(Vector3){0,-.008f,0},.69f),1);
+        field_hand(1,hand_pose(root,(Vector3){0,-.008f,0},.69f),1,cycle);
         if (hand) rlSetCullFace(RL_CULL_FACE_BACK);
     }
 }
@@ -817,7 +837,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         bolt.x+=.014f;
         grip=Vector3Lerp((Vector3){0,.01f,.042f},bolt,handle);
     }
-    draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
+    field_hand(1,hand_pose(root,grip,pistol?.69f:.81f),1,shot);
     Vector3 palm=(cylinder || hinged || belt) ? aim : Vector3Transform(aim,feed);
     palm.y+=clip ? .061f : pistol ? .031f : .013f;
     if (clip) palm.x-=.036f;
@@ -857,9 +877,9 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     {
         left.x-=(hinged ? .113f : .042f)*sinf(PI*reach);
         Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY((hinged ? -.83f : -.68f)*reach));
-        draw_glove(0,MatrixMultiply(at(wrist,left),root),1);
+        field_hand(0,MatrixMultiply(at(wrist,left),root),1,reach);
     }
-    else draw_glove(0,hand_pose(root,left,pistol?.56f:.67f),1);
+    else field_hand(0,hand_pose(root,left,pistol?.56f:.67f),1,reach);
 }
 
 // Mirror the entire right-hand grip, including the magazine path. Mirroring

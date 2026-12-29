@@ -193,6 +193,8 @@ def start():
     part('frame')
 
 def material(c):
+    if c in (0x372b25,0x42362f,0x19191b,0x2a2926,0x615044): return 6
+    if c in (0x4c4940,0x5b594d,0x3e403a): return 7
     if c in (walnut,cherry,oak,leather,shade(walnut,.78),shade(walnut,1.18)): return 2
     if c in (brass,): return 3
     if (c&255)==255 or c in (mint,amber,0x81ffba,0x81ffbe,0xff653b,0xff673a,0xff6937): return 4
@@ -242,7 +244,7 @@ def occlusion():
         return value
     return bake
 
-def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
+def glb(key):
     """Open in Blender or load directly. Order is the runtime joint contract."""
     blob=bytearray()
     data=dict(asset=dict(version='2.0',generator='Dead Arrival / armory'),scene=0,
@@ -285,6 +287,8 @@ def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
     desc+=b' '*(-len(desc)%4)
     glb=struct.pack('<4s4I',b'glTF',2,28+len(desc)+len(blob),len(desc),0x4e4f534a)+desc+struct.pack('<I4s',len(blob),b'BIN\0')+blob
     (OUT/(key+'.glb')).write_bytes(glb)
+def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
+    glb(key)
     path=OUT/'rigs.cfg'
     rows=path.read_text().splitlines() if path.exists() else ['# ID action sight scale support(x,y,forward) travel feedGrip(x,y,forward) pivot(x,y,forward)']
     row=' '.join(map(str,[key,kind,top,scale,*support,travel,*feed,*pivot]))
