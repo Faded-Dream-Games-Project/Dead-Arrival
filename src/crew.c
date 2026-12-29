@@ -378,6 +378,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         float pitch=rest*(.143f+kick*1.1f)+cycle.pitch*.65f;
         float yaw=rest*(compact?.29f:.235f)+cycle.yaw*.82f+.18f*weight;
         float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
+        if (!strcmp(r->kind,"side")) roll*=.44f;
         x+=cycle.shift.x*.54f-.026f*weight;
         y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
         z+=cycle.shift.z*.92f+rest*kick*.47f;
@@ -558,7 +559,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
     Vector3 grip={.002f,-.007f,0};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
-    if (!strcmp(r->kind,"drum")) grip=(Vector3){0,.008f,.041f};
+    if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
     draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
     Vector3 palm=cylinder ? aim : Vector3Transform(aim,feed);
     palm.y+=pistol ? .031f : .013f;

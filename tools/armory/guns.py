@@ -238,6 +238,42 @@ def sten():
             rod((15*cos(a),15*sin(a),f),(17.2*cos(a),17.2*sin(a),f),4.6,black)
     export('sten','side',39,(-26,12,120),91,(-191,0,131),(36,32,53),1.08)
 
+def type100():
+    stock([(-327,-91,42,110,12),(-265,-88,46,112,14),(-139,-52,42,76,15),(-85,-64,40,52,10),(-27,-58,42,54,10),(26,-31,47,45,11),(197,-21,50,45,9)],cherry)
+    barrel(-43,201,23,blue,3)
+    barrel(-49,-42,24,iron,3)
+    barrel(-50,-49,17,blue,3)
+    pin(37,6,24,3)
+    band(12,-16,48,36,blue,6)
+    guard(31,-48,66,iron)
+    band(180,-10,54,55)
+    box(-30,0,132,55,33,49,iron)
+    pin(13,-26,24,3)
+    for x in sides: box(x*24,-22,82,3,6,100,leather)
+    sight(31,424,45,24,17,'blade',bone)
+    part('feed')
+    path=[(110,-41),(110,-93),(118,-149),(142,-212),(184,-269),(216,-239),(182,-190),(163,-143),(155,-92),(155,-41)]
+    panel(0,30,path,iron,2)
+    for k in [0,1]:
+        line(15,[(123+k*13,-56),(125+k*13,-106),(138+k*13,-164),(154+k*13,-194),(181+k*13,-235)],1.8,blue)
+    # Rotate the curved magazine out of the side port.
+    for i,(pts,n,c) in enumerate(groups['feed']):
+        groups['feed'][i]=([(y,-x,z) for x,y,z in pts],(n[1],-n[0],n[2]),c)
+    part('action')
+    rod((12,9,65),(44,19,65),5,steel)
+    rod((39,17,65),(51,21,65),9,iron)
+    part('barrel')
+    bore(178,479,12,steel,y=3)
+    barrel(197,455,19,iron,3)
+    for i in range(13):
+        for j in range(10):
+            a=tau*j/10
+            f=214+i*18+(j%2)*8
+            rod((16*cos(a),3+16*sin(a),f),(19.2*cos(a),3+19.2*sin(a),f),5.5,black)
+    barrel(412,438,21,blue,3)
+    box(0,-24,404,17,22,82,blue)
+    export('type100','side',45,(-7,-12,193),109,(-190,0,170),(48,20,65),1.03)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
