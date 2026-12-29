@@ -53,8 +53,40 @@ static void stage(bool side)
     }
 }
 
+// The review tool pipes raw RGBA frames to FFmpeg. No video library is
+// required for regular gameplay. Keep stdout exclusively for pixels here.
+static int capture_motion(int index,WeaponSlot *s,int loaded,RenderTexture frame)
+{
+    const WeaponDef *d=weapons_get(index);
+    s->ammo=clampi(loaded,0,d->mag-1);
+    s->reserve=d->mag;
+    player_reload_current();
+    const float fps=30;
+    int frames=(int)ceilf((s->reload_duration+.64f)*fps);
+    for (int k=0;k<frames;k++)
+    {
+        if (k>9) reload_update(s,1/fps);
+        BeginTextureMode(frame);
+        stage(false);
+        if (!crew_hands(index,1/fps)) return 1;
+        DrawRectangle(0,0,WIDTH,34,(Color){10,20,29,235});
+        DrawText(d->name,14,9,18,RAYWHITE);
+        DrawText(TextFormat("%d   /   %d",s->ammo,s->reserve),WIDTH-124,9,18,RAYWHITE);
+        DrawRectangle(0,HEIGHT-4,(int)(WIDTH*clampf((k-9.f)/(frames-19),0,1)),4,ORANGE);
+        EndTextureMode();
+        Image snap=LoadImageFromTexture(frame.texture);
+        ImageFlipVertical(&snap);
+        size_t bytes=fwrite(snap.data,4,WIDTH*HEIGHT,stdout);
+        UnloadImage(snap);
+        if (bytes!=WIDTH*HEIGHT) return 1;
+    }
+    return s->ammo==d->mag && !s->reload_t ? 0 : 1;
+}
+
 int armory_capture(const char *id,const char *path,int loaded)
 {
+    bool movie=!strcmp(path,"-");
+    if (movie) SetTraceLogLevel(LOG_NONE);
     g.autotest=true;
     controls_defaults(&g_settings);
     tunables_load(ASSETS_DIR "/game.cfg");
@@ -72,21 +104,35 @@ int armory_capture(const char *id,const char *path,int loaded)
     s->switch_t=s->cooldown=0;
     bool ok=crew_ready() && check_insertions(s,d->mag);
     RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
+    if (movie)
+    {
+        int result=ok ? capture_motion(i,s,loaded,frame) : 1;
+        UnloadRenderTexture(frame);
+        crew_unload();
+        CloseWindow();
+        return result;
+    }
     Image sheet=GenImageColor(WIDTH*3,HEIGHT*3,BLACK);
     float samples[]={.20f,.34f,.49f,.60f,.70f,.84f};
     if (d->cls==WCLASS_SNIPER || (d->cls==WCLASS_SHOTGUN && d->mag>2))
     {
         int count=d->mag-clampi(loaded,0,d->mag-1);
         float spacing=.55f/count;
-        if (count>=4) {
-        samples[1]=.235f+.73f*spacing;
-        samples[2]=.235f+(count/2-.32f)*spacing;
-        samples[3]=.785f-1.19f*spacing;
-        samples[4]=.785f-.31f*spacing;
+        if (count>=4)
+        {
+            samples[1]=.235f+.73f*spacing;
+            samples[2]=.235f+(count/2-.32f)*spacing;
+            samples[3]=.785f-1.19f*spacing;
+            samples[4]=.785f-.31f*spacing;
         }
     }
     if (!strcmp(id,"double_barrel")) { samples[2]=.544f; samples[3]=.631f; samples[4]=.715f; samples[5]=.832f; }
     if (d->dual) { samples[0]=.11f; samples[1]=.29f; samples[2]=.411f; samples[3]=.50f; samples[4]=.72f; samples[5]=.806f; }
+    if (d->cls==WCLASS_PISTOL && !d->dual && strcmp(id,"python"))
+    {
+        samples[0]=.105f; samples[1]=.215f; samples[2]=.524f;
+        samples[3]=.59f; samples[4]=.73f; samples[5]=.91f;
+    }
     int parts=0;
     for (int k=0;k<9;k++)
     {
