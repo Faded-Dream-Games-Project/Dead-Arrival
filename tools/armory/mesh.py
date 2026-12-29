@@ -157,15 +157,29 @@ def magazine(points,width,c=iron,grooves=2):
     box(0,y-1,f,width+3,6,d*2+3,blue)
     part('frame')
 def stock(points,c=walnut):
-    beam(points,c)
+    # Follow the cheek rest and wrist with tangent-continuous sections.
+    # A rounded rectangular cross-section leaves flatter faces for hardware.
+    def ring_at(point):
+        f,y,w,h,r=point
+        def step(u):
+            return (1 if u>=0 else -1)*abs(u)**.55
+        return [(w*.5*step(cos(tau*i/28)),y+h*.5*step(sin(tau*i/28)),f) for i in range(28)]
+    rings=[ring_at(points[0])]
+    for i,(a,b) in enumerate(zip(points,points[1:])):
+        p=points[max(i-1,0)]
+        q=points[min(i+2,len(points)-1)]
+        for j in range(1,7):
+            t=j/6
+            def cubic(l,x,y,r):
+                return x+(y-x)*t*t*(3-2*t)+.39*t*(1-t)*((y-l)*(1-t)-(r-x)*t)
+            rings.append(ring_at([a[0]+t*(b[0]-a[0])]+[cubic(*v) for v in zip(p[1:],a[1:],b[1:],q[1:])]))
+    loft(rings,c)
     f,y,w,h,r=points[0]
-    box(0,y,f,w+1,h+1,10,blue,4)
-    for a,b in zip(points,points[1:]):
-        for s in sides:
-            for i in [-.17,-.04,.08,.2]:
-                def at(p,k): return (s*p[2]*.5,p[1]+p[3]*i*k,p[0])
-                rod(at(a,1),at(b,.86),.56,shade(c,1.18 if i>0 else .78),n=6)
+    loft([ring_at((f-7,y,w-.8,h-1,r)),ring_at((f-3,y,w+1,h+1,r)),ring_at((f+3,y,w,h,r))],blue)
+    for dy in [-.28,.28]:
+        barrel(f-8,f-6,2.7,steel,y+h*dy)
     pin(f+26,y-3,w/2,3)
+
 def sight(back,front,top,base,foot,style='blade',color=amber):
     # Both the front aiming edge and centre of the rear notch lie at (0,top).
     peep=style in ('peep','hood','optic')

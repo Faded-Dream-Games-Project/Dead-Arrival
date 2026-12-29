@@ -52,12 +52,12 @@ vec3 finishMaterial(vec3 n,vec3 v,vec3 p,float cavity,int id){
     }
     if(id==4) return paint*1.14+vec3(.06)*strip;
     if(id==2){
-        float warp=noise(p*vec3(37.,53.,9.))*.19+noise(p*vec3(77.,66.,13.))*.038;
+        float warp=noise(p*vec3(33.,36.,7.))*.093+noise(p*vec3(77.,66.,13.))*.023;
         float fiber=noise(vec3(p.xy*580.,p.z*34.)+warp*32.);
-        float growth=sin((p.y+.28*p.x+warp*.072)*980.);
+        float growth=sin((p.y+.28*p.x+warp*.051)*980.);
         float vein=noise(vec3(96.*p.xy,p.z*18.)+warp*8.);
-        float varnish=.68+.33*vein+.35*fiber+.1*growth+.08*grit;
-        base*=vec3(1.02,.92,.79)*varnish;
+        float varnish=.68+.24*vein+.29*fiber+.061*growth+.08*grit;
+        base*=vec3(.86,.82,.8)*varnish;
         return cavity*(base*light+reflection*.28+vec3(.032)*fresnel);
     }
     if(id==5) return (base*light+reflection*.38)*cavity;
