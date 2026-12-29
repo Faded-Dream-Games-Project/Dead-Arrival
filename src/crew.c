@@ -431,20 +431,24 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
     return pose;
 }
 
-// Project the moving piece back into the world camera at the same screen
-// position even if the player changes field of view.
-Vector3 crew_part_origin(const WeaponSlot *s, bool left)
+// World effects have to land at the projected joint in the foreground
+// camera even when the player's world field of view is changing.
+static Vector3 world_from_view(Vector3 local)
 {
     Vector3 look=Vector3Normalize(Vector3Subtract(g_camera.target,g_camera.position));
-    if (s->def<0 || s->def>=kit.count || g_camera.fovy<=0)
-        return Vector3Add(g_camera.position,Vector3Scale(look,.5f));
     Vector3 side=Vector3Normalize(Vector3CrossProduct(look,g_camera.up));
     Vector3 up=Vector3CrossProduct(side,look);
-    Vector3 local=Vector3Transform(kit.pivot[s->def],item_pose(s,reload_pose(s),0));
-    if (left) local.x=-local.x;
-    float depth=-local.z*tanf(FOREGROUND_FOV*.5f*DEG2RAD)/tanf(g_camera.fovy*.5f*DEG2RAD);
+    float depth=-local.z*tanf(FOREGROUND_FOV*.5f*DEG2RAD)/tanf(fmaxf(g_camera.fovy,1)*.5f*DEG2RAD);
     Vector3 delta=Vector3Add(Vector3Scale(side,local.x),Vector3Scale(up,local.y));
     return Vector3Add(g_camera.position,Vector3Add(delta,Vector3Scale(look,depth)));
+}
+
+Vector3 crew_part_origin(const WeaponSlot *s, bool left)
+{
+    if (s->def<0 || s->def>=kit.count) return g_camera.position;
+    Vector3 local=Vector3Transform(kit.pivot[s->def],item_pose(s,reload_pose(s),0));
+    if (left) local.x=-local.x;
+    return world_from_view(local);
 }
 
 static void moving_piece(int idx,Matrix rotation,Vector3 position)
@@ -527,6 +531,40 @@ static Matrix hand_pose(Matrix root,Vector3 handle,float scale)
     return MatrixMultiply(at(size,handle),root);
 }
 
+static Matrix paired_pose(const WeaponSlot *s,int hand,float present,float lower,float conceal,float cycle)
+{
+    const Rig *r=&rigs[s->def];
+    float side=hand ? -1 : 1;
+    float ads=hand ? 0 : blend;
+    Vector3 p={side*(.205f-.023f*lower)*(1-ads),
+        lerpf(-.104f,-r->sight*r->scale,ads)-lower*.106f-.58f*conceal,
+        lerpf(-.423f,-.328f,ads)-.108f*lower};
+    p.y-=.16f*clampf(s->switch_t/.3f,0,1);
+    if (hand) p.y-=.042f*blend;
+    p.y+=present*(.159f-.04f*lower);
+    p.z-=present*.078f;
+    Matrix root=MatrixScale(side*r->scale,r->scale,r->scale);
+    root=MatrixMultiply(root,MatrixRotateX((.12f+.107f*cycle)*(1-ads)*(1-lower)));
+    root=MatrixMultiply(root,MatrixRotateY(side*(.347f+.47f*present)*(1-ads)*(1-lower)));
+    root=at(MatrixMultiply(root,MatrixRotateZ(side*(-.081f+lower*.081f)*(1-ads))),p);
+    return root;
+}
+
+Vector3 crew_muzzle(const WeaponSlot *s,bool left)
+{
+    int i=s->def;
+    if (i<0 || i>=kit.count || !rigs[i].scale)
+        return world_from_view((Vector3){left?-.16f:.16f,-.12f,-.85f});
+    blend=ramp(0,1,g_player.aim_blend);
+    Matrix pose=weapons_get(i)->dual ? paired_pose(s,left,0,0,0,0) :
+                                      item_pose(s,(ReloadPose){0},0);
+    Vector3 muzzle={0,0,kit.bounds[i].min.z-.009f};
+    if (!strcmp(rigs[i].kind,"break")) muzzle.x=s->ammo%2 ? -.015f : .015f;
+    if (!strcmp(rigs[i].kind,"rotary")) muzzle.y=.039f;
+    if (!strcmp(rigs[i].kind,"slide") || weapons_get(i)->dual) muzzle.y=.005f;
+    return world_from_view(Vector3Transform(muzzle,pose));
+}
+
 // One hand always covers the other. Each grip meets its own upright spare
 // in the belt carrier, so neither magazine has to hover in mid-air.
 static void paired_pistols(const WeaponSlot *s,float conceal)
@@ -546,19 +584,8 @@ static void paired_pistols(const WeaponSlot *s,float conceal)
                     ramp(0,.026f,elapsed)-ramp(.027f,.12f,elapsed) : 0;
         bool empty=(s->reload_t>0 ? s->reload_start : s->ammo)<(hand ? 1 : 2);
         float lock=empty ? 1-ramp(seat+.017f,seat+.091f,t) : 0;
-        float ads=hand ? 0 : blend;
-        Vector3 p={side*(.205f-.023f*lower)*(1-ads),
-            lerpf(-.104f,-r->sight*r->scale,ads)-lower*.106f-.58f*conceal,
-            lerpf(-.423f,-.328f,ads)-.108f*lower};
-        p.y-=.16f*clampf(s->switch_t/.3f,0,1);
-        if (hand) p.y-=.042f*blend;
         float present=exchange ? ramp(fmaxf(0,seat-.444f),seat-.31f,t)-ramp(seat+.054f,seat+.186f,t) : 0;
-        p.y+=present*(.159f-.04f*lower);
-        p.z-=present*.078f;
-        Matrix root=MatrixScale(side*r->scale,r->scale,r->scale);
-        root=MatrixMultiply(root,MatrixRotateX((.12f+.107f*cycle)*(1-ads)*(1-lower)));
-        root=MatrixMultiply(root,MatrixRotateY(side*(.347f+.47f*present)*(1-ads)*(1-lower)));
-        root=at(MatrixMultiply(root,MatrixRotateZ(side*(-.081f+lower*.081f)*(1-ads))),p);
+        Matrix root=paired_pose(s,hand,present,lower,conceal,cycle);
         if (hand) rlSetCullFace(RL_CULL_FACE_FRONT);
         joint(m,FRAME,MatrixIdentity(),root);
         joint(m,ACTION,MatrixTranslate(0,0,r->travel*fmaxf(cycle,lock)),root);

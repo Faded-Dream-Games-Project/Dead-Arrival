@@ -584,21 +584,6 @@ void player_switch_slot(int slot)
     sfx_play("weapon_switch", 0.5f, 1.0f);
 }
 
-// get world-space muzzle position
-static Vector3 muzzle_world_pos(bool left)
-{
-    Vector3 f = g_camera.target;
-    f.x -= g_camera.position.x; f.y -= g_camera.position.y; f.z -= g_camera.position.z;
-    f = Vector3Normalize(f);
-    Vector3 r = Vector3Normalize(Vector3CrossProduct(f, (Vector3){ 0, 1, 0 }));
-    Vector3 u = Vector3CrossProduct(r, f);
-    Vector3 p = g_camera.position;
-    p = Vector3Add(p, Vector3Scale(f, 0.85f));
-    p = Vector3Add(p, Vector3Scale(r, left ? -0.16f : 0.16f));
-    p = Vector3Add(p, Vector3Scale(u, -0.12f));
-    return p;
-}
-
 // Apply the impulse once per round, after all pellets have left the muzzle.
 // Angular displacement is independent of mouse look, so players can counter it.
 static void kick_weapon(WeaponSlot *s,const WeaponDef *def)
@@ -645,12 +630,12 @@ void player_fire_current(void)
 
     s->ammo--;
     s->cooldown = weapon_cooldown_time(s);
-    g_player.recoil += def->recoil * 0.02f;
     g_player.hits += 0; // hit points awarded per landed bullet below
 
     // sound & flash
     sfx_play(def->sound, 0.9f, frand_range(0.96f, 1.04f));
-    Vector3 muzzle = muzzle_world_pos(def->dual && s->ammo % 2 == 0);
+    Vector3 muzzle=crew_muzzle(s,def->dual && s->ammo%2==0);
+    g_player.recoil+=def->recoil*.02f;
     particles_spawn_muzzle(muzzle);
 
     // direction with spread

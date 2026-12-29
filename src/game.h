@@ -1022,6 +1022,7 @@ bool crew_ready(void);
 void crew_train(Vector3 pos,float yaw,float opened);
 void crew_dispense(void);
 void crew_draw_body(void);
+Vector3 crew_muzzle(const WeaponSlot *s,bool left);
 Vector3 crew_part_origin(const WeaponSlot *s, bool left);
 void crew_draw_drop(int idx,Vector3 position,float spin,float alpha);
 bool crew_hands(int idx, float dt);
