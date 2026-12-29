@@ -379,7 +379,8 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         float yaw=rest*(compact?.29f:.235f)+cycle.yaw*.82f+.18f*weight;
         float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
         if (!strcmp(r->kind,"side")) roll*=.44f;
-        if (!strcmp(r->kind,"pump")) roll-=.47f*weight;
+        if (!strcmp(r->kind,"pump")) roll=.96f*weight;
+        if (!strcmp(r->kind,"long_recoil")) roll=.82f*weight;
         x+=cycle.shift.x*.54f-.026f*weight;
         y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
         z+=cycle.shift.z*.92f+rest*kick*.47f;
@@ -628,7 +629,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     if (auto5)
     {
         tube=MatrixTranslate(0,0,r->travel*shot);
-        action=MatrixTranslate(0,0,r->travel*(empty ? 1-ramp(reload_seat(s,0),.97f,t) : shot));
+        action=MatrixTranslate(0,0,r->travel*(empty ? 1-ramp(seat,seat+.074f,t) : shot));
     }
     bool hinged=!strcmp(r->kind,"break");
     if (hinged)
@@ -708,7 +709,11 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         support=Vector3Transform(support,action);
         if (t>.785f) reach=1-ramp(.785f,.854f,t);
     }
-    if (pump || auto5) palm.y+=.018f;
+    if (pump || auto5)
+    {
+        palm.y-=.009f;
+        palm.x-=.024f;
+    }
     Vector3 left=Vector3Lerp(support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
@@ -719,10 +724,10 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         float pull=ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
         left=Vector3Lerp(left,bolt,pull);
     }
-    if (hinged)
+    if (hinged || pump || auto5 || manual || clip)
     {
-        left.x-=.113f*sinf(PI*reach);
-        Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY(-.83f*reach));
+        left.x-=(hinged ? .113f : .042f)*sinf(PI*reach);
+        Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY((hinged ? -.83f : -.68f)*reach));
         draw_glove(0,MatrixMultiply(at(wrist,left),root),1);
     }
     else draw_glove(0,hand_pose(root,left,pistol?.56f:.67f),1);

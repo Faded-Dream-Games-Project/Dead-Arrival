@@ -74,6 +74,17 @@ int armory_capture(const char *id,const char *path,int loaded)
     RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
     Image sheet=GenImageColor(WIDTH*3,HEIGHT*3,BLACK);
     float samples[]={.20f,.34f,.49f,.60f,.70f,.84f};
+    if (d->cls==WCLASS_SNIPER || (d->cls==WCLASS_SHOTGUN && d->mag>2))
+    {
+        int count=d->mag-clampi(loaded,0,d->mag-1);
+        float spacing=.55f/count;
+        if (count>=4) {
+        samples[1]=.235f+.73f*spacing;
+        samples[2]=.235f+(count/2-.32f)*spacing;
+        samples[3]=.785f-1.19f*spacing;
+        samples[4]=.785f-.31f*spacing;
+        }
+    }
     if (!strcmp(id,"double_barrel")) { samples[2]=.544f; samples[3]=.631f; samples[4]=.715f; samples[5]=.832f; }
     int parts=0;
     for (int k=0;k<9;k++)
