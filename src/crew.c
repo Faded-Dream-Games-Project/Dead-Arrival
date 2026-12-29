@@ -50,7 +50,7 @@ typedef struct {
     int part[MAX_WEAPONS];
     Vector3 pivot[MAX_WEAPONS];
     Shader shader;
-    int eye, exposure, enamel, fade, sleeve, count;
+    int hand, eye, exposure, enamel, fade, sleeve, count;
 } Crew;
 static Crew kit;
 static Outfit *worn(void) { return &kit.outfits[g_settings.survivor]; }
@@ -82,6 +82,7 @@ void crew_load(void)
 {
     load_rigs();
     kit.shader=LoadShader(ASSETS_DIR "/shaders/crew.vs",ASSETS_DIR "/shaders/crew.fs");
+    kit.hand=GetShaderLocation(kit.shader,"handPass");
     kit.sleeve=GetShaderLocation(kit.shader,"sleeve");
     kit.fade=GetShaderLocation(kit.shader,"fade");
     kit.enamel=GetShaderLocation(kit.shader,"enamel");
@@ -477,7 +478,11 @@ static void draw_glove(int side,Matrix pose,float weight)
         Vector4 pull={local.x,local.y,local.z,side ? 1 : -1};
         SetShaderValue(kit.shader,kit.sleeve,&pull,SHADER_UNIFORM_VEC4);
     }
+    int hand=1;
+    SetShaderValue(kit.shader,kit.hand,&hand,SHADER_UNIFORM_INT);
     piece(worn()->glove[side],pose);
+    hand=0;
+    SetShaderValue(kit.shader,kit.hand,&hand,SHADER_UNIFORM_INT);
     if (offset.y<0)
     {
         Vector4 reset={0};

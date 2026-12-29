@@ -1,5 +1,7 @@
 """One authored profile per inventory ID. Run with ID(s) or 'all'."""
 import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
 from mesh import *
 
 def m1911():
@@ -704,7 +706,7 @@ def ray_gun():
     for i in range(12):
         a=i*tau/12
         barrel(-111,-100,1.8,bright,5+20*cos(a),20*sin(a))
-    for i in range(5): box(0,5,-111,18,1,1,amber) if not i else box(0,5+(i-2)*3,-111,13,1,1,brass)
+    for i in range(-2,3): box(0,5+i*3,-111,13 if i else 18,1,1,brass if i else amber)
     band(108,-21,68,31,iron,49)
     for x in sides:
         panel(x*39,7,[(-51,16),(-18,37),(109,36),(133,3),(80,-22),(-23,-24)],0x712b26)
@@ -937,10 +939,12 @@ def dual_1911():
     export('dual_1911','pair',31,(-8,-44,17),37,(0,-123,-22),scale=1.36)
 
 if __name__=='__main__':
-    for key in sys.argv[1:]:
+    args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
+    for key in args:
         if key=='all':
             keys=[s.split('.')[1].split(']')[0] for s in Path('assets/weapons.cfg').read_text().splitlines() if s.startswith('[weapon.')]
         else: keys=[key]
         for name in keys:
+            print("Model",name,flush=True)
             start()
             globals()[name]()

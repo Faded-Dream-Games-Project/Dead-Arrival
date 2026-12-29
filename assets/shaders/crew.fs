@@ -16,8 +16,57 @@ float noise(vec3 p){
                mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),u.x),
                    mix(hash(i+vec3(0,1,1)),hash(i+1.),u.x),u.y),u.z);
 }
+in vec2 surface;
+uniform int handPass;
+// The armory glTFs carry Blender-baked cavity light and a finish index.
+// All textures are in object space so the grain follows moving parts.
+vec3 finishMaterial(vec3 n,vec3 v,vec3 p,float cavity,int id){
+    vec3 sun=normalize(vec3(-.44,.78,.47));
+    vec3 fill=normalize(vec3(.71,.47,-.6));
+    float ndv=clamp(dot(n,v),0.,1.);
+    float fresnel=pow(1.-ndv,4.);
+    float sky=clamp(.53+.45*n.y,.08,1.);
+    vec3 ambient=mix(vec3(.29,.235,.20),vec3(.62,.73,.85),sky);
+    float diffuse=max(0.,dot(n,sun));
+    vec3 light=ambient+.76*vec3(1.,.86,.68)*diffuse+.55*vec3(.55,.74,1.)*max(dot(n,fill),0.);
+    float grit=hash(floor(p*1640.));
+    float worn=noise(p*37.)*.57+noise(p*170.)*.43;
+    float rough=clamp(.24+.46*worn+.1*grit,0.,1.);
+    vec3 r=reflect(-v,n);
+    float strip=pow(max(0.,dot(r,normalize(vec3(-.79,.49,.35)))),22.);
+    strip+=pow(max(0.,dot(r,normalize(vec3(.26,.64,-.75)))),44.);
+    float horizon=smoothstep(.01,.20,r.y)-smoothstep(.21,.46,r.y);
+    float rim=pow(1.-ndv,2.)*smoothstep(-.4,.84,r.y);
+    vec3 reflection=vec3(.73,.86,1.)*(strip*.40+horizon*.22+rim*.28);
+    reflection+=vec3(.94,.73,.5)*pow(max(0.,dot(r,normalize(vec3(-.8,-.4,-.54)))),19.)*.22;
+    vec3 base=paint;
+    if(id==4) return paint*1.14+vec3(.06)*strip;
+    if(id==2){
+        float warp=noise(p*vec3(37.,53.,9.))*.19+noise(p*vec3(77.,66.,13.))*.038;
+        float fiber=noise(vec3(p.xy*580.,p.z*34.)+warp*32.);
+        float growth=sin((p.y+.28*p.x+warp*.072)*980.);
+        float vein=noise(vec3(96.*p.xy,p.z*18.)+warp*8.);
+        float varnish=.68+.33*vein+.35*fiber+.1*growth+.08*grit;
+        base*=vec3(1.02,.92,.79)*varnish;
+        return cavity*(base*light+reflection*.28+vec3(.032)*fresnel);
+    }
+    if(id==5) return (base*light+reflection*.38)*cavity;
+    float brushed=noise(vec3(p.xy*1360.,p.z*51.));
+    float scratches=smoothstep(.76,.91,noise(vec3(p.x*443.,p.y*772.+p.z*105.,p.z*44.)));
+    float bright=smoothstep(.18,.61,paint.g);
+    vec3 polish=id==3 ? vec3(1.,.72,.35) : vec3(.79,.88,1.);
+    vec3 tint=id==3 ? vec3(.95,.88,.84) : vec3(.88,.9,.91);
+    vec3 steel=base*tint*light*(.60+.28*worn+.23*brushed+.09*grit);
+    steel+=polish*(.08*scratches+.018*grit+fresnel*.06);
+    steel+=reflection*polish*(1.15-.62*rough)*(.68+bright*.57);
+    return steel*cavity;
+}
 void main(){
     vec3 n=normalize(norm),v=normalize(eye-worldPos);
+    if (surface.x>.01){
+        finalColor=vec4(exposure*finishMaterial(n,v,localPos,surface.x,int(surface.y*10.+.5)),1.-fade);
+        return;
+    }
     vec3 l=normalize(vec3(-.44,.78,.47));
     vec3 back=normalize(vec3(.8,.45,-.58));
     float ndv=max(dot(n,v),0.);
@@ -37,6 +86,12 @@ void main(){
     vec3 c=albedo*lum+(.09+.33*metal)*gloss;
     c+=vec3(.35,.52,.67)*edge*(.23+rim*.45);
     if(max(paint.b,paint.r)>.985) c=paint*1.18;
+    if (handPass==1){
+        // Worn canvas and leather need a broad sheen instead of polished metal.
+        float weave=sin(2950.*p.x+673.*p.z)*sin(2640.*p.y-931.*p.x);
+        c=mix(c,vec3(dot(c,vec3(.23,.66,.11))),.28)*(.67+.044*weave+.055*grain);
+        c*=.93+.09*noise(p*96.);
+    }
     c*=exposure;
     finalColor=vec4(c,1.-fade);
 }

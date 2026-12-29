@@ -1,6 +1,8 @@
 #version 330
 in vec3 vertexPosition,vertexNormal;
 in vec4 vertexColor;
+in vec2 vertexTexCoord;
+out vec2 surface;
 uniform mat4 matModel,mvp;
 uniform vec4 sleeve;
 out vec3 localPos,worldPos,norm,paint;
@@ -27,4 +29,5 @@ void main(){
     norm=normalize(mat3(matModel)*normal);
     localPos=vertexPosition;
     paint=vertexColor.rgb;
+    surface=abs(vertexColor.a*255.-254.)<.1 ? vertexTexCoord : vec2(0.);
 }

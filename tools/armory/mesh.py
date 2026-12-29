@@ -192,6 +192,56 @@ def start():
     for name in ['frame','feed','action','trigger','barrel']: part(name)
     part('frame')
 
+def material(c):
+    if c in (walnut,cherry,oak,leather,shade(walnut,.78),shade(walnut,1.18)): return 2
+    if c in (brass,): return 3
+    if (c&255)==255 or c in (mint,amber,0x81ffba,0x81ffbe,0xff653b,0xff673a,0xff6937): return 4
+    if c in (bone,0xb6b8ad,red): return 5
+    return 1
+
+def smooth(faces):
+    # Share shading around turned surfaces, preserve shoulders and hard cuts.
+    around={}
+    for points,n,c in faces:
+        for p in points: around.setdefault((p,c),set()).add(n)
+    return {(p,c,n):unit(tuple(map(sum,zip(*(q for q in ns if dot(n,q)>.88)))))
+            for (p,c),ns in around.items() for n in ns}
+
+def occlusion():
+    # Keep moving groups independent so a removed magazine cannot leave
+    # a painted shadow in empty space. A short ray reach captures seams.
+    try:
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+    except ImportError:
+        return lambda p,n:1
+    verts=[]; polygons=[]
+    for group in groups.values():
+        for pts,n,c in group:
+            k=len(verts)
+            verts.extend(pts)
+            polygons.extend((k,k+j-1,k+j) for j in range(2,len(pts)))
+    tree=BVHTree.FromPolygons(verts,polygons,all_triangles=True)
+    count=20
+    samples=[Vector((sqrt((j+.5)/count)*cos(j*2.39996),
+                     sqrt((j+.5)/count)*sin(j*2.39996),
+                     sqrt(1-(j+.5)/count))) for j in range(count)]
+    cache={}
+    def bake(p,n):
+        key=(p,n)
+        if key in cache: return cache[key]
+        normal=Vector(n)
+        origin=Vector(p)+normal*.24
+        rot=Vector((0,0,1)).rotation_difference(normal)
+        weight=0
+        for direction in samples:
+            dist=tree.ray_cast(origin,rot@direction,24)[3]
+            if dist is not None: weight+=(1-dist/24)**2
+        value=max(.35,1-weight/count*.81)
+        cache[key]=value
+        return value
+    return bake
+
 def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
     """Open in Blender or load directly. Order is the runtime joint contract."""
     blob=bytearray()
@@ -209,21 +259,26 @@ def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
         blob.extend(b'\0'*(-len(blob)%4))
         data['accessors'].append(attr)
         return len(data['accessors'])-1
+    bake=occlusion()
     for name,faces in groups.items():
         assert faces,name
-        verts=[]; norms=[]; colors=[]; ids=[]
+        verts=[]; norms=[]; colors=[]; ids=[]; finish=[]
+        normals=smooth(faces)
         for points,n,c in faces:
             first=len(verts)
             for x,y,f in points:
                 verts.append((x*.001,y*.001,-f*.001))
-                norms.append((n[0],n[1],-n[2]))
-                colors.append((c>>16,(c>>8)&255,c&255,255))
+                p=(x,y,f)
+                nx,ny,nz=normals[p,c,n]
+                norms.append((nx,ny,-nz))
+                finish.append((bake(p,n),material(c)*.1))
+                colors.append((c>>16,(c>>8)&255,c&255,254))
             for j in range(2,len(points)): ids.extend([(first,),(first+j-1,),(first+j,)])
         i=len(data['nodes'])
         data['nodes'].append(dict(mesh=i,name=name))
         data['scenes'][0]['nodes'].append(i)
         attrs=dict(POSITION=stream(verts,'3f',5126,'VEC3'),NORMAL=stream(norms,'3f',5126,'VEC3'),
-                   COLOR_0=stream(colors,'4B',5121,'VEC4'))
+                   TEXCOORD_0=stream(finish,'2f',5126,'VEC2'),COLOR_0=stream(colors,'4B',5121,'VEC4'))
         data['meshes'].append(dict(name=name,primitives=[dict(attributes=attrs,indices=stream(ids,'H',5123,'SCALAR'))]))
     data['buffers']=[dict(byteLength=len(blob))]
     desc=json.dumps(data,separators=(',',':')).encode()
