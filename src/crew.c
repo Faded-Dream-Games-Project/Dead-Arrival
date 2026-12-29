@@ -583,7 +583,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
             slide=ramp(.12f,.225f,t)-ramp(.798f,.9f,t);
             handle=ramp(0,.065f,t)-ramp(.94f,1,t);
         }
-        action=at(MatrixRotateZ(lift*1.14f),(Vector3){0,0,r->travel*slide});
+        action=at(MatrixRotateZ(lift*(r->pivot.y>0 ? .98f : 1.14f)),(Vector3){0,0,r->travel*slide});
     }
     if (reload_individual(s) && !d->dual && strcmp(d->id,"double_barrel"))
     {

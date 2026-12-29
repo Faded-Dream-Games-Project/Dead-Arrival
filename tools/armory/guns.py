@@ -426,6 +426,39 @@ def kar98k():
     barrel(669,703,12,blue)
     export('kar98k','manual',42,(0,-7,334),98,(0,0,47),(60,-39,9),.99)
 
+def mosin():
+    stock([(-357,-103,40,120,12),(-314,-96,45,116,14),(-171,-49,39,69,11),(-84,-44,36,46,9),(-7,-31,39,36,9),(120,-26,45,46,11),(257,-19,44,39,9),(575,-15,38,31,9),(698,-12,33,27,6)],oak)
+    guard(22,-46,76,iron)
+    panel(0,33,[(59,-42),(140,-39),(142,-59),(97,-86),(62,-81)],blue)
+    line(0,[(62,-82),(101,-87),(145,-58)],3,steel)
+    for x in sides:
+        for f,y in [(-252,-78),(597,-18)]:
+            box(x*(21 if f<0 else 19),y,f,4,11,39,brass)
+            box(x*(23 if f<0 else 21),y,f,2,6,32,black)
+        line(x*21,[(272,-13),(459,-9)],3,walnut)
+    beam([(138,1,39,38,9),(221,1,41,38,10),(270,3,36,27,10)],blue)
+    barrel(240,667,17,cherry,1)
+    for f in [385,629]: band(f,-5,43,48,blue,15)
+    for x in sides: box(x*16,0,63,5,12,152,iron)
+    box(0,18,238,23,11,131,iron)
+    sight(200,822,37,21,9,'hood',amber)
+    part('action')
+    barrel(-52,136,15,bright,3)
+    barrel(-78,-48,19,steel,4)
+    for i in range(6): barrel(-77+i*3,-76+i*3,19.5,iron,4)
+    barrel(-81,-78,14,iron,4)
+    barrel(-83,-81,7,steel,4)
+    rod((12,3,27),(76,3,27),6,steel)
+    rod((68,3,27),(77,3,27),12,bright)
+    part('barrel')
+    bore(221,861,14,iron,end=8)
+    barrel(681,809,3,iron,-21)
+    part('feed')
+    barrel(27,99,6,oak)
+    barrel(25,28,8,brass)
+    barrel(99,119,5,brass,0,0,1)
+    export('mosin','manual',37,(-3,-8,389),123,(0,0,79),(76,3,27),.95)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
