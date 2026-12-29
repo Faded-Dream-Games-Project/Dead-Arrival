@@ -222,7 +222,7 @@ void crew_draw_body(void)
         piece(worn()->body,MatrixMultiply(fall,orient));
         return;
     }
-    if (g_player.pitch>-.41f || player_is_down() || g_player.collapsed) return;
+    if (g_player.stance!=STANDING || g_player.pitch>-.41f || player_is_down() || g_player.collapsed) return;
     // A downward glance leans the head forward relative to the hips.
     float lean=.334f*clampf((-g_player.pitch-.41f)*1.6f,0,1);
     piece(worn()->hem,MatrixMultiply(MatrixTranslate(0,0,-lean),orient));

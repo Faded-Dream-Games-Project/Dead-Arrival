@@ -78,7 +78,7 @@ Settings g_settings;
 void settings_load(Settings *s)
 {
     // defaults
-    s->sensitivity  = 1.6f;
+    controls_defaults(s);
     s->fov          = 75.0f;
     s->invert_y     = false;
     s->volume_master= 0.9f;
@@ -89,7 +89,6 @@ void settings_load(Settings *s)
     s->bodies       = -1;         // -> g_tun.bodies_default_level when applied
     s->survivor     = 0;
     s->difficulty   = 0;          // normal
-    s->key_shake    = KEY_T;      // flashlight shake key
     s->snow         = true;       // snowfall on winter maps
 
     char path[512];
@@ -97,6 +96,7 @@ void settings_load(Settings *s)
     FILE *f = fopen(path, "rb");
     if (!f) return;
 
+    bool has_aim=false, has_light=false;
     unsigned fields=0;
     bool valid=true;
     char section[64] = "", key[64], value[192];
@@ -133,10 +133,17 @@ void settings_load(Settings *s)
         else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), -1, 6);
         else if (!strcmp(key, "survivor")) s->survivor = clampi(atoi(value), 0, SURVIVOR_COUNT-1);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), NORMAL, NIGHTMARE);
-        else if (strcmp(key, "key_shake") == 0)     s->key_shake    = atoi(value);
+        else if (!strcmp(key,"aim_sensitivity"))
+        {
+            s->aim_sensitivity=clampf(strtof(value,NULL),.2f,6);
+            has_aim=true;
+        }
         else if (strcmp(key, "snow") == 0)           s->snow         = cfg_bool(value);
+        else if (controls_read(s,key,value) && !strcmp(key,"key_light")) has_light=true;
     }
     fclose(f);
+    if (!has_aim) s->aim_sensitivity=s->sensitivity;
+    if (!has_light && s->binding[ACT_SHAKE]==KEY_L) s->binding[ACT_LIGHT]=KEY_T;
     // Accept the old fullscreen-only format. Reject a partial or malformed
     // display block as one unit without losing key bindings or audio.
     if (!valid || (fields && fields!=31) || s->width<320 || s->height<200 ||
@@ -168,7 +175,7 @@ void settings_save(const Settings *s)
     fprintf(f, "bodies = %d\n",          s->bodies);
     fprintf(f, "survivor = %d\n", s->survivor);
     fprintf(f, "difficulty = %d\n",      s->difficulty);
-    fprintf(f, "key_shake = %d\n",       s->key_shake);
+    controls_write(s,f);
     fprintf(f, "snow = %d\n",             s->snow ? 1 : 0);
     fclose(f);
 }

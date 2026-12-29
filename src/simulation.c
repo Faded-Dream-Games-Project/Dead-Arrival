@@ -12,26 +12,22 @@ void simulation_reset(void)
     controls=(GameInput){0};
 }
 
-bool game_pressed(int key)
+bool game_pressed(Action action)
 {
-    return key>=0 && key<INPUT_KEYS && controls.pressed[key];
+    return controls.pressed[action];
 }
 
 void simulation_sample(void)
 {
-    int keys[]={KEY_SPACE,KEY_ONE,KEY_TWO,KEY_THREE,KEY_FOUR,KEY_V,KEY_F3,
-                KEY_F,KEY_E,KEY_G,KEY_R,KEY_Q,hardflash_key(),g_settings.key_shake};
-    for (unsigned i=0;i<sizeof(keys)/sizeof(*keys);i++)
-    {
-        int key=keys[i];
-        if (key>0 && key<INPUT_KEYS && IsKeyPressed(key)) controls.pressed[key]=true;
-    }
-    controls.forward=IsKeyDown(KEY_W)-IsKeyDown(KEY_S);
-    controls.strafe=IsKeyDown(KEY_D)-IsKeyDown(KEY_A);
-    controls.sprint=IsKeyDown(KEY_LEFT_SHIFT);
-    controls.aim=IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
-    controls.fire=IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    controls.clicked|=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    for (int i=0;i<ACTION_COUNT;i++) controls.pressed[i]|=binding_pressed(i);
+    controls.forward=binding_down(ACT_FORWARD)-binding_down(ACT_BACK);
+    controls.strafe=binding_down(ACT_RIGHT)-binding_down(ACT_LEFT);
+    controls.sprint=binding_down(ACT_SPRINT);
+    controls.crouch=binding_down(ACT_CROUCH);
+    controls.prone=binding_down(ACT_PRONE);
+    controls.aim=binding_down(ACT_AIM);
+    controls.fire=binding_down(ACT_FIRE);
+    controls.clicked=game_pressed(ACT_FIRE);
     controls.look=Vector2Add(controls.look,GetMouseDelta());
 }
 

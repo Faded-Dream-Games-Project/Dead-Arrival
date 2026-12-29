@@ -25,6 +25,7 @@ static void weapon_defaults(WeaponDef *w)
     w->mag = 8; w->reserve = 64; w->rpm = 300;
     w->reload_time = 1.8f; w->spread = 0.012f;
     w->ads_spread_mult = 0.4f;
+    w->kick=(Handling){1,.35f,.2f,1.5f,10};
     w->recoil = 1.5f; w->ads_zoom = 55.0f;
     w->pellets = 1; w->penetrate = 1; w->is_auto = 0;
     w->range = 120.0f;
@@ -92,6 +93,12 @@ int weapons_load(const char *path)
         else if (strcmp(key, "reload") == 0)       cur.reload_time = strtof(value, NULL);
         else if (strcmp(key, "spread") == 0)       cur.spread   = strtof(value, NULL);
         else if (strcmp(key, "ads_spread_mult") == 0) cur.ads_spread_mult = strtof(value, NULL);
+        else if (!strcmp(key,"kick"))
+        {
+            float v[5];
+            if (cfg_floats(value,v,5)==5 && v[0]>=0 && v[1]>=0 && v[2]>=0 && v[3]>=0 && v[4]>0)
+                cur.kick=(Handling){v[0],v[1],v[2],v[3],v[4]};
+        }
         else if (strcmp(key, "recoil") == 0)       cur.recoil   = strtof(value, NULL);
         else if (strcmp(key, "ads_zoom") == 0)     cur.ads_zoom = strtof(value, NULL);
         else if (strcmp(key, "pellets") == 0)      cur.pellets  = atoi(value);

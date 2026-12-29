@@ -171,20 +171,26 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
 
 ## Controls
 
+Open **Settings → Controls** from the main menu or pause menu. Select an action and press a key or mouse button to rebind it. If the binding is in use, confirm the swap or press Esc to cancel. Adjust normal and aiming sensitivity independently, choose hold or toggle for crouch, prone and aim, or select **Reset to defaults**. Changes carry over to the next launch.
+
 | Input | Action |
 | --- | --- |
 | WASD | Move (Shift to sprint) |
 | Mouse | Look / Left click fire / Right click aim |
+| C | Hold to crouch |
+| Z | Toggle prone |
 | Space | Jump |
 | R | Reload |
 | 1 through 4 / Q | Select or cycle unlocked slots |
-| F | Interact (buy, mystery box, doors, perks, board the train, rebuild boards) |
-| V | Knife |
+| F or E | Interact (buy, mystery box, doors, perks, board the train, rebuild boards) |
+| V or F3 | Knife |
 | G | Throw grenade |
 | L | Toggle the flashlight in Hard and Nightmare |
 | T | Shake to recharge the flashlight in Hard and Nightmare |
 | Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
-| Esc | Pause |
+| Esc | Pause during play, go back in menus, or open the quit prompt on the main menu |
+
+Lower stances reduce speed, recoil and spread. Prone disables jumping and sprinting. If the HUD shows **NO ROOM**, move clear of the obstacle before changing stance. See the [recoil values and stance modifiers](docs/HANDLING.md) for all weapons.
 
 The results camera tours the map for 30 seconds. Press Ctrl+R to restart early or Enter to return to the menu.
 

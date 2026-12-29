@@ -393,7 +393,7 @@ static bool melee_clear(const Zombie *z)
 {
     Vector3 p=z->pos;
     p.y+=lerpf(1,.38f,z->collapse);
-    Vector3 delta=Vector3Subtract(Vector3Add(g_player.pos,(Vector3){0,1,0}),p);
+    Vector3 delta=Vector3Subtract(Vector3Add(g_player.pos,(Vector3){0,player_height()/PLAYER_HEIGHT,0}),p);
     return !map_raycast(&g.map,(Ray){p,Vector3Normalize(delta)},Vector3Length(delta)).hit;
 }
 
@@ -447,6 +447,8 @@ void zombies_update(float dt, bool player_alive)
         float height=zombie_height(z);
         int arms=z->skin.missing & BOTH_ARMS;
         float reach=arms==BOTH_ARMS ? .92f : zombie_crawls(z) ? 1.12f : ZOMBIE_ATTACK_RANGE;
+
+        reach+=player_radius()-PLAYER_RADIUS;
 
         // random groans
         if (frand_range(0, 1) < dt * 0.12f)

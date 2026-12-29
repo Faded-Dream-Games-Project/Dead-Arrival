@@ -7,6 +7,7 @@ static void menu_open(int idx);
 static int  s_focus = 0;             // keyboard focus index for the current menu
 static int  s_settings_from = 0;     // state to return to when leaving settings
 static float s_splash_t = 0;
+static bool modal_input;
 
 // point popups ("+50")
 #define MAX_POPUPS 12
@@ -112,17 +113,17 @@ static void pause_select(int action)
 // Settings helpers
 enum { SET_ROW_SENS, SET_ROW_FOV, SET_ROW_INVERT, SET_ROW_MASTER, SET_ROW_SFX,
        SET_ROW_SNOW, SET_ROW_MODE, SET_ROW_RESOLUTION, SET_ROW_VSYNC, SET_ROW_CAP,
-       SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_SIZE, SET_ROW_BACK, SET_ROWS };
+       SET_ROW_FPS, SET_ROW_BODIES, SET_ROW_SIZE, SET_ROW_CONTROLS, SET_ROW_BACK, SET_ROWS };
 
 static bool settings_enabled(int row);
 
 static void settings_adjust(int row, int dir)
 {
-    if (!settings_enabled(row) || !dir || row==SET_ROW_BACK) return;
+    if (!settings_enabled(row) || !dir || row>=SET_ROW_CONTROLS) return;
     switch (row)
     {
         case SET_ROW_SENS:
-            g_settings.sensitivity = clampf(g_settings.sensitivity + 0.1f * dir, 0.3f, 4.0f);
+            g_settings.sensitivity = clampf(g_settings.sensitivity + 0.1f * dir, 0.2f, 6.0f);
             break;
         case SET_ROW_FOV:
             g_settings.fov = clampf(g_settings.fov + 5.0f * dir, 60.0f, 110.0f);
@@ -166,8 +167,8 @@ static void settings_leave(void)
     if (!g.autotest) settings_save(&g_settings);
     // return to wherever settings was opened from (main menu or pause menu)
     pressed_row=-1;
-    if (s_settings_from==GS_PAUSED) pause_open();
-    else { g.state=GS_MENU; s_focus=0; }
+    if (s_settings_from==GS_PAUSED) { pause_open(); s_focus=PAUSE_SETTINGS; }
+    else { g.state=GS_MENU; s_focus=1; }
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +182,7 @@ static bool settings_enabled(int row)
 static Rectangle settings_row(int row)
 {
     const int x=(ui_width()-1112)/2, y=(ui_height()-720)/2;
+    if (row==SET_ROW_CONTROLS) return (Rectangle){x+173,y+552,365,48};
     if (row==SET_ROW_BACK) return (Rectangle){x,y+552,158,48};
     if (row==SET_ROW_SIZE) return (Rectangle){x+574,y+549,538,54};
     return (Rectangle){x+(row/6)*574,y+183+(row%6)*61,538,54};
@@ -189,7 +191,7 @@ static Rectangle settings_row(int row)
 static Rectangle settings_arrow(int row,int dir)
 {
     Rectangle r=settings_row(row);
-    if (row==SET_ROW_BACK) return r;
+    if (row>=SET_ROW_CONTROLS) return r;
     return (Rectangle){r.x+(dir<0 ? 278 : 484),r.y+5,44,44};
 }
 
@@ -210,6 +212,7 @@ static void settings_pointer(Vector2 mouse,bool moved,bool press,bool release)
         if (release && pressed_row==i && pressed_dir==dir)
         {
             if (i==SET_ROW_BACK) settings_leave();
+            else if (i==SET_ROW_CONTROLS) control_menu_open();
             else settings_adjust(i,dir);
         }
         break;
@@ -249,7 +252,7 @@ int ui_settings_test(void)
 {
     Settings old=g_settings;
     int previous=corpses_level(), failures=0;
-    for (int i=0;i<SET_ROW_BACK;++i)
+    for (int i=0;i<SET_ROW_CONTROLS;++i)
     {
         Settings base=old;
         base.sensitivity=1.5f;
@@ -320,12 +323,52 @@ static void select_survivor(int index)
     s_focus = g.map_selected;
 }
 
+// Keep the modal independent of the menu selection underneath it.
+static int quit_choice, quit_pressed;
+static void ask_quit(void)
+{
+    g.state=GS_QUIT;
+    quit_choice=0;
+    quit_pressed=-1;
+}
+
+static Rectangle quit_button(int yes)
+{
+    return (Rectangle){ui_width()/2+(yes ? 10 : -184),ui_height()/2+12,174,48};
+}
+
+static void quit_update(bool back)
+{
+    if (back) { g.state=GS_MENU; return; }
+    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_TAB) ||
+        IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) quit_choice=1-quit_choice;
+    bool select=ui_key_enter();
+    for (int i=0;i<2;i++)
+    {
+        if (!CheckCollisionPointRec(ui_mouse(),quit_button(i))) continue;
+        if (Vector2LengthSqr(GetMouseDelta())>0) quit_choice=i;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) quit_pressed=i;
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && quit_pressed==i)
+        {
+            quit_choice=i;
+            select=true;
+        }
+    }
+    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) quit_pressed=-1;
+    if (select)
+    {
+        if (quit_choice) g.want_quit=true;
+        else g.state=GS_MENU;
+    }
+}
+
 // Update
 // ---------------------------------------------------------------------------
 void ui_update(void)
 {
+    modal_input=g.state==GS_QUIT;
     // Recover if the window lost cursor ownership during a mode change.
-    if ((g.state==GS_PAUSED || g.state==GS_SETTINGS) && IsCursorHidden())
+    if ((g.state==GS_PAUSED || g.state==GS_SETTINGS || g.state==GS_CONTROLS) && IsCursorHidden())
         EnableCursor();
 
     // menu music lifecycle (not while playing, dead or paused)
@@ -336,6 +379,7 @@ void ui_update(void)
                  g.map.snow && !(g.map.has_train && g_player.pos.y < -1)));
     if (in_menu) assets_menu_music_update();
 
+    bool back=IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE);
     switch (g.state)
     {
         case GS_SPLASH:
@@ -348,27 +392,28 @@ void ui_update(void)
             }
         } break;
 
+        case GS_QUIT: quit_update(back); break;
         case GS_MENU:
         {
             if (s_focus < 0 || s_focus >= 4) s_focus = 0;
             menu_nav(4);
-            if (IsKeyPressed(KEY_ESCAPE)) g.want_quit = true;
-            if (ui_key_enter()) menu_open(s_focus);
+            if (back) ask_quit();
+            else if (ui_key_enter()) menu_open(s_focus);
         } break;
 
         case GS_SURVIVOR:
         {
             menu_nav(SURVIVOR_COUNT+1);
-            if (IsKeyPressed(KEY_ESCAPE)) select_survivor(SURVIVOR_COUNT);
+            if (back) select_survivor(SURVIVOR_COUNT);
             else if (ui_key_enter()) select_survivor(s_focus);
             else if (IsKeyPressed(KEY_V)) dialogue_preview(s_focus);
         } break;
 
         case GS_MAPSELECT:
         {
-            if (g.map_count == 0) { if (IsKeyPressed(KEY_ESCAPE)) ui_survivors(g_settings.survivor); break; }
+            if (g.map_count == 0) { if (back) ui_survivors(g_settings.survivor); break; }
             menu_nav(g.map_count + 1);
-            if (IsKeyPressed(KEY_ESCAPE)) { ui_survivors(g_settings.survivor); break; }
+            if (back) { ui_survivors(g_settings.survivor); break; }
             if (ui_key_enter())
             {
                 if (s_focus < g.map_count)
@@ -382,7 +427,7 @@ void ui_update(void)
         case GS_DIFFICULTY:
         {
             menu_nav(DIFFICULTY_COUNT+1);
-            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; s_focus = 0; break; }
+            if (back) { g.state = GS_MENU; s_focus = 0; break; }
             if (ui_key_enter())
             {
                 if (s_focus < DIFFICULTY_COUNT)
@@ -399,22 +444,28 @@ void ui_update(void)
             menu_nav(SET_ROWS);
             settings_pointer(ui_mouse(),Vector2LengthSqr(GetMouseDelta())>0,
                              IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonReleased(MOUSE_BUTTON_LEFT));
+            if (g.state!=GS_SETTINGS) break;
             int dir=IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
             if (dir && g.state==GS_SETTINGS) settings_adjust(s_focus,dir);
-            if (IsKeyPressed(KEY_ESCAPE) || (ui_key_enter() && s_focus == SET_ROW_BACK))
+            if (back || (ui_key_enter() && s_focus == SET_ROW_BACK))
                 settings_leave();
+            else if (ui_key_enter() && s_focus==SET_ROW_CONTROLS) control_menu_open();
         } break;
+
+        case GS_CONTROLS:
+            if (control_menu_update()) { g.state=GS_SETTINGS; s_focus=SET_ROW_CONTROLS; }
+            break;
 
         case GS_EXTRAS:
         {
             crew_gallery_update();
-            if (IsKeyPressed(KEY_ESCAPE) || ui_key_enter()) g.state = GS_MENU;
+            if (back || ui_key_enter()) { g.state=GS_MENU; s_focus=2; }
         } break;
 
         case GS_PLAYING:
         {
             // gameplay input lives in player.c; ESC opens the pause menu
-            if (IsKeyPressed(KEY_ESCAPE)) pause_open();
+            if (IsKeyPressed(KEY_ESCAPE) || binding_pressed(ACT_PAUSE)) pause_open();
         } break;
 
         case GS_PAUSED:
@@ -423,7 +474,7 @@ void ui_update(void)
             int action=pause_pointer(ui_mouse(),Vector2LengthSqr(GetMouseDelta())>0,
                                      IsMouseButtonPressed(MOUSE_BUTTON_LEFT),
                                      IsMouseButtonReleased(MOUSE_BUTTON_LEFT));
-            if (IsKeyPressed(KEY_ESCAPE)) action=PAUSE_RESUME;
+            if (back) action=PAUSE_RESUME;
             else if (ui_key_enter()) action=s_focus;
             if (action>=0) pause_select(action);
         } break;
@@ -543,7 +594,7 @@ static void draw_menu_background(void)
 static bool menu_row(const char *label, int idx, int x, int y, int w)
 {
     Rectangle r = {x,y,w,46};
-    bool over = CheckCollisionPointRec(ui_mouse(),r);
+    bool over = !modal_input && g.state!=GS_QUIT && CheckCollisionPointRec(ui_mouse(),r);
     if (over && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
     bool chosen = s_focus == idx;
     if (chosen)
@@ -625,7 +676,7 @@ static void draw_settings(void)
         DrawRectangle(col,y+150,4,19,ember);
         DrawText(i ? "DISPLAY" : "GAME & AUDIO",col+15,y+151,18,frost);
     }
-    for (int i=0;i<SET_ROW_BACK;i++)
+    for (int i=0;i<SET_ROW_CONTROLS;i++)
     {
         Rectangle r=settings_row(i);
         bool enabled=settings_enabled(i), selected=i==s_focus;
@@ -650,12 +701,18 @@ static void draw_settings(void)
                 DrawLineEx(point,(Vector2){point.x-dir*8,point.y+8*k},2.4f,line);
         }
     }
+    Rectangle controls_row=settings_row(SET_ROW_CONTROLS);
+    bool focused=s_focus==SET_ROW_CONTROLS || CheckCollisionPointRec(mouse,controls_row);
+    DrawRectangleRec(controls_row,focused ? ember : (Color){29,47,57,245});
+    DrawText("CONTROLS",controls_row.x+22,controls_row.y+15,19,focused ? BLACK : RAYWHITE);
+    DrawText(">",controls_row.x+325,controls_row.y+14,21,focused ? BLACK : ember);
     Rectangle back=settings_row(SET_ROW_BACK);
     bool focus=s_focus==SET_ROW_BACK || CheckCollisionPointRec(mouse,back);
     DrawRectangleRec(back,focus ? ember : (Color){29,47,57,245});
     DrawText("ESC    Back",back.x+24,back.y+15,19,focus ? BLACK : RAYWHITE);
     const char *note="Changes save automatically.";
-    if (s_focus>=0 && s_focus<SET_ROW_BACK) note=help[s_focus];
+    if (s_focus>=0 && s_focus<SET_ROW_CONTROLS) note=help[s_focus];
+    if (s_focus==SET_ROW_CONTROLS) note="Rebind keys and mouse buttons, adjust sensitivity and change hold or toggle behaviour.";
     if (s_focus==SET_ROW_CAP && !g_settings.vsync) note="Unlimited removes the frame limit.";
     if (s_focus==SET_ROW_RESOLUTION && settings_enabled(s_focus)) note="Choose a size supported by this display.";
     DrawText(note,x,y+628,17,frost);
@@ -668,7 +725,7 @@ static void menu_open(int idx)
         case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
         case 1: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
         case 2: g.state = GS_EXTRAS; crew_gallery_select(0); s_focus = 0; break;
-        case 3: g.want_quit = true; break;
+        case 3: ask_quit(); break;
     }
 }
 
@@ -699,6 +756,7 @@ static void draw_overlay(void)
             draw_centered_text("presents", H / 2 + 4, 18, (Color){ a / 2, a / 2, a / 2, 255 });
         } break;
 
+        case GS_QUIT:
         case GS_MENU:
         {
             menu_scene(portrait,true);
@@ -716,6 +774,21 @@ static void draw_overlay(void)
                     menu_open(i);
             snprintf(buf,sizeof(buf), "%02d MAPS     /     BEST ROUND  %02d",g.map_count,g.best_round);
             DrawText(buf,x,H-66,16,frost);
+            if (g.state==GS_QUIT)
+            {
+                DrawRectangle(0,0,W,H,Fade(BLACK,.72f));
+                DrawRectangle(W/2-216,H/2-94,432,188,(Color){11,24,32,255});
+                DrawRectangle(W/2-216,H/2-94,432,4,ember);
+                draw_centered_text("Quit game?",H/2-57,31,WHITE);
+                for (int i=0;i<2;i++)
+                {
+                    Rectangle r=quit_button(i);
+                    const char *label=i ? "Yes" : "No";
+                    DrawRectangleRec(r,quit_choice==i ? ember : (Color){35,55,64,255});
+                    DrawText(label,r.x+(r.width-MeasureText(label,21))/2,r.y+13,21,
+                             quit_choice==i ? BLACK : RAYWHITE);
+                }
+            }
         } break;
 
         case GS_SURVIVOR:
@@ -826,6 +899,7 @@ static void draw_overlay(void)
         } break;
 
         case GS_SETTINGS: draw_settings(); break;
+        case GS_CONTROLS: draw_menu_background(); control_menu_draw(); break;
 
         case GS_EXTRAS:
         {
@@ -930,10 +1004,19 @@ static void draw_hud(void)
     // ---- crosshair ----
     int cx = W / 2, cy = H / 2;
     Color chc = (Color){ 230, 230, 230, 220 };
-    DrawLine(cx - 12, cy, cx - 4, cy, chc);
-    DrawLine(cx + 4, cy, cx + 12, cy, chc);
-    DrawLine(cx, cy - 12, cx, cy - 4, chc);
-    DrawLine(cx, cy + 4, cx, cy + 12, chc);
+    float cone=weapon_spread(&g_player.slots[g_player.cur_slot]);
+    int gap=clampi((int)roundf(.5f*H*tanf(cone)/tanf(.5f*g_camera.fovy*DEG2RAD)),2,H/2-12);
+    for (int i=-1;i<=1;i+=2)
+    {
+        DrawLine(cx+i*gap,cy,cx+i*(gap+8),cy,chc);
+        DrawLine(cx,cy+i*gap,cx,cy+i*(gap+8),chc);
+    }
+    if (g_player.stance!=STANDING || g_player.blocked_t>0)
+    {
+        const char *label=g_player.blocked_t>0 ? "NO ROOM" : g_player.stance==PRONE ? "PRONE" : "CROUCHED";
+        DrawRectangle(24,H-146,MeasureText(label,16)+20,26,Fade(BLACK,.7f));
+        DrawText(label,34,H-141,16,g_player.blocked_t>0 ? ember : frost);
+    }
 
     // ---- points (bottom left) ----
     snprintf(buf, sizeof(buf), "%d", g_player.points);
@@ -997,10 +1080,9 @@ static void draw_hud(void)
                             : (Color){ 255, 80, 60, 255 };
         DrawRectangle(bx, by, (int)(180 * ch), 10, bc);
         DrawRectangleLines(bx - 4, by - 4, 188, 18, (Color){ 60, 60, 66, 255 });
-        char key = (g_settings.key_shake >= KEY_A && g_settings.key_shake <= KEY_Z) ?
-                   (char)g_settings.key_shake : '?';
-        snprintf(buf, sizeof(buf),"[%c] %s    %d%%    [%c] CHARGE",
-                 (char)hardflash_key(), hardflash_on() ? "ON" : "OFF", (int)roundf(ch*100), key);
+        snprintf(buf,sizeof(buf),"[%s] %s    %d%%    [%s] CHARGE",
+                 binding_label(ACT_LIGHT), hardflash_on() ? "ON" : "OFF",
+                 (int)roundf(ch*100),binding_label(ACT_SHAKE));
         draw_centered_text(buf, by+17, 14, ch<.25f ? ember : frost);
     }
 
@@ -1084,7 +1166,7 @@ static void draw_hud(void)
         }
         else if (s->ammo == 0 && s->reserve > 0)
         {
-            draw_centered_text("[R] RELOAD", H - 150, 16, (Color){ 230, 80, 80, 255 });
+            draw_centered_text(TextFormat("[%s] RELOAD",binding_label(ACT_RELOAD)), H - 150, 16, (Color){ 230, 80, 80, 255 });
         }
     }
 

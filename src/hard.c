@@ -75,11 +75,6 @@ static void shake_press(void)
 // test hook: --hardtest injects presses without a real keyboard
 void hard_test_press_shake(void) { if (s_hard) shake_press(); }
 
-KeyboardKey hardflash_key(void)
-{
-    return g_settings.key_shake == KEY_L ? KEY_T : KEY_L;
-}
-
 void hardflash_toggle(void)
 {
     if (!s_hard) return;
@@ -92,13 +87,13 @@ void hard_update(float dt)
     if (!s_hard) return;
 
     // battery drains, brightness floor keeps a dying ember of visibility
-    if (game_pressed(hardflash_key()) && !player_is_down())
+    if (game_pressed(ACT_LIGHT) && !player_is_down())
         hardflash_toggle();
     if (s_on) s_charge = fmaxf(0.0f, s_charge - g_tun.flash_drain * dt);
     if (s_flicker > 0) s_flicker -= dt;
 
     // shake to recharge (rebindable, default T from settings.ini)
-    if (game_pressed((KeyboardKey)g_settings.key_shake) && !player_is_down())
+    if (game_pressed(ACT_SHAKE) && !player_is_down())
         shake_press();
 }
 

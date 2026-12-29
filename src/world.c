@@ -753,7 +753,7 @@ static void flower_update(float dt)
 
     if (d < 1.4f && !player_is_down() && !g_player.collapsed)
     {
-        if (IsKeyDown(KEY_F))
+        if (binding_down(ACT_USE) || binding_down(ACT_USE_ALT))
         {
             s_flower_hold += dt;
             if (s_flower_hold >= 3.0f && !s_flower_done)

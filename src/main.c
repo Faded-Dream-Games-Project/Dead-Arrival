@@ -142,7 +142,7 @@ void game_update_playing(float dt)
     {
         s_death_timer += dt;
         // camera sinks a little, then stops (do not fall through the floor)
-        float sink = fminf(1.5f,s_death_timer)*.8f;
+        float sink = fminf(player_eye()-.16f,fminf(1.5f,s_death_timer)*.8f);
         zombies_update(dt, false);
         corpses_update(dt);
         player_update_grenades(dt);
@@ -1059,7 +1059,12 @@ static int cli_rulestest(const char *mapfile)
         save.fps_cap=260;
         save.interface_size=UI_COMPACT;
         save.vsync=false;
-        save.key_shake = 84;
+        save.binding[ACT_SHAKE] = 84;
+        save.binding[ACT_PRONE]=MOUSE_BIND+MOUSE_BUTTON_SIDE;
+        save.binding[ACT_CROUCH]=KEY_X;
+        save.aim_sensitivity=1.35f;
+        save.toggle_crouch=save.toggle_aim=true;
+        save.toggle_prone=false;
         save.snow = false;
         settings_save(&save);
         Settings load = { 0 };
@@ -1069,12 +1074,16 @@ static int cli_rulestest(const char *mapfile)
         RULE_CHECK(load.difficulty == NIGHTMARE, "settings round trip: difficulty");
         RULE_CHECK(load.window_mode==BORDERLESS && load.width==1600 && load.height==900 &&
                    load.fps_cap==260 && load.interface_size==UI_COMPACT && !load.vsync,"settings round trip: display");
-        RULE_CHECK(load.key_shake == 84, "settings round trip: key_shake");
+        RULE_CHECK(load.binding[ACT_SHAKE] == 84, "settings round trip: key_shake");
+        RULE_CHECK(!memcmp(load.binding,save.binding,sizeof save.binding) &&
+                   fabsf(load.aim_sensitivity-1.35f)<.001f && load.toggle_crouch &&
+                   load.toggle_aim && !load.toggle_prone, "keyboard, mouse, sensitivity and toggle settings");
         RULE_CHECK(load.snow == false, "settings round trip: snow");
         // restore the on-disk state
         settings_save(&g_settings);
     }
 
+    RULE_CHECK(regression_handling(),"recoil, bloom, recovery and stance clearance");
     printf("RULES RESULT: %s (%d failures)\n", fails == 0 ? "PASS" : "FAIL", fails);
     game_shutdown();
     return fails == 0 ? 0 : 1;
@@ -1275,7 +1284,7 @@ static int cli_zombietrace(const char *mapfile, float zx, float zy, float zz,
 // main
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// --autotest-menu <menu|survivorN|galleryN|mapselect|settings|pause> [out.png] : UI screenshot
+// --autotest-menu <menu|survivorN|galleryN|mapselect|settings|controls|quit|pause> [out.png] : UI screenshot
 // ---------------------------------------------------------------------------
 static int cli_menu_shot(const char *screen, const char *outpng)
 {
@@ -1297,6 +1306,8 @@ static int cli_menu_shot(const char *screen, const char *outpng)
         crew_gallery_select(atoi(screen+7));
     }
     else if (strcmp(screen, "difficulty") == 0) g.state = GS_DIFFICULTY;
+    else if (!strcmp(screen,"controls")) control_menu_open();
+    else if (!strcmp(screen,"quit")) g.state=GS_QUIT;
     else if (strcmp(screen, "settings") == 0)  g.state = GS_SETTINGS;
     else if (strcmp(screen, "mapselect") == 0) g.state = GS_MAPSELECT;
     else                                        g.state = GS_MENU;

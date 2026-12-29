@@ -16,7 +16,7 @@ static bool solid(const Zombie *z)
 static bool player_contact(const Zombie *z)
 {
     return solid(z) && !g_player.riding &&
-           z->pos.y < g_player.pos.y+PLAYER_HEIGHT-.12f &&
+           z->pos.y < g_player.pos.y+player_height()-.12f &&
            g_player.pos.y < z->pos.y+zombie_height(z)-.12f;
 }
 
@@ -49,19 +49,19 @@ void crowd_block_player(const Zombie *actors, Vector3 before)
         {
             const Zombie *z=&actors[i];
             if (!player_contact(z)) continue;
-            Vector3 offset=penetration(g_player.pos,z->pos,PLAYER_RADIUS+ZOMBIE_RADIUS);
+            Vector3 offset=penetration(g_player.pos,z->pos,player_radius()+ZOMBIE_RADIUS);
             if (!offset.x && !offset.z) continue;
             Vector3 n=Vector3Normalize(offset);
             float into=Vector3DotProduct(n,g_player.vel);
             if (into<0) g_player.vel=Vector3Subtract(g_player.vel,Vector3Scale(n,into));
             Vector3 p=Vector3Add(g_player.pos,offset);
-            bool clear=map_body_fits(&g.map,p,PLAYER_RADIUS,PLAYER_HEIGHT);
+            bool clear=map_body_fits(&g.map,p,player_radius(),player_height());
             for (int j=0; clear && j<g.map.barrier_count; ++j)
             {
                 BoundingBox bb=barrier_bb(&g.map.barriers[j]);
-                if (p.y<bb.max.y && p.y+PLAYER_HEIGHT>bb.min.y &&
-                    p.x>bb.min.x-PLAYER_RADIUS && p.x<bb.max.x+PLAYER_RADIUS &&
-                    p.z>bb.min.z-PLAYER_RADIUS && p.z<bb.max.z+PLAYER_RADIUS) clear=false;
+                if (p.y<bb.max.y && p.y+player_height()>bb.min.y &&
+                    p.x>bb.min.x-player_radius() && p.x<bb.max.x+player_radius() &&
+                    p.z>bb.min.z-player_radius() && p.z<bb.max.z+player_radius()) clear=false;
             }
             if (!clear)
             {
@@ -123,7 +123,7 @@ void crowd_resolve(Zombie *actors)
         {
             Zombie *a=&actors[i];
             if (!player_contact(a)) continue;
-            Vector3 off=penetration(a->pos,g_player.pos,PLAYER_RADIUS+ZOMBIE_RADIUS);
+            Vector3 off=penetration(a->pos,g_player.pos,player_radius()+ZOMBIE_RADIUS);
             if (!off.x && !off.z) continue;
             if (move_contact(&a->pos,off,ZOMBIE_RADIUS,zombie_height(a))) moved=true;
             else crowd_block_player(actors,g_player.pos);

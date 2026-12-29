@@ -39,7 +39,81 @@ void player_reset(Vector3 spawn, float yaw)
 }
 
 // ---------------------------------------------------------------------------
+// A prone player reserves enough floor space to turn in place. The same
+// bounds are used during the transition, movement and crowd resolution.
+static float stance_radius(Stance stance) { return stance==PRONE ? .80f : PLAYER_RADIUS; }
+static float stance_height(Stance stance)
+{
+    return stance==PRONE ? .48f : stance==CROUCHED ? 1.17f : PLAYER_HEIGHT;
+}
+
+float player_radius(void) { return stance_radius(g_player.stance); }
+float player_height(void) { return stance_height(g_player.stance); }
+float player_eye(void)
+{
+    return g_player.stance==PRONE ? .34f : g_player.stance==CROUCHED ? 1.04f : PLAYER_EYE;
+}
+
+static bool fits_stance(Stance stance)
+{
+    Vector3 pos=g_player.pos;
+    float r=stance_radius(stance), h=stance_height(stance);
+    if (stance==PRONE && (!g_player.on_ground || g_player.riding)) return false;
+    if (!map_body_fits(&g.map,pos,r,h)) return false;
+    for (int i=0;i<g.map.barrier_count;i++)
+    {
+        BoundingBox b=barrier_bb(&g.map.barriers[i]);
+        if (pos.y+h>b.min.y && pos.y<b.max.y && pos.x+r>b.min.x && pos.x-r<b.max.x &&
+            pos.z+r>b.min.z && pos.z-r<b.max.z) return false;
+    }
+    for (int i=0;i<MAX_ZOMBIES;i++)
+    {
+        Vector3 p;
+        if (zombies_slot_pos(i,&p) && p.y<pos.y+h && p.y+ZOMBIE_HEIGHT>pos.y &&
+            v3_dist_xz(pos,p)<r+ZOMBIE_RADIUS-.002f) return false;
+    }
+    return true;
+}
+
+bool player_set_stance(Stance stance)
+{
+    if (stance==g_player.stance) return true;
+    if (!fits_stance(stance))
+    {
+        g_player.blocked_t=.65f;
+        return false;
+    }
+    g_player.blocked_t=0;
+    g_player.stance=stance;
+    if (stance!=STANDING) g_player.sprinting=false;
+    return true;
+}
+
+static void update_stance(void)
+{
+    Stance now=g_player.stance;
+    if (game_pressed(ACT_PRONE))
+        player_set_stance(now==PRONE && g_settings.toggle_prone ? STANDING : PRONE);
+    else if (game_pressed(ACT_CROUCH))
+        player_set_stance(now==CROUCHED && g_settings.toggle_crouch ? STANDING : CROUCHED);
+    else if (now==PRONE && !g_settings.toggle_prone && !controls.prone)
+        player_set_stance(controls.crouch ? CROUCHED : STANDING);
+    else if (now==CROUCHED && !g_settings.toggle_crouch && !controls.crouch)
+        player_set_stance(STANDING);
+    else if (now==STANDING && !g_settings.toggle_prone && controls.prone)
+        player_set_stance(PRONE);
+    else if (now==STANDING && !g_settings.toggle_crouch && controls.crouch)
+        player_set_stance(CROUCHED);
+}
+
 // Camera
+static void aim_camera(void)
+{
+    float yaw=g_player.yaw+g_player.kick.x*DEG2RAD;
+    float pitch=clampf(g_player.pitch+g_player.kick.y*DEG2RAD,CAMERA_MIN_PITCH,CAMERA_MAX_PITCH);
+    Vector3 dir={-cosf(yaw)*cosf(pitch),sinf(pitch),-sinf(yaw)*cosf(pitch)};
+    g_camera.target=Vector3Add(g_camera.position,dir);
+}
 // ---------------------------------------------------------------------------
 static void player_update_camera(float dt)
 {
@@ -54,13 +128,9 @@ static void player_update_camera(float dt)
         sway = cosf(g_player.bob_t * 0.5f) * 0.02f;
     }
 
-    g_camera.target.x = g_player.pos.x + cosf(g_player.yaw) * cosf(g_player.pitch) * -1.0f;
-    g_camera.target.y = g_player.pos.y + PLAYER_EYE + sinf(g_player.pitch) + bob;
-    g_camera.target.z = g_player.pos.z + sinf(g_player.yaw) * cosf(g_player.pitch) * -1.0f;
-
-    g_camera.position.x = g_player.pos.x;
-    g_camera.position.y = g_player.pos.y + PLAYER_EYE + bob;
-    g_camera.position.z = g_player.pos.z;
+    g_camera.position=g_player.pos;
+    g_camera.position.y+=player_eye()+bob*(g_player.stance==PRONE ? .2f : 1);
+    aim_camera();
 
     g_camera.up = (Vector3){ 0, 1, 0 };
 
@@ -70,8 +140,6 @@ static void player_update_camera(float dt)
     g_camera.fovy = lerpf(g_camera.fovy, target_fov, clampf(dt * 12.0f, 0, 1));
     (void)sway;
 
-    // recoil kick applied to pitch, decays
-    g_player.pitch = clampf(g_player.pitch, CAMERA_MIN_PITCH, CAMERA_MAX_PITCH);
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +148,7 @@ static void player_update_camera(float dt)
 static void player_move(float dt)
 {
     Vector3 before = g_player.pos;
+    float radius=player_radius(), height=player_height();
     // input direction
     float fwd = 0, strafe = 0;
     bool sprint = false;
@@ -91,7 +160,7 @@ static void player_move(float dt)
     {
         fwd=controls.forward;
         strafe=controls.strafe;
-        sprint=controls.sprint && fwd>0 && !g_player.ads;
+        sprint=g_player.stance==STANDING && controls.sprint && fwd>0 && !g_player.ads;
     }
     g_player.sprinting=sprint;
     float speed = player_move_speed(sprint);
@@ -109,13 +178,20 @@ static void player_move(float dt)
     float accel = g_player.on_ground ? 40.0f : 8.0f;
     g_player.vel.x = lerpf(g_player.vel.x, wish.x * speed, clampf(accel * dt, 0, 1));
     g_player.vel.z = lerpf(g_player.vel.z, wish.z * speed, clampf(accel * dt, 0, 1));
+    // Drop any residual sprint momentum before moving the lower hitbox.
+    float horizontal=hypotf(g_player.vel.x,g_player.vel.z);
+    if (g_player.stance!=STANDING && horizontal>speed)
+    {
+        g_player.vel.x*=speed/horizontal;
+        g_player.vel.z*=speed/horizontal;
+    }
 
-    if (!g.autotest && game_pressed(KEY_SPACE) && g_player.on_ground)
+    if (g_player.stance!=PRONE && game_pressed(ACT_JUMP) && g_player.on_ground)
         g_player.vel.y = PLAYER_JUMP_SPEED;
     g_player.vel.y -= PLAYER_GRAVITY * dt;
 
     map_move_aabb(&g.map, &g_player.pos, &g_player.vel, dt,
-                  PLAYER_RADIUS, PLAYER_HEIGHT, PLAYER_STEP_HEIGHT, &g_player.on_ground);
+                  radius, height, g_player.stance==PRONE ? .15f : PLAYER_STEP_HEIGHT, &g_player.on_ground);
 
     // barriers always block the player (even with all boards torn).
     // Clamp to whichever side of the wall the player is already on - a
@@ -126,8 +202,8 @@ static void player_move(float dt)
         const Barrier *b = &g.map.barriers[i];
         BoundingBox bb = barrier_bb(b);
         BoundingBox e = {
-            (Vector3){ g_player.pos.x - PLAYER_RADIUS, g_player.pos.y, g_player.pos.z - PLAYER_RADIUS },
-            (Vector3){ g_player.pos.x + PLAYER_RADIUS, g_player.pos.y + PLAYER_HEIGHT, g_player.pos.z + PLAYER_RADIUS }
+            (Vector3){ g_player.pos.x - radius, g_player.pos.y, g_player.pos.z - radius },
+            (Vector3){ g_player.pos.x + radius, g_player.pos.y + height, g_player.pos.z + radius }
         };
         if (e.min.x < bb.max.x && e.max.x > bb.min.x &&
             e.min.y < bb.max.y && e.max.y > bb.min.y &&
@@ -136,16 +212,16 @@ static void player_move(float dt)
             if (b->face <= 1)   // wall runs along X -> clamp along Z
             {
                 if (g_player.pos.z < b->pos.z)
-                    g_player.pos.z = fminf(g_player.pos.z, bb.min.z - PLAYER_RADIUS);
+                    g_player.pos.z = fminf(g_player.pos.z, bb.min.z - radius);
                 else
-                    g_player.pos.z = fmaxf(g_player.pos.z, bb.max.z + PLAYER_RADIUS);
+                    g_player.pos.z = fmaxf(g_player.pos.z, bb.max.z + radius);
             }
             else                // wall runs along Z -> clamp along X
             {
                 if (g_player.pos.x < b->pos.x)
-                    g_player.pos.x = fminf(g_player.pos.x, bb.min.x - PLAYER_RADIUS);
+                    g_player.pos.x = fminf(g_player.pos.x, bb.min.x - radius);
                 else
-                    g_player.pos.x = fmaxf(g_player.pos.x, bb.max.x + PLAYER_RADIUS);
+                    g_player.pos.x = fmaxf(g_player.pos.x, bb.max.x + radius);
             }
         }
     }
@@ -197,6 +273,7 @@ int player_give_weapon(int def_idx, bool from_box)
     if (slot < 0) slot = g_player.cur_slot;
 
     reload_cancel(&g_player.slots[g_player.cur_slot]);
+    g_player.slots[slot].bloom=g_player.slots[slot].settle=0;
     g_player.slots[slot].def = def_idx;
     g_player.slots[slot].ammo = def->mag;
     g_player.slots[slot].reserve = def->reserve;
@@ -338,12 +415,13 @@ float player_move_speed(bool sprint)
     float weight = d ? d->move_mult : 1;
     // Even the heaviest item leaves an escape route. Stams still removes
     // the sprint penalty entirely. Walking and aiming keep the full weight.
-    if (sprint && !g_player.ads)
+    if (sprint && !g_player.ads && g_player.stance==STANDING)
     {
         float speed = player_sprint_speed();
         return perk_owned(PK_STAMS) ? speed : fmaxf(MIN_SPRINT_SPEED,speed*weight);
     }
-    return walk_speed() * weight * (g_player.ads ? .6f : 1);
+    float pace=g_player.stance==PRONE ? .24f : g_player.stance==CROUCHED ? .56f : 1;
+    return walk_speed() * weight * pace * (g_player.ads ? .6f : 1);
 }
 
 // Second Wind: when the player would go down, they collapse for a while
@@ -442,7 +520,8 @@ float weapon_spread(const WeaponSlot *s)
 {
     const WeaponDef *d = weapons_get(s->def);
     if (!d) return 0.01f;
-    float sp = d->spread * (g_player.ads ? d->ads_spread_mult : 1.0f);
+    float sp = (d->spread+s->bloom*DEG2RAD) * (g_player.ads ? d->ads_spread_mult : 1.0f);
+    sp*=g_player.stance==PRONE ? .52f : g_player.stance==CROUCHED ? .76f : 1;
     if (PK_HAWKEYE >= 0 && perk_owned_double(PK_HAWKEYE))
         sp *= g_tun.hawkeye_spread[1];
     else if (PK_HAWKEYE >= 0 && perk_owned(PK_HAWKEYE))
@@ -490,6 +569,38 @@ static Vector3 muzzle_world_pos(bool left)
     return p;
 }
 
+// Apply the impulse once per round, after all pellets have left the muzzle.
+// Angular displacement is independent of mouse look, so players can counter it.
+static void kick_weapon(WeaponSlot *s,const WeaponDef *def)
+{
+    Handling k=def->kick;
+    float factor=g_player.stance==PRONE ? .42f : g_player.stance==CROUCHED ? .70f : 1;
+    if (g_player.ads) factor*=.8f;
+    g_player.kick.x=clampf(g_player.kick.x+frand_range(-k.side,k.side)*factor,-5,5);
+    float headroom=fmaxf(0,(CAMERA_MAX_PITCH-g_player.pitch)*RAD2DEG);
+    g_player.kick.y=fminf(fminf(13,headroom),g_player.kick.y+k.up*factor);
+    s->bloom=fminf(k.limit,s->bloom+k.growth);
+    // Keep an automatic burst together and let a single tap settle promptly.
+    s->settle=clampf(s->cooldown,.105f,.16f);
+    g_player.kick_delay=s->settle;
+    g_player.kick_recovery=k.recovery;
+    aim_camera();
+}
+
+static void recover_aim(float dt)
+{
+    g_player.kick_delay=fmaxf(0,g_player.kick_delay-dt);
+    if (!g_player.kick_delay)
+        g_player.kick=Vector2MoveTowards(g_player.kick,Vector2Zero(),dt*g_player.kick_recovery);
+    for (int i=0;i<g_player.slot_count;i++)
+    {
+        WeaponSlot *s=&g_player.slots[i];
+        const WeaponDef *d=weapons_get(s->def);
+        s->settle=fmaxf(0,s->settle-dt);
+        if (d && !s->settle) s->bloom=fmaxf(0,s->bloom-dt*d->kick.recovery);
+    }
+}
+
 void player_fire_current(void)
 {
     WeaponSlot *s = &g_player.slots[g_player.cur_slot];
@@ -514,7 +625,7 @@ void player_fire_current(void)
 
     // direction with spread
     Vector3 dir = Vector3Normalize(Vector3Subtract(g_camera.target, g_camera.position));
-    float spread = weapon_spread(s);
+    float spread = tanf(weapon_spread(s));
 
     // Greedy Devil (Hexforge): every shot earns points, hit or not
     if (s->upgraded && s->variant == HEXVAR_GREED)
@@ -527,8 +638,9 @@ void player_fire_current(void)
         {
             Vector3 r = Vector3Normalize(Vector3CrossProduct(d, (Vector3){ 0, 1, 0 }));
             Vector3 u = Vector3CrossProduct(r, d);
-            d = Vector3Add(d, Vector3Scale(r, frand_range(-spread, spread)));
-            d = Vector3Add(d, Vector3Scale(u, frand_range(-spread, spread)));
+            float a=frand_range(0,2*PI), radius=spread*sqrtf(frand_range(0,1));
+            d = Vector3Add(d, Vector3Scale(r, radius*cosf(a)));
+            d = Vector3Add(d, Vector3Scale(u, radius*sinf(a)));
             d = Vector3Normalize(d);
         }
         Ray ray = { g_camera.position, d };
@@ -591,6 +703,7 @@ void player_fire_current(void)
         }
         particles_spawn_tracer(muzzle, end);
     }
+    kick_weapon(s,def);
 }
 
 void player_knife(void)
@@ -725,7 +838,7 @@ const char *player_interact_prompt(void)
         if (st->offer_t > 0)
         {
             const WeaponDef *def = weapons_get(st->offer_weapon);
-            snprintf(prompt, sizeof(prompt), "[F] Take %s", def ? def->name : "?");
+            snprintf(prompt, sizeof(prompt), "[%s] Take %s", binding_label(ACT_USE), def ? def->name : "?");
             return prompt;
         }
     }
@@ -736,7 +849,7 @@ const char *player_interact_prompt(void)
         Vector3 bp = ride_board_pos();
         if (Vector3Distance(bp,g_player.pos)<=2.65f && fabsf(bp.y-g_player.pos.y)<=1.1f)
         {
-            snprintf(prompt, sizeof(prompt), "[F] Board for %s", ride_destination());
+            snprintf(prompt, sizeof(prompt), "[%s] Board for %s", binding_label(ACT_USE), ride_destination());
             return prompt;
         }
     }
@@ -745,7 +858,7 @@ const char *player_interact_prompt(void)
     int dr = nearest_door(2.8f);
     if (dr >= 0)
     {
-        snprintf(prompt, sizeof(prompt), "[F] Open Door  [%d]", g.map.doors[dr].cost);
+        snprintf(prompt, sizeof(prompt), "[%s] Open Door  [%d]", binding_label(ACT_USE), g.map.doors[dr].cost);
         return prompt;
     }
 
@@ -756,7 +869,7 @@ const char *player_interact_prompt(void)
         const PerkDef *pd = perks_get(g.map.perks[pk].type);
         if (pd)
         {
-            snprintf(prompt, sizeof(prompt), "[F] %s %s  [%d]",
+            snprintf(prompt, sizeof(prompt), "[%s] %s %s  [%d]", binding_label(ACT_USE),
                      perk_owned(g.map.perks[pk].type) ? "Upgrade" : "Buy",
                      pd->name, perk_price_now(&g.map.perks[pk]));
             return prompt;
@@ -773,7 +886,7 @@ const char *player_interact_prompt(void)
             char nbuf[80];
             const WeaponDef *d = weapons_get(s->def);
             const char *verb = !s->upgraded ? "Hexforge" : "Reforge";
-            snprintf(prompt, sizeof(prompt), "[F] %s %s  [%d]",
+            snprintf(prompt, sizeof(prompt), "[%s] %s %s  [%d]", binding_label(ACT_USE),
                      verb, d ? d->name : "?", g_tun.hexforge_cost);
             (void)nbuf;
             return prompt;
@@ -787,7 +900,7 @@ const char *player_interact_prompt(void)
         WallBuy *w = &g.map.wallbuys[wb];
         if (w->weapon == WALLBUY_GRENADES)
         {
-            snprintf(prompt, sizeof(prompt), "[F] Buy Grenades x%d  [%d]",
+            snprintf(prompt, sizeof(prompt), "[%s] Buy Grenades x%d  [%d]", binding_label(ACT_USE),
                      GRENADE_MAX, w->price > 0 ? w->price : GRENADE_COST);
             return prompt;
         }
@@ -795,23 +908,23 @@ const char *player_interact_prompt(void)
         int price = (w->price > 0) ? w->price : def->price;
         bool owned = (g_player.slots[0].def == w->weapon || g_player.slots[1].def == w->weapon);
         if (owned)
-            snprintf(prompt, sizeof(prompt), "[F] Ammo %s  [%d]", def->name, price / 2);
+            snprintf(prompt, sizeof(prompt), "[%s] Ammo %s  [%d]", binding_label(ACT_USE), def->name, price / 2);
         else
-            snprintf(prompt, sizeof(prompt), "[F] Buy %s  [%d]", def->name, price);
+            snprintf(prompt, sizeof(prompt), "[%s] Buy %s  [%d]", binding_label(ACT_USE), def->name, price);
         return prompt;
     }
 
     // 6) mystery box roll
     if (mb >= 0 && g_mbox[mb].roll_t <= 0 && g_mbox[mb].lid_angle<=0)
     {
-        snprintf(prompt, sizeof(prompt), "[F] Open Mystery Box  [%d]", box_cost_now());
+        snprintf(prompt, sizeof(prompt), "[%s] Open Mystery Box  [%d]", binding_label(ACT_USE), box_cost_now());
         return prompt;
     }
 
     // 7) barrier repair
     int br = nearest_barrier(2.6f);
     if (br >= 0)
-        return "[F] Rebuild barrier";
+        return TextFormat("[%s] Rebuild barrier",binding_label(ACT_USE));
 
     return "";
 }
@@ -1056,13 +1169,22 @@ void player_update(float dt, bool input_enabled)
         player_update_camera(dt);
         if (g_player.collapsed)
         {
-            float sink = fminf(1, g_player.collapse_t * 2);
+            float sink = fminf((player_eye()-.15f)/.84f, fminf(1, g_player.collapse_t * 2));
             g_camera.position.y -= .84f*sink;
             g_camera.target.y -= .84f*sink;
             return;
         }
     }
 
+    recover_aim(dt);
+    g_player.blocked_t=fmaxf(0,g_player.blocked_t-dt);
+    if (input_enabled && !g.autotest)
+    {
+        update_stance();
+        if (!g_settings.toggle_aim) g_player.aim_latched=false;
+        else if (game_pressed(ACT_AIM) && !g_player.drink_t) g_player.aim_latched=!g_player.aim_latched;
+        g_player.ads=(g_settings.toggle_aim ? g_player.aim_latched : controls.aim) && !g_player.drink_t;
+    }
     // ---- look ----
     // Convention: forward = (-cos(yaw)cos(pitch), sin(pitch), -sin(yaw)cos(pitch)),
     // so INCREASING yaw turns the view to the right -> mouse right adds to yaw.
@@ -1070,7 +1192,7 @@ void player_update(float dt, bool input_enabled)
     if (input_enabled && !g.autotest)
     {
         Vector2 md = controls.look;
-        float sens = 0.0022f * g_settings.sensitivity;
+        float sens = 0.0022f * (g_player.ads ? g_settings.aim_sensitivity : g_settings.sensitivity);
         g_player.yaw   += md.x * sens;
         g_player.pitch -= md.y * sens * (g_settings.invert_y ? -1.0f : 1.0f);
         g_player.pitch = clampf(g_player.pitch, CAMERA_MIN_PITCH, CAMERA_MAX_PITCH);
@@ -1083,7 +1205,6 @@ void player_update(float dt, bool input_enabled)
     }
     g_player.recoil = lerpf(g_player.recoil, 0, clampf(dt * 6.0f, 0, 1));
 
-    if (input_enabled && !g.autotest) g_player.ads=controls.aim && !g_player.drink_t;
     // ---- move ----
     if (g_player.riding) g_player.vel = (Vector3){0};
     else if (g.autotest && !g.pathtest)
@@ -1165,8 +1286,8 @@ void player_update(float dt, bool input_enabled)
     if (input_enabled && !g.autotest && !g_player.drink_t)
     {
         for (int i=0;i<g_player.slot_count;i++)
-            if (game_pressed(KEY_ONE+i)) player_switch_slot(i);
-        if (game_pressed(KEY_Q))
+            if (game_pressed(ACT_SLOT1+i)) player_switch_slot(i);
+        if (game_pressed(ACT_CYCLE))
             for (int i=1;i<g_player.slot_count;i++)
             {
                 int next=(g_player.cur_slot+i)%g_player.slot_count;
@@ -1183,7 +1304,9 @@ void player_update(float dt, bool input_enabled)
         reload_update(s,dt);
     }
 
-    if (!input_enabled || g_player.drink_t>0) { player_update_camera(dt); return; }
+    // Shoot from the current tick's eye position and recovered sight line.
+    player_update_camera(dt);
+    if (!input_enabled || g_player.drink_t>0) return;
 
     // ---- actions ----
     if (g.autotest && !g.pathtest)
@@ -1208,11 +1331,8 @@ void player_update(float dt, bool input_enabled)
             if (g_player.slots[g_player.cur_slot].ammo == 0)
                 player_reload_current();
         }
-        player_update_camera(dt);
         return;
     }
-
-
 
     const WeaponDef *def = weapons_get(g_player.slots[g_player.cur_slot].def);
     if (def)
@@ -1229,12 +1349,10 @@ void player_update(float dt, bool input_enabled)
         }
     }
 
-    if (game_pressed(KEY_R)) player_reload_current();
-    if (game_pressed(KEY_V) || game_pressed(KEY_F3)) player_knife();
-    if (game_pressed(KEY_F) || game_pressed(KEY_E)) player_try_interact();
-    if (game_pressed(KEY_G)) player_throw_grenade();
-
-    player_update_camera(dt);
+    if (game_pressed(ACT_RELOAD)) player_reload_current();
+    if (game_pressed(ACT_KNIFE) || game_pressed(ACT_KNIFE_ALT)) player_knife();
+    if (game_pressed(ACT_USE) || game_pressed(ACT_USE_ALT)) player_try_interact();
+    if (game_pressed(ACT_GRENADE)) player_throw_grenade();
 }
 
 // ---------------------------------------------------------------------------

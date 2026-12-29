@@ -158,9 +158,20 @@ const char *survivor_name(int index);
 const char *survivor_role(int index);
 const char *survivor_id(int index);
 
+typedef enum {
+    ACT_FORWARD, ACT_BACK, ACT_LEFT, ACT_RIGHT, ACT_SPRINT, ACT_JUMP, ACT_CROUCH, ACT_PRONE,
+    ACT_FIRE, ACT_AIM, ACT_RELOAD, ACT_KNIFE, ACT_KNIFE_ALT, ACT_GRENADE, ACT_USE, ACT_USE_ALT,
+    ACT_CYCLE, ACT_SLOT1, ACT_SLOT2, ACT_SLOT3, ACT_SLOT4, ACT_LIGHT, ACT_SHAKE, ACT_PAUSE,
+    ACTION_COUNT
+} Action;
+
+typedef enum { STANDING, CROUCHED, PRONE } Stance;
+
 typedef struct Settings {
     int   survivor;
-    float sensitivity;      // 0.5 .. 4.0
+    float sensitivity, aim_sensitivity;
+    int binding[ACTION_COUNT];
+    bool toggle_crouch, toggle_prone, toggle_aim;
     float fov;              // 60 .. 100
     bool  invert_y;
     float volume_master;    // 0..1
@@ -171,9 +182,20 @@ typedef struct Settings {
     bool  show_fps;
     int   bodies;           // 0 none .. 6 Your High (persistent corpses)
     int   difficulty;       // enum Difficulty
-    int   key_shake;        // flashlight-shake key (rebindable)
     bool  snow;             // light snowfall on snow maps
 } Settings;
+
+#define MOUSE_BIND 512
+void controls_defaults(Settings *s);
+bool controls_read(Settings *s,const char *key,const char *value);
+void controls_write(const Settings *s,FILE *f);
+const char *action_label(Action action);
+const char *binding_label(Action action);
+bool binding_pressed(Action action);
+bool binding_down(Action action);
+void control_menu_open(void);
+bool control_menu_update(void);
+void control_menu_draw(void);
 
 enum WindowMode { WINDOWED, BORDERLESS, FULLSCREEN };
 typedef enum DisplayOption {
@@ -208,6 +230,10 @@ typedef enum {
     WCLASS_COUNT
 } WeaponClass;
 
+typedef struct Handling {
+    float up, side, growth, limit, recovery; // degrees, recovery in degrees/sec
+} Handling;
+
 typedef struct WeaponDef {
     char  id[MAX_NAME];
     char  name[48];
@@ -221,7 +247,8 @@ typedef struct WeaponDef {
     float reload_time;      // seconds
     float spread;           // base cone radians
     float ads_spread_mult;  // spread multiplier while aiming
-    float recoil;           // camera kick degrees
+    float recoil;           // legacy model animation strength
+    Handling kick;
     float ads_zoom;         // fov while aiming (0 = no ads zoom)
     int   pellets;          // bullets per shot (shotguns)
     int   penetrate;        // zombies a bullet can pass through (1 = one body)
@@ -256,6 +283,7 @@ typedef struct WeaponSlot {
     int   ammo;             // in magazine
     int   reserve;          // spare
     float cooldown;         // time until next shot
+    float bloom, settle;    // accumulated extra cone angle, seconds before recovery
     float reload_duration;
     float reload_t;         // >0 while reloading
     float switch_t;         // raise/lower animation timer
@@ -353,7 +381,6 @@ int   hardflash_shakes(void);
 float hard_darkness(void);          // night overlay strength
 bool hardflash_on(void);
 void hardflash_toggle(void);
-KeyboardKey hardflash_key(void);
 bool scene_target_begin(void);
 void scene_target_end(void);
 void scene_target_free(void);
@@ -697,6 +724,9 @@ void nav_debug_cell(float x, float z);                 // --navcell (levels+dist
 #define MAX_WEAPON_SLOTS     4
 
 typedef struct Player {
+    Stance stance;
+    bool aim_latched;
+    float blocked_t;
     Vector3 pos;           // feet position
     Vector3 vel;
     float   yaw, pitch;    // radians
@@ -717,7 +747,9 @@ typedef struct Player {
     float   step_distance;
     int     footstep;
     float   bob_t;
-    float   recoil;        // decaying camera kick
+    float   recoil;        // viewmodel pushback
+    Vector2 kick;          // horizontal and vertical aim deflection in degrees
+    float   kick_recovery, kick_delay;
     float   drink_t;
     int     drink_type, drink_machine;
     float   knife_t;
@@ -767,6 +799,10 @@ bool player_is_down(void);
 int  points_per_hit(void);            // Point Crater aware
 int  points_per_kill(void);
 float player_move_speed(bool sprint);
+float player_height(void);
+float player_radius(void);
+float player_eye(void);
+bool player_set_stance(Stance stance);
 float player_sprint_speed(void);     // Stams aware (walk * mult, or Stams value)
 void player_secondwind_update(float dt);  // collapse countdown + revive
 
@@ -913,10 +949,12 @@ void firesale_update(float dt);
 typedef enum {
     GS_SPLASH = 0,
     GS_MENU,
+    GS_QUIT,
     GS_MAPSELECT,
     GS_SURVIVOR,
     GS_DIFFICULTY,      // Snow Drop: Normal / Hard before a run
     GS_SETTINGS,
+    GS_CONTROLS,
     GS_EXTRAS,
     GS_PLAYING,
     GS_PAUSED,
@@ -967,6 +1005,7 @@ extern Settings g_settings;
 extern Camera3D g_camera;
 
 int ui_settings_test(void);
+bool regression_handling(void);
 bool ui_pause_test(void);
 void ui_update(void);
 void ui_survivors(int index);
@@ -995,15 +1034,14 @@ void ui_point_popup(Vector3 world_pos, int amount);
 // game flow helpers (main.c)
 void game_start_map(const char *file);
 void game_end_to_menu(void);
-#define INPUT_KEYS 512
 typedef struct GameInput {
-    bool pressed[INPUT_KEYS];
-    bool sprint, aim, fire, clicked;
+    bool pressed[ACTION_COUNT];
+    bool sprint, aim, fire, clicked, crouch, prone;
     float forward, strafe;
     Vector2 look;
 } GameInput;
 extern GameInput controls;
-bool game_pressed(int key);
+bool game_pressed(Action action);
 void simulation_reset(void);
 void simulation_sample(void);
 void simulation_advance(double dt);

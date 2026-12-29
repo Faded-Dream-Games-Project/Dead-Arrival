@@ -487,3 +487,57 @@ int regression_night(void)
     printf("NIGHT RESULT: %s (%d failures)\n",failures ? "FAIL" : "PASS",failures);
     return failures ? 1 : 0;
 }
+
+// Last scenario of --rulestest. Use the same clear platform for every gun.
+bool regression_handling(void)
+{
+    game_start_map("frozen_railroad.map");
+    if (!g.map_loaded || g.map.box_count>=MAX_MAP_BOXES) return false;
+    g.pathtest=true;
+    Vector3 feet={0,0,40};
+    player_reset(feet,90);
+    g_player.on_ground=true;
+    int index=g.map.box_count++;
+    MapBox *block=&g.map.boxes[index];
+    *block=(MapBox){.pos={.68f,0,40},.size={.1f,2,2}};
+    bool clear=!player_set_stance(PRONE);
+    block->pos.x=2;
+    clear=clear && player_set_stance(PRONE);
+    *block=(MapBox){.pos={0,.7f,40},.size={3,.2f,3}};
+    clear=clear && !player_set_stance(STANDING) && !player_set_stance(CROUCHED);
+    block->pos.y=1.3f;
+    clear=clear && player_set_stance(CROUCHED) && !player_set_stance(STANDING);
+    g.map.box_count=index;
+    if (!clear || !player_set_stance(STANDING)) return false;
+
+    for (int i=0;weapons_get(i);i++)
+    {
+        float last_spread=10,last_kick=100;
+        for (int stance=STANDING;stance<=PRONE;stance++)
+        {
+            player_reset(feet,90);
+            g_player.on_ground=true;
+            if (!player_set_stance(stance)) return false;
+            int slot=player_give_weapon(i,false);
+            if (slot<0) return false;
+            WeaponSlot *w=&g_player.slots[slot];
+            w->cooldown=w->switch_t=0;
+            player_update(1.f/120,false);
+            float base=weapon_spread(w);
+            float y=g_camera.target.y;
+            player_fire_current();
+            if (base>=last_spread || weapon_spread(w)<=base || g_camera.target.y<=y ||
+                g_player.kick.y>=last_kick || g_player.kick.y<=0) return false;
+            last_spread=base;
+            last_kick=g_player.kick.y;
+            float first=w->bloom;
+            w->cooldown=0;
+            w->ammo=1;
+            player_fire_current();
+            if (w->bloom<=first || w->bloom>weapons_get(i)->kick.limit) return false;
+            for (int tick=0;tick<360;tick++) player_update(1.f/120,false);
+            if (Vector2Length(g_player.kick)>.001f || w->bloom>.001f) return false;
+        }
+    }
+    return true;
+}

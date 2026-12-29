@@ -196,7 +196,7 @@ float ui_scale_for(int width,int height,int size)
 float ui_scale(void)
 {
     bool game=g.state==GS_PLAYING || g.state==GS_PAUSED ||
-              g.state==GS_DEAD || g.state==GS_SETTINGS;
+              g.state==GS_DEAD || g.state==GS_SETTINGS || g.state==GS_CONTROLS;
     return ui_scale_for(GetScreenWidth(),GetScreenHeight(),
                         game ? g_settings.interface_size : UI_CLASSIC);
 }
