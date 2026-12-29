@@ -7,7 +7,10 @@ import sys
 
 root=Path(__file__).resolve().parents[2]
 game=root/'build/dead_arrival'
-folder=root/'build/weapon-review'
+folder=root/'build/gun-gallery'
+if folder.exists() and not sys.argv[1:]:
+    from datetime import datetime
+    folder=folder.with_name(folder.name+'-'+datetime.now().strftime('%Y%m%d-%H%M%S'))
 folder.mkdir(exist_ok=True)
 rows=re.findall(r'\[weapon\.(\w+)\]\s*name\s*=\s*([^\n]+)',(root/'assets/weapons.cfg').read_text())
 items=[]
@@ -77,3 +80,5 @@ if(e.key==='ArrowLeft')navigate(-1);if(e.key==='ArrowRight')navigate(1)};
 show();
 </script></html>"""
 (folder/'index.html').write_text(page.replace('ITEMS',json.dumps(items).replace('</','<\\/')))
+
+print(folder/'index.html')

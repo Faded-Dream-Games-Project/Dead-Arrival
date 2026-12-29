@@ -37,13 +37,13 @@ The command replaces both GLBs. To preview the files elsewhere, append `-- /path
 
 Open `North_Junction.blend` in Blender 4.3. The Warden, gloves and equipment are separate vertex-coloured meshes in named collections. The two leg meshes and coat hem start hidden to avoid overlapping the survivor. Solid view with the **Attribute** colour setting shows the palette. The full body is a static mesh for the gallery and results camera. During play, the game moves the separate gloves and legs in `src/crew.c`.
 
-The following command regenerates the scene and all 32 GLBs from the art script. Save manual edits under another filename first. The script replaces `art/North_Junction.blend` and the generated files in `assets/models/crew/`.
+The following command regenerates the original display scene and Warden meshes. The current weapon set is built separately below. Save manual edits under another filename first. The script replaces `art/North_Junction.blend` and the generated files in `assets/models/crew/`.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/build_crew.py
 ```
 
-The four additional survivors and Twin 1911s use the same mesh helpers. Rebuild their 25 GLBs separately with Blender 4.3.
+The four additional survivors use the same mesh helpers. Rebuild their 24 GLBs separately with Blender 4.3.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/build_survivors.py
@@ -88,4 +88,31 @@ To rebuild the generated assets from the repository root, use Blender and Node w
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/build_drops.py
 node tools/build_badges.mjs
+```
+
+## Weapon models and first-person hands
+
+The game uses the individual GLBs in `assets/models/crew/` for the inventory, mystery box and foreground camera. Import a GLB in Blender to inspect the named moving parts. The original North Junction display wall still shows the historical props.
+
+From the project root, use Blender 4.3 to generate a single weapon, a list of IDs, or the inventory. The exporter writes the corresponding GLBs and updates `rigs.cfg`. Its Blender pass uses a short-range ray cast for seam shading. Running the Python scripts without Blender produces a quick preview without that bake.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/armory/guns.py -- double_barrel
+blender -b --factory-startup --python-exit-code 1 -P tools/armory/guns.py -- all
+blender -b --factory-startup --python-exit-code 1 -P tools/armory/hands.py
+```
+
+Keep the first five mesh groups in frame, feed, action, trigger and barrel order. Extra groups hold mechanism-specific parts. Artist coordinates run laterally, vertically and forward. The exporter converts them to game coordinates and records grip, sight, action and pivot locations in the rig table. The first UV channel stores baked occlusion and material index. Noise and grain follow the surface in object space. The opaque colour attribute uses alpha 254 to select the weapon shader path.
+
+The front sight's upper edge and rear notch share the same height. At full aim the renderer places that line on the camera ray. Weapon spread still applies around it. Twin 1911s use the right sight. The animation clock in `src/reload.c` drives both the hand poses in `src/crew.c` and the transfer from reserve to loaded ammo. Upgraded double-barrel bonus ammo transfers with the second shell.
+
+### Inspection
+
+Use a built game from the project root. The optional fourth command needs Python 3 and FFmpeg with libx264. It prints a local HTML gallery path. Open it in a browser and use the arrow keys to step between guns. Each clip shows the ammo counter at normal reload speed. To review a nonempty reload directly, pass the amount still loaded as the last argument to the game.
+
+```sh
+./build/dead_arrival --armory double_barrel build/both.png
+./build/dead_arrival --armory double_barrel build/one.png 1
+./build/dead_arrival --armory catalog build/catalog.png
+python3 tools/armory/review.py
 ```

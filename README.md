@@ -36,7 +36,7 @@ The original Warden remains available without pickup lines. See the
 [recordings and captions](docs/SURVIVORS.md) or [play a short reel](docs/survivors.mp3).
 
 The mystery box can now offer **Twin 1911s**. They alternate shots, take one slot
-and share a 16-round ammo counter. One reload changes both magazines.
+and share a 16-round ammo counter. The right and left magazines seat separately during a full reload.
 
 ## Zombie damage and wave progression
 
@@ -130,6 +130,8 @@ Stand at the opening in either platform railing. Check the destination on the co
 Each of the four maps has all ten soda machines. The glove collects a can and lifts it to drink while you keep moving. The long mystery chest opens on a hinge and finishes its last paid offer before relocating.
 
 Open **Model Gallery** from the main menu to inspect all five survivors and 27 equipment models. Use A/D, the arrow buttons or the mouse wheel to browse. Drag to turn a model and press Space to resume automatic rotation. Escape goes back.
+
+See [all 27 weapons and their reloads](docs/screenshots/weapon-review.png) or follow the [weapon inspection and art workflow](art/README.md#weapon-models-and-first-person-hands). The optional inspection gallery uses the game renderer to make a side profile, hip view, sight picture and six reload frames for every gun. Clips include both the single-shell and two-shell double-barrel sequences.
 
 In Hard mode the world outside the flashlight beam is completely black. The light follows your view. Its range and brightness depend on the surface in front of you and the remaining charge. Switch it off with **L** to save charge. Tap **T** to recharge it and turn it back on.
 
@@ -307,7 +309,8 @@ tools/
   gen_assets.py checks assets and generates the sound bank
   bake_winter.py generates 48 game textures in Blender
   build_crew.py builds the Warden and the original equipment gallery
-  build_survivors.py builds the four voiced survivors and Twin 1911s
+  build_survivors.py builds the four voiced survivors
+  armory/       builds weapon meshes, gloves and the local reload gallery
   build_drops.py exports the three Blender pickup models
   build_badges.mjs draws the bottle caps for machines and the HUD
   foley.py     mixes the CC0 sounds using SoX and FFmpeg

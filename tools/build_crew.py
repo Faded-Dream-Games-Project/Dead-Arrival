@@ -581,7 +581,10 @@ def prop(data,index):
     loose=loose_art(data,index,lit)
     # Both meshes share one local frame in the GLB. Keep the assembly
     # parented when moving it onto the Blender display wall.
-    export(obj,name,loose)
+    # Keep the original display wall inside North Junction. Current inventory
+    # GLBs are authored independently with an explicit joint order.
+    if not (DEST/'rigs.cfg').exists():
+        export(obj,name,loose)
     loose.parent=obj
     obj.location=(1.34+.61*(index%7),2.34-(index//7)*1.5,1.02)
     obj.rotation_euler.x=.25
