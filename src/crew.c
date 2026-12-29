@@ -760,6 +760,8 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         if (s->reload_t>0) open=empty ? ramp(.79f,.89f,t)-ramp(.895f,.992f,t) : 0;
         action=MatrixTranslate(0,0,r->travel*open);
         joint(model,EXTRA,action,root);
+        float cock=s->reload_t>0 ? ramp(.79f,.89f,t) : ramp(.14f,.46f,motion);
+        joint(model,EXTRA+1,hinge((Vector3){0,-.013f,.04f},MatrixRotateX(-.56f*cock)),root);
     }
     if (auto5)
     {

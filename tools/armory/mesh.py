@@ -180,7 +180,9 @@ def stock(points,c=walnut):
         barrel(f-8,f-6,2.7,steel,y+h*dy)
     pin(f+26,y-3,w/2,3)
 
-def sight(back,front,top,base,foot,style='blade',color=amber):
+def sight(back,front,top,base,foot,style='blade',color=amber,rear_part=None):
+    mount=next(key for key,faces in groups.items() if current is faces)
+    if rear_part: part(rear_part)
     # Both the front aiming edge and centre of the rear notch lie at (0,top).
     peep=style in ('peep','hood','optic')
     box(0,(base+top-6)/2,back,26,top-6-base,21,blue,1.8)
@@ -192,6 +194,7 @@ def sight(back,front,top,base,foot,style='blade',color=amber):
             box(s*9,top-2,back,8,11,12,iron)
             barrel(back-6,back-6.8,1.55,bone,top-1,s*8)
         box(0,top-7,back,26,4,13,iron)
+    part(mount)
     box(0,(top+foot-7)/2,front,13,top-7-foot,16,blue)
     box(0,top-5,front,4.6,10,6,iron,.45)
     box(0,top-1.6,front-3.1,3.4,3.2,1,color,.2)
@@ -201,14 +204,17 @@ def sight(back,front,top,base,foot,style='blade',color=amber):
             panel(x*12,3,[(back-8,top-12),(back-8,top+3),(back-4,top+8),
                          (back+5,top+8),(back+11,top-12)],blue)
         pin(back,top-9,14,2.4)
+    if rear_part: part(rear_part)
     if style=='blade':
         for s in sides:
             for i in range(3): line(s*11,[(back-6,top-5+i*2),(back+4,top-5+i*2)],.45,black)
     if style=='peep':
+        box(0,top-12,front,25,5,14,iron)
         for s in sides: box(s*10,top-2,front,2.8,22,12,iron)
     if style=='optic':
-        for s in sides: box(s*10,top,front,10,1.7,2,color)
+        for s in sides: box(s*8,top-1,front,13,1.7,2,color)
     for i in range(4): box(0,top-9,back+10+i*2,15,2,1,steel)
+    part(mount)
 def marking(x,y,f,digits,size=4,c=steel):
     """Stamped inventory digits on a flat side surface."""
     segments=[(0,1),(1,3),(3,5),(5,4),(4,2),(2,0),(2,3)]
