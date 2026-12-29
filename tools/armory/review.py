@@ -7,7 +7,7 @@ import sys
 
 root=Path(__file__).resolve().parents[2]
 game=root/'build/dead_arrival'
-folder=root/'build/armory'
+folder=root/'build/weapon-review'
 folder.mkdir(exist_ok=True)
 rows=re.findall(r'\[weapon\.(\w+)\]\s*name\s*=\s*([^\n]+)',(root/'assets/weapons.cfg').read_text())
 items=[]
@@ -32,6 +32,7 @@ for name,title,count in items:
                stdin=game_frames.stdout,check=True)
         if game_frames.wait(): raise RuntimeError('Render failed for '+name)
 
+sp.run([str(game),'--armory','catalog',str(folder/'overview.png')],cwd=root,stdout=sp.PIPE,check=True)
 page="""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dead Arrival • Weapon review</title>
@@ -52,7 +53,7 @@ small{font-variant-numeric:tabular-nums;color:#ffb065}a{display:inline-block;mar
 <select id="pick"></select><button id="next" aria-label="Next">→</button></header>
 <main><section><div><small id="counter"></small><h1></h1>
 <p>In-engine inspection • Side, hip and sights<br>Six reload frames show loaded rounds and reserve.</p>
-<a id="full">Open full-size sheet</a> <a id="clip">Open reload clip</a></div>
+<a id="full">Open full-size sheet</a> <a id="clip">Open reload clip</a> <a href="overview.png">All guns</a></div>
 <video muted controls playsinline loop autoplay></video></section>
 <a id="sheet"><img alt="Nine weapon inspection frames"></a></main>
 <script>

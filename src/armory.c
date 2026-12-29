@@ -83,6 +83,57 @@ static int capture_motion(int index,WeaponSlot *s,int loaded,RenderTexture frame
     return s->ammo==d->mag && !s->reload_t ? 0 : 1;
 }
 
+// One compact side-by-side review of the profile and a reload beat for
+// each weapon. Uses the same 3D draw path as the detail sheets.
+static bool capture_catalog(const char *path)
+{
+    const int w=284,h=160,pad=10,head=32,columns=3;
+    int count=crew_count();
+    int width=columns*(2*w+pad)+pad;
+    int height=pad+(count+columns-1)/columns*(h+pad+head);
+    Color base={9,17,23,255};
+    Image page=GenImageColor(width,height,base);
+    RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
+    for (int i=0;i<count;i++)
+    {
+        const WeaponDef *d=weapons_get(i);
+        int x=pad+(i%columns)*(w*2+pad),y=pad+(i/columns)*(h+head+pad);
+        ImageDrawText(&page,TextFormat("%02d",i+1),x+6,y+5,20,ORANGE);
+        ImageDrawText(&page,d->name,x+48,y+5,20,RAYWHITE);
+        player_reset(Vector3Zero(),0);
+        WeaponSlot *s=&g_player.slots[player_give_weapon(i,false)];
+        s->switch_t=s->cooldown=0;
+        s->ammo=0;
+        s->reserve=d->mag;
+        player_reload_current();
+        float t=d->cls==WCLASS_PISTOL ? .57f : .612f;
+        if (!strcmp(d->id,"python")) t=.69f;
+        if (!strcmp(d->id,"double_barrel")) t=.329f;
+        if (!strcmp(d->id,"garand")) t=.544f;
+        if (!strcmp(d->id,"m1919")) t=.671f;
+        if (!strcmp(d->id,"trench_gun")) t=.488f;
+        if (d->dual) t=.156f;
+        reload_update(s,s->reload_duration*t);
+        for (int pose=0;pose<2;pose++)
+        {
+            BeginTextureMode(frame);
+            stage(true);
+            if (pose) crew_hands(i,0);
+            else crew_profile(i);
+            EndTextureMode();
+            Image shot=LoadImageFromTexture(frame.texture);
+            ImageFlipVertical(&shot);
+            ImageResize(&shot,w,h);
+            ImageDrawImage(&page,shot,x+w*pose,y+head,WHITE);
+            UnloadImage(shot);
+        }
+    }
+    bool ok=ExportImage(page,path);
+    UnloadImage(page);
+    UnloadRenderTexture(frame);
+    return ok;
+}
+
 int armory_capture(const char *id,const char *path,int loaded)
 {
     bool movie=!strcmp(path,"-");
@@ -93,13 +144,22 @@ int armory_capture(const char *id,const char *path,int loaded)
     perks_load(ASSETS_DIR "/perks.cfg");
     weapons_load(ASSETS_DIR "/weapons.cfg");
     int i=weapons_find(id);
-    if (i<0) return 2;
+    bool catalog=!strcmp(id,"catalog");
+    if (i<0 && !catalog) return 2;
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     InitWindow(WIDTH,HEIGHT,"Dead Arrival / armory");
     crew_load();
     player_reset(Vector3Zero(),0);
     g_camera=(Camera3D){{0,1,0},{0,1,-1},{0,1,0},75,CAMERA_PERSPECTIVE};
     const WeaponDef *d=weapons_get(i);
+    if (catalog)
+    {
+        bool ok=crew_ready() && capture_catalog(path);
+        crew_unload();
+        CloseWindow();
+        printf("ARMORY catalog %s\n",ok?"PASS":"FAIL");
+        return ok ? 0 : 1;
+    }
     WeaponSlot *s=&g_player.slots[player_give_weapon(i,false)];
     s->switch_t=s->cooldown=0;
     bool ok=crew_ready() && check_insertions(s,d->mag);
