@@ -604,6 +604,48 @@ def bar():
         box(31*x,-51,361,22,10,42,blue)
     export('bar','bolt',53,(0,-21,296),107,(0,-149,135),(-47,0,122),.96)
 
+def fg42():
+    stock([(-272,-53,44,114,10),(-247,-50,49,113,12),(-191,-17,47,83,12),(-78,-8,44,63,12)],walnut)
+    band(-101,-10,49,70,iron,22)
+    grip(-13,-53,-131,34,iron,walnut,-30,False)
+    guard(18,-29,63,blue)
+    box(0,-6,39,45,58,272,iron,8)
+    barrel(-101,186,20,blue,14)
+    box(-34,4,99,36,41,96,blue)
+    box(-55,4,102,12,45,99,iron)
+    pin(-23,33,12,4,steel)
+    for i in [180,380]: pin(i,-17,24,3)
+    band(552,8,34,41,iron,14)
+    for x in sides:
+        for i in range(3): box(22*x,-13+i*11,-38,4,5,85,blue)
+    pin(23,-17,24,4)
+    part('feed')
+    box(-155,5,100,203,32,84,iron,3)
+    for y in [-12,22]:
+        for f in [75,96,117]: box(-148,y,f,172,3,7,blue,1)
+    box(-253,5,100,9,37,89,blue)
+    part('frame')
+    beam([(164,-26,49,49,10),(207,-21,56,54,13),(353,-15,47,40,9),(387,-12,41,37,11)],oak)
+    for x in sides:
+        for j in range(4): line(x*26,[(194,-11-6*j),(315,-8-6*j)],1.8,leather)
+    band(367,-6,48,54,blue)
+    box(0,34,8,23,11,147,blue)
+    sight(-41,552,65,37,9,'peep',amber)
+    part('action')
+    line(24,[(101,-19),(223,-19)],5,steel)
+    rod((22,-19,131),(52,-20,131),8,blue)
+    part('barrel')
+    bore(161,686,15,blue,end=10)
+    barrel(367,468,9,iron,-23)
+    band(468,-11,32,54,iron,19)
+    for x in sides:
+        line(x*17,[(562,-1),(508,-36),(312,-49)],5,blue)
+        box(x*21,-49,312,17,9,38,iron)
+    barrel(544,564,22,iron)
+    barrel(597,685,18,iron)
+    for i in range(7): barrel(610+i*11,615+i*11,19,black)
+    export('fg42','side',65,(-4,-13,272),101,(-202,5,99),(50,-19,131),1)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
