@@ -692,6 +692,45 @@ def m1919():
         barrel(269,280,9,blue,y,x)
     export('m1919','belt',81,(-24,-31,383),114,(-117,-133,276),(95,0,191),.90)
 
+def ray_gun():
+    # Ivory ceramic yoke with exposed copper windings and radial heat fins.
+    grip(1,-29,-163,39,blue,leather,-33)
+    guard(33,-38,75,brass)
+    beam([(-92,4,43,48,13),(-68,5,69,72,17),(-22,7,82,89,24),(96,9,83,85,22),(146,4,45,41,12)],0xb6b8ad)
+    barrel(-104,-70,24,blue,5)
+    barrel(-109,-104,17,brass,5)
+    barrel(-110,-109,12,0xff653b,5)
+    barrel(-111,-110,9,blue,5)
+    for i in range(12):
+        a=i*tau/12
+        barrel(-111,-100,1.8,bright,5+20*cos(a),20*sin(a))
+    for i in range(5): box(0,5,-111,18,1,1,amber) if not i else box(0,5+(i-2)*3,-111,13,1,1,brass)
+    band(108,-21,68,31,iron,49)
+    for x in sides:
+        panel(x*39,7,[(-51,16),(-18,37),(109,36),(133,3),(80,-22),(-23,-24)],0x712b26)
+        line(x*43,[(-44,2),(4,24),(84,24),(106,12)],2,brass)
+        for f in [17,35,53,71]: box(43*x,-2,f,3,9,10,amber)
+    for f in [-18,103]: pin(f,5,44,6,brass)
+    part('feed')
+    rod((0,-34,115),(0,-129,115),23,0xff6937)
+    for y in range(-131,-28,18): rod((0,y,115),(0,y+7,115),29,blue)
+    for x in sides: box(x*22,-81,115,8,103,10,brass)
+    part('action')
+    barrel(114,182,32,brass)
+    for j in range(7): barrel(140+j*6,143+j*6,36,blue)
+    part('barrel')
+    bore(178,403,13,iron)
+    barrel(179,348,18,0xff673a)
+    for j in range(10):
+        f=185+j*16
+        barrel(f,f+6,45-j*2,brass)
+    for x in sides:
+        line(x*32,[(105,10),(158,39),(261,34),(342,13),(381,12)],5,steel)
+    barrel(331,372,31,blue,0,0,19)
+    barrel(377,393,21,brass)
+    sight(43,352,67,48,21,'optic',0xff7139)
+    export('ray_gun','ionic',67,(-5,9,205),34,(0,-94,115),(0,0,162),1.1)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':

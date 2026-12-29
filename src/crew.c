@@ -693,6 +693,15 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         reach=ramp(0,.073f,t)-ramp(.89f,.99f,t);
         if (empty) action=MatrixTranslate(0,0,r->travel*(ramp(.875f,.938f,t)-ramp(.938f,.986f,t)));
     }
+    bool special=d->cls==WCLASS_SPECIAL;
+    if (special)
+    {
+        float charge=ramp(seat,.94f,t);
+        float spin=2*PI*(charge+shot*.14f);
+        action=MatrixMultiply(MatrixRotateZ(spin),MatrixTranslate(0,0,open*r->travel));
+        float unlock=ramp(.12f,.18f,t)-ramp(seat-.06f,seat,t);
+        feed=MatrixMultiply(hinge(r->feed,MatrixRotateY(unlock*1.35f)),feed);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -741,7 +750,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     Vector3 left=Vector3Lerp(support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
-    if (!pistol && !clip && !reload_individual(s) && empty && t>seat)
+    if (!pistol && !clip && !special && !reload_individual(s) && empty && t>seat)
     {
         Vector3 bolt=Vector3Transform(r->pivot,action);
         bolt.y+=.032f;
