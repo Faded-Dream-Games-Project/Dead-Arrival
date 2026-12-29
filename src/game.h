@@ -1017,6 +1017,7 @@ void crew_load(void);
 void crew_unload(void);
 int crew_count(void);
 int crew_profile(int index);
+bool crew_sight_test(const WeaponSlot *slot);
 int armory_capture(const char *id,const char *path,int loaded);
 bool crew_ready(void);
 void crew_train(Vector3 pos,float yaw,float opened);

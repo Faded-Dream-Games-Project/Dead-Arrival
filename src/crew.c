@@ -1156,3 +1156,33 @@ int crew_profile(int i)
     EndMode3D();
     return m.meshCount;
 }
+
+// Both ends of the sight line must be centred, not just the post. Also
+// verify that the exported aiming edge actually reaches the rig datum.
+bool crew_sight_test(const WeaponSlot *s)
+{
+    int i=s->def;
+    const Rig *r=&rigs[i];
+    Model m=kit.props[i];
+    if (!r->scale || m.meshCount<EXTRA) return false;
+    float previous=blend;
+    blend=1;
+    Matrix pose=weapons_get(i)->dual ? paired_pose(s,0,0,0,0,0) :
+                                      item_pose(s,(ReloadPose){0},0);
+    blend=previous;
+    Vector3 a=Vector3Transform((Vector3){0,r->sight,0},pose);
+    Vector3 b=Vector3Transform((Vector3){0,r->sight,-.5f},pose);
+    if (fabsf(a.x)+fabsf(a.y)+fabsf(b.x)+fabsf(b.y)>.00001f || b.z>=a.z) return false;
+    int ends=0;
+    for (int j=0;j<m.meshCount;j++)
+    {
+        Mesh mesh=m.meshes[j];
+        for (int k=0;k<mesh.vertexCount;k++)
+        {
+            const float *p=mesh.vertices+k*3;
+            if (p[2]<-.09f && fabsf(p[1]-r->sight)<.00001f && fabsf(p[0])<.0026f)
+                ends|=p[0]<0 ? 1 : 2;
+        }
+    }
+    return ends==3;
+}

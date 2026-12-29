@@ -7,9 +7,12 @@ enum { WIDTH=768, HEIGHT=432 };
 
 static bool check_insertions(WeaponSlot *s,int capacity)
 {
-    for (int missing=1; missing<=capacity; missing=missing<8 ? missing+1 : capacity)
+    // Test a limited reserve, partial magazines, and a completely empty gun.
+    // Re-enter after an interruption both before and after the first seat.
+    for (int missing=1; ; missing=missing<8 ? missing+1 : capacity)
     {
         for (int limit=0;limit<2;limit++)
+        for (int stop=0;stop<3;stop++)
         {
             s->ammo=capacity-missing;
             s->reserve=limit ? 1 : capacity;
@@ -17,25 +20,25 @@ static bool check_insertions(WeaponSlot *s,int capacity)
             player_reload_current();
             float duration=s->reload_duration;
             if (duration<=0) return false;
-            for (int tick=1;tick<=101;tick++)
+            float target=stop==0 ? 1.01f : reload_seat(s,0)+(stop==1 ? -.002f : .002f);
+            int expected=s->ammo;
+            for (int j=0;j<s->reload_count;j++)
+                if (reload_seat(s,j)<=target) expected++;
+            reload_update(s,duration*target);
+            if (s->ammo!=expected || s->ammo+s->reserve!=total || s->reserve<0) return false;
+            if (stop)
             {
-                reload_update(s,duration*.01f);
-                if (s->ammo+s->reserve!=total || s->ammo>capacity || s->reserve<0) return false;
-                if (tick==60)
-                {
-                    int before=s->ammo;
-                    reload_cancel(s);
-                    reload_update(s,duration);
-                    if (s->ammo!=before || s->reserve+before!=total) return false;
-                    player_reload_current();
-                    reload_update(s,duration*1.1f);
-                    break;
-                }
+                reload_cancel(s);
+                reload_update(s,duration);
+                if (s->ammo!=expected || s->reserve+expected!=total) return false;
+                player_reload_current();
+                reload_update(s,duration*1.1f);
             }
             if (s->ammo!=clampi(total,0,capacity) || s->ammo+s->reserve!=total) return false;
         }
         if (missing==capacity) break;
     }
+    s->ammo=capacity;
     return true;
 }
 
@@ -111,6 +114,7 @@ static bool capture_catalog(const char *path)
         if (!strcmp(d->id,"double_barrel")) t=.329f;
         if (!strcmp(d->id,"garand")) t=.544f;
         if (!strcmp(d->id,"m1919")) t=.671f;
+        if (!strcmp(d->id,"auto5")) t=.42f;
         if (!strcmp(d->id,"trench_gun")) t=.488f;
         if (d->dual) t=.156f;
         reload_update(s,s->reload_duration*t);
@@ -162,7 +166,7 @@ int armory_capture(const char *id,const char *path,int loaded)
     }
     WeaponSlot *s=&g_player.slots[player_give_weapon(i,false)];
     s->switch_t=s->cooldown=0;
-    bool ok=crew_ready() && check_insertions(s,d->mag);
+    bool ok=crew_ready() && check_insertions(s,d->mag) && crew_sight_test(s);
     RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
     if (movie)
     {
@@ -229,6 +233,6 @@ int armory_capture(const char *id,const char *path,int loaded)
     UnloadRenderTexture(frame);
     crew_unload();
     CloseWindow();
-    printf("ARMORY %s %d moving groups, inventory and interruption %s\n",id,parts,ok?"PASS":"FAIL");
+    printf("ARMORY %s %d mesh groups, sights, inventory and interruption %s\n",id,parts,ok?"PASS":"FAIL");
     return ok ? 0 : 1;
 }
