@@ -817,6 +817,51 @@ def railgun():
         for i in range(5): box(x*28,-85,89+i*17,2,11,9,mint)
     export('railgun','rail',86,(0,-24,351),63,(0,-114,134),(0,0,248),.98)
 
+def decimator():
+    grip(1,-24,-175,44,blue,iron,-54,False)
+    guard(33,-51,71,steel)
+    beam([(-132,0,85,95,28),(-76,0,125,133,33),(133,0,126,133,26),(209,0,109,112,22)],0x4c475b)
+    for x in sides:
+        panel(60*x,11,[(-77,7),(-39,53),(89,53),(167,16),(138,-33),(29,-57),(-44,-48)],blue,4)
+        line(66*x,[(-73,2),(-36,46),(90,46),(172,4)],5,steel)
+        for i in range(6): line(67*x,[(-30+24*i,-17),(-18+i*24,16)],5,0xc779ff)
+    barrel(-152,-121,43,iron)
+    barrel(-157,-149,36,black)
+    for i in range(3): ring(-157,0,11+i*9,1.8,0xc690ff,n=16)
+    box(0,54,47,38,31,151,blue)
+    for x in sides:
+        for f in [-18,72,123]: pin(f,33,66,4,bright)
+        line(x*33,[(-124,19),(-64,47),(79,49)],4,iron)
+    for i in range(8): box(0,68,-68+10*i,38,8,6,iron)
+    sight(39,449,91,67,48,'optic',0xedaaff)
+    box(0,-82,293,98,51,160,iron)
+    box(0,-112,305,47,48,54,blue)
+    part('feed')
+    barrel(64,203,91,iron,-118)
+    for f in [59,195]:
+        barrel(f,f+14,96,blue,-118)
+        barrel(f-3,f+17,73,steel,-118)
+        barrel(f-6,f+20,62,0x522d65,-118)
+        barrel(f-8,f+23,37,blue,-118)
+    for j in range(24):
+        a=tau*j/24
+        barrel(83,190,6,0xc678ff,-118+88*cos(a),88*sin(a))
+    part('action')
+    for j in range(6):
+        a=tau*j/6
+        x,y=39*cos(a),39*sin(a)
+        bore(175,614,17,iron,x=x,y=y,end=14)
+        for f in range(326,435,18): barrel(f,f+9,17,brass,y,x)
+    part('barrel')
+    for f in [187,224,276,457,583]:
+        ring(f,0,61,8,blue)
+        for j in range(6):
+            a=tau*j/6
+            barrel(f-7,f+8,7,bright,60*cos(a),60*sin(a))
+    for x in sides: box(x*65,0,389,11,22,384,steel)
+    barrel(205,605,21,0xc777ff)
+    export('decimator','rotary',91,(0,-103,308),22,(-81,-148,131),(0,-118,133),.88)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':

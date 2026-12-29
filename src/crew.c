@@ -703,6 +703,13 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         action=MatrixMultiply(MatrixRotateZ(spin),MatrixTranslate(0,0,open*r->travel));
         float unlock=ramp(.12f,.18f,t)-ramp(seat-.06f,seat,t);
         feed=MatrixMultiply(hinge(r->feed,MatrixRotateY(unlock*1.35f)),feed);
+        if (!strcmp(r->kind,"rotary"))
+        {
+            float index=s->cooldown>0 ? 1-ramp(0,weapon_cooldown_time(s),dt) : 0;
+            float rotation=(s->ammo+index)*PI/3;
+            action=MatrixRotateZ(rotation);
+            feed=at(hinge(r->pivot,MatrixRotateZ(-.64f*unlock)),away);
+        }
         if (!strcmp(r->kind,"rail"))
         {
             float tilt=ramp(.23f,.4f,t)-ramp(.44f,seat-.105f,t);
