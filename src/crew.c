@@ -383,6 +383,18 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         x+=cycle.shift.x*.54f-.026f*weight;
         y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
         z+=cycle.shift.z*.92f+rest*kick*.47f;
+        if (!strcmp(r->kind,"break") && s->reload_t>0)
+        {
+            float t=reload_progress(s);
+            float flick=ramp(0,.145f,t)-ramp(.82f,.978f,t);
+            pitch=lerpf(pitch,.087f,flick)+.27f*(ramp(.03f,.084f,t)-ramp(.086f,.21f,t))
+                  +.22f*(ramp(.823f,.91f,t)-ramp(.91f,1,t));
+            yaw=lerpf(yaw,.52f,flick);
+            roll=lerpf(roll,-.29f,flick);
+            x=lerpf(x,.115f,flick);
+            y=lerpf(y,-.098f,flick);
+            z=lerpf(z,-.53f,flick);
+        }
         Matrix m=MatrixMultiply(MatrixScale(r->scale,r->scale,r->scale),MatrixRotateX(pitch));
         m=MatrixMultiply(m,MatrixRotateZ(roll));
         return at(MatrixMultiply(m,MatrixRotateY(yaw)),(Vector3){x,y,z});
@@ -445,7 +457,9 @@ static void draw_glove(int side,Matrix pose,float weight)
     Vector3 offset={0,fminf(0,end.z*.544f-.125f-end.y)*weight,0};
     if (offset.y<0)
     {
-        Vector3 local=Vector3Transform(offset,MatrixTranspose(pose));
+        Matrix inv=MatrixInvert(pose);
+        inv.m12=inv.m13=inv.m14=0;
+        Vector3 local=Vector3Transform(offset,inv);
         Vector4 pull={local.x,local.y,local.z,side ? 1 : -1};
         SetShaderValue(kit.shader,kit.sleeve,&pull,SHADER_UNIFORM_VEC4);
     }
@@ -616,6 +630,46 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         tube=MatrixTranslate(0,0,r->travel*shot);
         action=MatrixTranslate(0,0,r->travel*(empty ? 1-ramp(reload_seat(s,0),.97f,t) : shot));
     }
+    bool hinged=!strcmp(r->kind,"break");
+    if (hinged)
+    {
+        float swing=ramp(.055f,.205f,t)-ramp(.794f,.91f,t);
+        tube=hinge(r->pivot,MatrixRotateX(-1.025f*swing));
+        float unlock=ramp(0,.067f,t)-ramp(.83f,.92f,t);
+        action=hinge((Vector3){0,.019f,-.046f},MatrixRotateY(.57f*unlock));
+        show=false;
+        int missing=weapon_mag_size(s)-s->reload_start;
+        float extract=ramp(.221f,.321f,t);
+        float stow=ramp(.302f,.452f,t);
+        float fetch=ramp(.452f,.566f,t);
+        float aside=stow-fetch;
+        Vector3 lift=Vector3Transform((Vector3){0,0,.088f*extract},MatrixRotateX(-1.025f*swing));
+        Vector3 pocket={-.31f*aside,-.33f*aside,.038f*aside};
+        aim=Vector3Zero();
+        int held=0;
+        for (int j=0;j<2;j++)
+        {
+            // The first discharge leaves the right chamber live. Start on
+            // the right when both need filling, including a one-round reserve.
+            int order=missing>=2 ? 1-j : 0;
+            bool spent=t>0 && (missing>=2 || (!j && missing==1));
+            Vector3 offset=Vector3Zero();
+            if (spent)
+            {
+                if (order>=s->reload_count && t>.452f) continue;
+                float seatAt=reload_seat(s,order);
+                float slide=1-ramp(seatAt-.096f,seatAt,t);
+                offset=Vector3Add(pocket,Vector3Scale(lift,slide));
+                Vector3 rim=r->feed;
+                rim.x=j ? .015f : -.015f;
+                aim=Vector3Add(aim,Vector3Add(Vector3Transform(rim,tube),offset));
+                held++;
+            }
+            joint(model,j ? EXTRA : FEED,at(tube,offset),root);
+        }
+        if (held) aim=Vector3Scale(aim,1.f/held);
+        reach=ramp(.112f,.222f,t)-ramp(.771f,.854f,t);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -625,6 +679,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     if (clip || !strcmp(d->id,"g43") || !strcmp(d->id,"carbine")) grip=(Vector3){0,.004f,.041f};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
     if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
+    if (hinged) grip=(Vector3){0,.007f,.049f};
     if (pump || auto5) grip=(Vector3){0,.012f,.043f};
     if (manual)
     {
@@ -634,7 +689,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         grip=Vector3Lerp((Vector3){0,.01f,.042f},bolt,handle);
     }
     draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
-    Vector3 palm=cylinder ? aim : Vector3Transform(aim,feed);
+    Vector3 palm=(cylinder || hinged) ? aim : Vector3Transform(aim,feed);
     palm.y+=clip ? .061f : pistol ? .031f : .013f;
     if (clip) palm.x-=.036f;
     if (manual)
@@ -643,6 +698,11 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         palm.y+=.033f;
     }
     Vector3 support=r->support;
+    if (hinged)
+    {
+        support=Vector3Transform(support,tube);
+        palm=Vector3Add(palm,(Vector3){-.04f,.014f,.017f});
+    }
     if (pump)
     {
         support=Vector3Transform(support,action);
@@ -659,7 +719,13 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         float pull=ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
         left=Vector3Lerp(left,bolt,pull);
     }
-    draw_glove(0,hand_pose(root,left,pistol?.56f:.67f),1);
+    if (hinged)
+    {
+        left.x-=.113f*sinf(PI*reach);
+        Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY(-.83f*reach));
+        draw_glove(0,MatrixMultiply(at(wrist,left),root),1);
+    }
+    else draw_glove(0,hand_pose(root,left,pistol?.56f:.67f),1);
 }
 
 // Mirror the entire right-hand grip, including the magazine path. Mirroring

@@ -74,6 +74,7 @@ int armory_capture(const char *id,const char *path,int loaded)
     RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
     Image sheet=GenImageColor(WIDTH*3,HEIGHT*3,BLACK);
     float samples[]={.20f,.34f,.49f,.60f,.70f,.84f};
+    if (!strcmp(id,"double_barrel")) { samples[2]=.544f; samples[3]=.631f; samples[4]=.715f; samples[5]=.832f; }
     int parts=0;
     for (int k=0;k<9;k++)
     {

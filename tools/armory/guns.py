@@ -495,6 +495,47 @@ def trench_gun():
     line(-16,[(122,-23),(322,-28)],4,steel)
     export('trench_gun','pump',37,(-3,-8,318),81,(-1,-51,89),(0,-31,325),1.04)
 
+def double_barrel():
+    stock([(-327,-104,44,124,13),(-264,-90,47,123,14),(-157,-41,42,78,11),(-114,-53,36,53,13),(-57,-56,37,57,14),(-18,-28,43,59,11),(36,-19,46,57,11)],cherry)
+    guard(22,-42,75,iron)
+    part('trigger')
+    line(0,[(13,-41),(7,-58),(14,-61)],3,brass)
+    part('frame')
+    panel(0,56,[(-32,-32),(-11,14),(65,19),(66,-16),(146,-21),(151,-33),(125,-41),(25,-47)],steel,4)
+    for x in sides:
+        panel(x*28,3,[(-14,-24),(-8,0),(46,8),(63,-3),(58,-29),(26,-37)],iron)
+        for k in range(3):
+            f=5+17*k
+            for i in range(14):
+                a=tau*i/14
+                line(x*30,[(f,-13),(f+7*cos(a),-13+7*sin(a))],.58,brass)
+        barrel(62,67,8,blue,1,x*14)
+    pin(136,-28,28,8,brass)
+    pin(136,-28,29,4,iron)
+    for i in [3,52]: pin(i,-16,30,2,brass)
+    part('action')
+    line(0,[(46,16),(40,25),(-3,25),(-14,28)],4,blue)
+    box(0,25,-8,15,7,23,iron,2)
+    part('barrel')
+    for x in sides:
+        bore(68,651,15,blue,x=x*15,end=12.5)
+        barrel(68,111,16,iron,0,x*15)
+        barrel(67,68,12,black,0,x*15)
+    beam([(121,-18,47,16,6),(175,-25,59,30,10),(329,-20,47,24,10),(361,-14,37,7,3)],walnut)
+    box(0,12,357,9,8,571,iron)
+    box(0,-32,241,16,6,70,brass)
+    for f in range(92,621,13): box(0,16,f,7,1,3,steel)
+    sight(99,631,34,14,13,'blade',amber)
+    for side in sides:
+        part('feed' if side<0 else 'right shell')
+        x=15*side
+        barrel(69,127,10.7,red,0,x)
+        barrel(64,82,11.3,brass,0,x)
+        barrel(63,66,12.2,oak,0,x)
+        barrel(62,64,5,bright,0,x)
+        barrel(61.5,62,2,iron,0,x)
+    export('double_barrel','break',34,(0,-7,268),0,(0,0,66),(0,-28,136),1.06)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
