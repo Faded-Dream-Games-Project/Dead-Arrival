@@ -1284,7 +1284,7 @@ static int cli_zombietrace(const char *mapfile, float zx, float zy, float zz,
 // main
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// --autotest-menu <menu|survivorN|galleryN|mapselect|settings|controls|quit|pause> [out.png] : UI screenshot
+// --autotest-menu <menu|survivorN|galleryN|mapselect|settings|controls|pause> [out.png] : UI screenshot
 // ---------------------------------------------------------------------------
 static int cli_menu_shot(const char *screen, const char *outpng)
 {
@@ -1307,7 +1307,6 @@ static int cli_menu_shot(const char *screen, const char *outpng)
     }
     else if (strcmp(screen, "difficulty") == 0) g.state = GS_DIFFICULTY;
     else if (!strcmp(screen,"controls")) control_menu_open();
-    else if (!strcmp(screen,"quit")) g.state=GS_QUIT;
     else if (strcmp(screen, "settings") == 0)  g.state = GS_SETTINGS;
     else if (strcmp(screen, "mapselect") == 0) g.state = GS_MAPSELECT;
     else                                        g.state = GS_MENU;

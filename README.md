@@ -188,7 +188,7 @@ Open **Settings → Controls** from the main menu or pause menu. Select an actio
 | L | Toggle the flashlight in Hard and Nightmare |
 | T | Shake to recharge the flashlight in Hard and Nightmare |
 | Ctrl+R | Restart the run instantly (while the end-of-run stats camera is up) |
-| Esc | Pause during play, go back in menus, or open the quit prompt on the main menu |
+| Esc | Pause during play, go back in menus, or return focus to Single Player on the main menu |
 
 Lower stances reduce speed, recoil and spread. Prone disables jumping and sprinting. If the HUD shows **NO ROOM**, move clear of the obstacle before changing stance. See the [recoil values and stance modifiers](docs/HANDLING.md) for all weapons.
 

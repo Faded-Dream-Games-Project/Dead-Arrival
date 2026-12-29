@@ -7,7 +7,7 @@ static void menu_open(int idx);
 static int  s_focus = 0;             // keyboard focus index for the current menu
 static int  s_settings_from = 0;     // state to return to when leaving settings
 static float s_splash_t = 0;
-static bool modal_input;
+
 
 // point popups ("+50")
 #define MAX_POPUPS 12
@@ -323,50 +323,58 @@ static void select_survivor(int index)
     s_focus = g.map_selected;
 }
 
-// Keep the modal independent of the menu selection underneath it.
-static int quit_choice, quit_pressed;
-static void ask_quit(void)
+// Own the whole gesture on the screen where it began. Drawing a newly
+// opened parent must never dispatch the child's release a second time.
+static Rectangle choice_rect(int state,int row)
 {
-    g.state=GS_QUIT;
-    quit_choice=0;
-    quit_pressed=-1;
-}
-
-static Rectangle quit_button(int yes)
-{
-    return (Rectangle){ui_width()/2+(yes ? 10 : -184),ui_height()/2+12,174,48};
-}
-
-static void quit_update(bool back)
-{
-    if (back) { g.state=GS_MENU; return; }
-    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_TAB) ||
-        IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) quit_choice=1-quit_choice;
-    bool select=ui_key_enter();
-    for (int i=0;i<2;i++)
+    int w=ui_width(),h=ui_height();
+    switch (state)
     {
-        if (!CheckCollisionPointRec(ui_mouse(),quit_button(i))) continue;
-        if (Vector2LengthSqr(GetMouseDelta())>0) quit_choice=i;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) quit_pressed=i;
-        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && quit_pressed==i)
+        case GS_MENU: return (Rectangle){w/16,(int)(h*.443f)+row*53,(int)(w*.31f),46};
+        case GS_DIFFICULTY: return (Rectangle){w/2.f-160,h/2-106+row*56,320,46};
+        case GS_SURVIVOR:
+            if (row==SURVIVOR_COUNT) return (Rectangle){w/12,h-77,180,46};
+            return (Rectangle){w/12,h/2-127+row*55,(int)(w*.38f)-116,46};
+        case GS_MAPSELECT:
         {
-            quit_choice=i;
-            select=true;
+            if (row==g.map_count) return (Rectangle){w/16,h-77,180,46};
+            int shown=clampi((h-330)/54,1,g.map_count);
+            int first=clampi(clampi(s_focus,0,g.map_count-1)-shown+1,0,g.map_count);
+            if (row<first || row>=first+shown) break;
+            return (Rectangle){w/16,h/9+115+(row-first)*54,(int)(w*.37f),46};
         }
     }
-    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) quit_pressed=-1;
-    if (select)
+    return (Rectangle){-1,-1,0,0};
+}
+
+static int choice_press=-1, choice_screen=-1;
+static int menu_choice(int total,bool back,int parent)
+{
+    menu_nav(total);
+    int hover=-1;
+    for (int i=0;i<total;i++)
     {
-        if (quit_choice) g.want_quit=true;
-        else g.state=GS_MENU;
+        if (CheckCollisionPointRec(ui_mouse(),choice_rect(g.state,i))) hover=i;
+        if (g.state==GS_SURVIVOR && i<SURVIVOR_COUNT && i!=WARDEN &&
+            CheckCollisionPointRec(ui_mouse(),(Rectangle){ui_width()/12+(int)(ui_width()*.38f)-108,
+                ui_height()/2-121+55*i,108,34})) hover=total+i;
     }
+    bool down=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if (hover>=0 && (down || Vector2LengthSqr(GetMouseDelta())>0)) s_focus=hover%total;
+    if (back) { choice_press=-1; return parent; }
+    if (ui_key_enter()) { choice_press=-1; return s_focus; }
+    if (down) { choice_press=hover; choice_screen=g.state; }
+    if (!IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) return -1;
+    bool chosen=choice_screen==(int)g.state && hover==choice_press;
+    choice_press=-1;
+    return chosen ? hover : -1;
 }
 
 // Update
 // ---------------------------------------------------------------------------
 void ui_update(void)
 {
-    modal_input=g.state==GS_QUIT;
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) choice_press=-1;
     // Recover if the window lost cursor ownership during a mode change.
     if ((g.state==GS_PAUSED || g.state==GS_SETTINGS || g.state==GS_CONTROLS) && IsCursorHidden())
         EnableCursor();
@@ -392,51 +400,31 @@ void ui_update(void)
             }
         } break;
 
-        case GS_QUIT: quit_update(back); break;
         case GS_MENU:
         {
-            if (s_focus < 0 || s_focus >= 4) s_focus = 0;
-            menu_nav(4);
-            if (back) ask_quit();
-            else if (ui_key_enter()) menu_open(s_focus);
+            if (s_focus<0 || s_focus>=4) s_focus=0;
+            int action=menu_choice(4,back,-1);
+            if (back) s_focus=0;
+            else if (action>=0) menu_open(action);
         } break;
-
         case GS_SURVIVOR:
         {
-            menu_nav(SURVIVOR_COUNT+1);
-            if (back) select_survivor(SURVIVOR_COUNT);
-            else if (ui_key_enter()) select_survivor(s_focus);
-            else if (IsKeyPressed(KEY_V)) dialogue_preview(s_focus);
+            int action=menu_choice(SURVIVOR_COUNT+1,back,SURVIVOR_COUNT);
+            if (action>SURVIVOR_COUNT) dialogue_preview(action-SURVIVOR_COUNT-1);
+            else if (action>=0) select_survivor(action);
+            else if (IsKeyPressed(KEY_V) && s_focus<SURVIVOR_COUNT) dialogue_preview(s_focus);
         } break;
-
         case GS_MAPSELECT:
         {
-            if (g.map_count == 0) { if (back) ui_survivors(g_settings.survivor); break; }
-            menu_nav(g.map_count + 1);
-            if (back) { ui_survivors(g_settings.survivor); break; }
-            if (ui_key_enter())
-            {
-                if (s_focus < g.map_count)
-                {
-                    game_start_map(g.map_entries[s_focus].file);
-                }
-                else { ui_survivors(g_settings.survivor); }
-            }
+            int action=menu_choice(g.map_count+1,back,g.map_count);
+            if (action==g.map_count) ui_survivors(g_settings.survivor);
+            else if (action>=0) game_start_map(g.map_entries[action].file);
         } break;
-
         case GS_DIFFICULTY:
         {
-            menu_nav(DIFFICULTY_COUNT+1);
-            if (back) { g.state = GS_MENU; s_focus = 0; break; }
-            if (ui_key_enter())
-            {
-                if (s_focus < DIFFICULTY_COUNT)
-                {
-                    g_settings.difficulty = s_focus;
-                    ui_survivors(g_settings.survivor);
-                }
-                else { g.state = GS_MENU; s_focus = 0; }
-            }
+            int action=menu_choice(DIFFICULTY_COUNT+1,back,DIFFICULTY_COUNT);
+            if (action==DIFFICULTY_COUNT) { g.state=GS_MENU; s_focus=0; }
+            else if (action>=0) { g_settings.difficulty=action; ui_survivors(g_settings.survivor); }
         } break;
 
         case GS_SETTINGS:
@@ -591,11 +579,10 @@ static void draw_menu_background(void)
     DrawRectangle(0,0,ui_width(),ui_height(),(Color){5,11,15,194});
 }
 
-static bool menu_row(const char *label, int idx, int x, int y, int w)
+static void menu_row(const char *label,int idx)
 {
-    Rectangle r = {x,y,w,46};
-    bool over = !modal_input && g.state!=GS_QUIT && CheckCollisionPointRec(ui_mouse(),r);
-    if (over && Vector2LengthSqr(GetMouseDelta()) > 0) s_focus = idx;
+    Rectangle r=choice_rect(g.state,idx);
+    int x=r.x,y=r.y,w=r.width;
     bool chosen = s_focus == idx;
     if (chosen)
     {
@@ -603,7 +590,6 @@ static bool menu_row(const char *label, int idx, int x, int y, int w)
         DrawRectangle(x,y,4,46,ember);
     }
     DrawText(label, x+19,y+13,20,chosen ? RAYWHITE : frost);
-    return over && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
 }
 
 static void winter_tag(int x,int y,const char *label)
@@ -725,7 +711,7 @@ static void menu_open(int idx)
         case 0: g.state = GS_DIFFICULTY; s_focus = g_settings.difficulty; break;
         case 1: g.state = GS_SETTINGS; s_settings_from = GS_MENU; s_focus = 0; break;
         case 2: g.state = GS_EXTRAS; crew_gallery_select(0); s_focus = 0; break;
-        case 3: ask_quit(); break;
+        case 3: g.want_quit=true; break;
     }
 }
 
@@ -756,7 +742,6 @@ static void draw_overlay(void)
             draw_centered_text("presents", H / 2 + 4, 18, (Color){ a / 2, a / 2, a / 2, 255 });
         } break;
 
-        case GS_QUIT:
         case GS_MENU:
         {
             menu_scene(portrait,true);
@@ -770,25 +755,9 @@ static void draw_overlay(void)
             else DrawText("DEAD ARRIVAL",x,y,58,RAYWHITE);
             const char *items[] = {"SINGLE PLAYER","SETTINGS","MODEL GALLERY","QUIT"};
             for (int i = 0; i < 4; i++)
-                if (menu_row(items[i], i, x, H*.443f+i*53, W*.31f))
-                    menu_open(i);
+                menu_row(items[i],i);
             snprintf(buf,sizeof(buf), "%02d MAPS     /     BEST ROUND  %02d",g.map_count,g.best_round);
             DrawText(buf,x,H-66,16,frost);
-            if (g.state==GS_QUIT)
-            {
-                DrawRectangle(0,0,W,H,Fade(BLACK,.72f));
-                DrawRectangle(W/2-216,H/2-94,432,188,(Color){11,24,32,255});
-                DrawRectangle(W/2-216,H/2-94,432,4,ember);
-                draw_centered_text("Quit game?",H/2-57,31,WHITE);
-                for (int i=0;i<2;i++)
-                {
-                    Rectangle r=quit_button(i);
-                    const char *label=i ? "Yes" : "No";
-                    DrawRectangleRec(r,quit_choice==i ? ember : (Color){35,55,64,255});
-                    DrawText(label,r.x+(r.width-MeasureText(label,21))/2,r.y+13,21,
-                             quit_choice==i ? BLACK : RAYWHITE);
-                }
-            }
         } break;
 
         case GS_SURVIVOR:
@@ -806,29 +775,19 @@ static void draw_overlay(void)
             for (int i=0;i<SURVIVOR_COUNT;i++)
             {
                 int top=y+i*55;
-                if (menu_row(survivor_name(i),i,x,top,width-116))
-                {
-                    select_survivor(i);
-                    break;
-                }
+                menu_row(survivor_name(i),i);
                 if (i==WARDEN) continue;
                 Rectangle listen={x+width-108,top+6,108,34};
                 bool over=CheckCollisionPointRec(ui_mouse(),listen);
-                if (over && Vector2LengthSqr(GetMouseDelta())>0) s_focus=i;
                 Color ink=over || i==s_focus ? ember : frost;
                 DrawRectangleLinesEx(listen,1,Fade(ink,over ? 1 : .45f));
                 DrawText("LISTEN",listen.x+22,top+15,16,ink);
-                if (over && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                {
-                    s_focus=i;
-                    dialogue_preview(i);
-                }
             }
             const char *role=survivor_role(actor);
             DrawText(role,W*.695f-MeasureText(role,20)/2,H*.92f,20,RAYWHITE);
             DrawLine(x,y+283,x+width,y+283,Fade(frost,.34f));
             DrawText("W / S    Browse       V    Listen       Enter    Select",x,y+308,17,frost);
-            if (menu_row("BACK",SURVIVOR_COUNT,x,H-77,180)) select_survivor(SURVIVOR_COUNT);
+            menu_row("BACK",SURVIVOR_COUNT);
         } break;
 
         case GS_MAPSELECT:
@@ -845,11 +804,7 @@ static void draw_overlay(void)
             for (int i = first; i < first+shown && i<g.map_count; ++i)
             {
                 MapEntry *item = &g.map_entries[i];
-                if (menu_row(item->name,i,x, H/9+115+(i-first)*54,W*.37f))
-                {
-                    game_start_map(item->file);
-                    break;
-                }
+                menu_row(item->name,i);
             }
             if (e)
             {
@@ -857,10 +812,7 @@ static void draw_overlay(void)
                 DrawText(buf,x,H-164,16,ember);
                 DrawText(e->desc,x,H-130,20,RAYWHITE);
             }
-            if (menu_row("BACK",g.map_count,x,H-77,180))
-            {
-                ui_survivors(g_settings.survivor);
-            }
+            menu_row("BACK",g.map_count);
         } break;
 
         case GS_DIFFICULTY:
@@ -870,24 +822,8 @@ static void draw_overlay(void)
             draw_centered_text("the choice is saved for your next runs too",
                                92, 16, (Color){ 150, 150, 156, 255 });
 
-            Rectangle r = { W / 2.0f - 160, H / 2 - 106.0f, 320, 46 };
             const char *items[] = { "NORMAL", "HARD", "NIGHTMARE", "BACK" };
-            for (int i = 0; i <= DIFFICULTY_COUNT; i++)
-            {
-                bool hover=CheckCollisionPointRec(ui_mouse(),r);
-                if (hover && Vector2LengthSqr(GetMouseDelta())>0) s_focus=i;
-                draw_button(items[i],r,i);
-                if (hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                {
-                    if (i < DIFFICULTY_COUNT)
-                    {
-                        g_settings.difficulty = i;
-                        ui_survivors(g_settings.survivor);
-                    }
-                    else { g.state = GS_MENU; s_focus = 0; }
-                }
-                r.y += 56;
-            }
+            for (int i=0;i<=DIFFICULTY_COUNT;i++) draw_button(items[i],choice_rect(g.state,i),i);
 
             const char *notes[] = {
                 "Classic rounds. Runners join from round 10.",

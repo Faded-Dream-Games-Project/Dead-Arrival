@@ -949,7 +949,6 @@ void firesale_update(float dt);
 typedef enum {
     GS_SPLASH = 0,
     GS_MENU,
-    GS_QUIT,
     GS_MAPSELECT,
     GS_SURVIVOR,
     GS_DIFFICULTY,      // Snow Drop: Normal / Hard before a run
