@@ -172,6 +172,42 @@ def thompson():
     for f in range(474,511,8): barrel(f,f+3,16.3,black)
     export('thompson','bolt',50,(0,-22,307),92,(0,-161,160),(0,36,65),1.04)
 
+def ppsh():
+    stock([(-363,-98,43,123,14),(-318,-88,49,121,15),(-190,-60,44,74,14),(-121,-76,39,50,12),(-80,-79,38,53,11),(0,-37,41,46,9),(148,-31,52,43,12)],oak)
+    guard(22,-44,73,iron)
+    barrel(-104,176,25,blue)
+    barrel(-107,-102,23,iron)
+    barrel(-108,-107,17,blue)
+    barrel(-109,-108,5,steel)
+    ribs(25,-34,-2,7,9,13,iron,1)
+    box(0,-15,49,47,19,255,iron)
+    pin(118,-8,26,6)
+    pin(-71,2,25,3)
+    sight(8,472,45,21,21,'hood',mint)
+    part('feed')
+    barrel(103,179,73,iron,-89)
+    for f in [99,177]:
+        barrel(f,f+6,76,blue,-89)
+        barrel(f-1,f+7,53,steel,-89)
+        barrel(f-2,f+9,48,iron,-89)
+        barrel(f-3,f+11,16,blue,-89)
+    for i in range(24):
+        a=i*tau/24
+        barrel(103,178,2.4,blue,-89+72*cos(a),72*sin(a))
+    part('action')
+    rod((22,3,85),(49,3,85),6,steel)
+    rod((40,3,85),(50,3,85),10,blue)
+    part('barrel')
+    bore(165,512,11,black)
+    for i in range(13):
+        f=174+24*i
+        barrel(f,f+8,23,iron)
+    for a in range(8):
+        barrel(172,492,5,iron,18*cos(a*tau/8),18*sin(a*tau/8))
+    barrel(469,506,23,iron)
+    panel(0,39,[(482,-17),(502,-13),(523,15),(512,24),(487,17)],blue)
+    export('ppsh','drum',45,(-22,-117,143),101,(-24,-130,141),(48,4,85),1.02)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
