@@ -487,7 +487,8 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     Matrix still=MatrixIdentity(),action=still,feed=still,tube=still;
     bool empty=s->reload_t>0 ? !s->reload_start : !s->ammo;
     bool pistol=d->cls==WCLASS_PISTOL;
-    bool drop=pistol && empty;
+    bool cylinder=!strcmp(r->kind,"cylinder");
+    bool drop=pistol && empty && !cylinder;
     bool show=true;
     Vector3 aim=r->feed;
     // Magazine clears the well along its local axis before the wrist turns.
@@ -513,13 +514,40 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     }
     if (!strcmp(r->kind,"slide")) tube=MatrixTranslate(0,-.002f*open,.005f*open);
     feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.35f*turn)),away);
+    if (cylinder)
+    {
+        float swing=ramp(.1f,.26f,t)-ramp(.8f,.94f,t);
+        Matrix crane=hinge(r->pivot,MatrixRotateZ(1.7f*swing));
+        Matrix spin=hinge((Vector3){0,-.007f,0},MatrixRotateZ((s->ammo-shot)*PI/3));
+        feed=MatrixMultiply(spin,crane);
+        action=hinge((Vector3){0,-.018f,.03f},MatrixRotateX(-.45f*shot));
+        joint(model,EXTRA+6,crane,root);
+        float release=ramp(.27f,.43f,t);
+        float load=1-ramp(.515f,seat,t);
+        Vector3 path={-.14f*load,-.162f*load,.085f*sinf(PI*load)+.081f*load};
+        for (int j=0;j<6;j++)
+        {
+            bool old=t<.44f;
+            int count=old ? s->reload_start : s->reload_count;
+            if (t>0 && !old && j>=count+s->reload_start) continue;
+            Vector3 offset=j<s->reload_start ? Vector3Zero() :
+                old ? (Vector3){0,-.3f*release*release,.137f*release} : path;
+            joint(model,EXTRA+j,at(feed,offset),root);
+        }
+        aim=Vector3Transform(r->feed,crane);
+        if (t>.44f) aim=Vector3Add(aim,path);
+        else aim=Vector3Add(aim,(Vector3){-.14f*release,-.162f*release,.081f*release});
+        aim.y+=.016f;
+        aim.z+=.02f;
+        reach=ramp(.04f,.25f,t)-ramp(.79f,.97f,t);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
     joint(model,BARREL,tube,root);
     joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
     draw_glove(1,hand_pose(root,(Vector3){.002f,-.007f,0},.69f),1);
-    Vector3 palm=Vector3Transform(aim,feed);
+    Vector3 palm=cylinder ? aim : Vector3Transform(aim,feed);
     palm.y+=pistol ? .031f : .013f;
     Vector3 left=Vector3Lerp(r->support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);

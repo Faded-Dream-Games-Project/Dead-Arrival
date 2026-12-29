@@ -84,6 +84,38 @@ def p38():
     sight(-15,150,29,17,11,'blade',amber)
     export('p38','slide',29,(-5,-33,15),43,(0,-115,-12),scale=1.5)
 
+def python():
+    grip(1,-23,-134,34,walnut,cherry,-32)
+    panel(0,29,[(-39,-28),(-30,4),(1,20),(76,20),(83,8),(80,-27),(66,-34),(66,16),(8,16),(8,-31),(56,-33),(30,-45),(-25,-39)],steel,3)
+    box(0,19,40,23,6,78,iron)
+    guard(22,-40,48,iron)
+    pin(-12,-19,16,5,blue)
+    panel(-16,4,[(-17,-9),(-18,1),(-7,1),(-4,-7)],iron)
+    part('action')
+    panel(0,12,[(-31,-22),(-19,2),(-38,17),(-53,16),(-51,11),(-36,8)],iron)
+    part('barrel')
+    bore(70,235,12,steel,y=5)
+    barrel(70,232,9,iron,-11)
+    for i in range(7): box(0,18,81+24*i,12,9,10,steel)
+    box(0,22,150,14,4,166,iron)
+    sight(-9,224,35,18,23,'blade',red)
+    part('feed')
+    barrel(9,65,23,steel,-7)
+    barrel(8,12,23.5,iron,-7)
+    for i in range(6):
+        a=tau*i/6
+        barrel(15,54,4,iron,-7+20*cos(a+.52),20*sin(a+.52))
+        x,y=14*sin(a),14*cos(a)-7
+        barrel(7,8,5.4,black,y,x)
+        part('chamber '+str(i))
+        barrel(6,33,4.6,brass,y,x)
+        barrel(5,7,5.1,oak,y,x)
+        barrel(4,5,2,bright,y,x)
+        part('feed')
+    part('crane')
+    panel(-12,10,[(5,-27),(74,-27),(75,-19),(8,-12)],iron)
+    export('python','cylinder',35,(-6,-46,16),15,(0,-7,14),(-14,-29,41),1.31)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
