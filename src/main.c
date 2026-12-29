@@ -1654,6 +1654,8 @@ int main(int argc, char **argv)
 {
     memset(&g, 0, sizeof(g));
 
+    if (argc>=4 && !strcmp(argv[1],"--armory"))
+        return armory_capture(argv[2],argv[3],argc>4 ? atoi(argv[4]) : 0);
     if (argc >= 2 && !strcmp(argv[1],"--nighttest"))
     {
         g.autotest=true;

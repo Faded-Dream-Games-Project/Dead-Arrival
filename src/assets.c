@@ -172,6 +172,7 @@ Sound *assets_sound(const char *name)
 
 static void play_voice(const char *name, float volume, float pitch, float pan)
 {
+    if (!IsAudioDeviceReady()) return;
     Sound *s = assets_sound(name);
     if (!s)
     {

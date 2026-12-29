@@ -1,0 +1,114 @@
+// --armory <id> <sheet.png> [rounds still loaded]
+// Exercise the game's reload clock, then photograph the actual foreground
+// renderer against a fixed target, without modifying a player's settings.
+#include "game.h"
+
+enum { WIDTH=768, HEIGHT=432 };
+
+static bool check_insertions(WeaponSlot *s,int capacity)
+{
+    for (int missing=1; missing<=capacity; missing=missing<8 ? missing+1 : capacity)
+    {
+        for (int limit=0;limit<2;limit++)
+        {
+            s->ammo=capacity-missing;
+            s->reserve=limit ? 1 : capacity;
+            int total=s->ammo+s->reserve;
+            player_reload_current();
+            float duration=s->reload_duration;
+            if (duration<=0) return false;
+            for (int tick=1;tick<=101;tick++)
+            {
+                reload_update(s,duration*.01f);
+                if (s->ammo+s->reserve!=total || s->ammo>capacity || s->reserve<0) return false;
+                if (tick==60)
+                {
+                    int before=s->ammo;
+                    reload_cancel(s);
+                    reload_update(s,duration);
+                    if (s->ammo!=before || s->reserve+before!=total) return false;
+                    player_reload_current();
+                    reload_update(s,duration*1.1f);
+                    break;
+                }
+            }
+            if (s->ammo!=clampi(total,0,capacity) || s->ammo+s->reserve!=total) return false;
+        }
+        if (missing==capacity) break;
+    }
+    return true;
+}
+
+static void stage(bool side)
+{
+    ClearBackground(BLACK);
+    DrawRectangleGradientV(0,0,WIDTH,HEIGHT,(Color){94,123,136,255},(Color){19,34,47,255});
+    for (int x=0;x<WIDTH;x+=48) DrawLine(x,0,x,HEIGHT,Fade(WHITE,.045f));
+    for (int y=24;y<HEIGHT;y+=48) DrawLine(0,y,WIDTH,y,Fade(WHITE,.045f));
+    if (!side)
+    {
+        for (int r=52;r>0;r-=13)
+            DrawCircleLines(WIDTH/2,HEIGHT/2,r,Fade(WHITE,.45f));
+        DrawCircle(WIDTH/2,HEIGHT/2,5,(Color){248,134,82,255});
+    }
+}
+
+int armory_capture(const char *id,const char *path,int loaded)
+{
+    g.autotest=true;
+    controls_defaults(&g_settings);
+    tunables_load(ASSETS_DIR "/game.cfg");
+    perks_load(ASSETS_DIR "/perks.cfg");
+    weapons_load(ASSETS_DIR "/weapons.cfg");
+    int i=weapons_find(id);
+    if (i<0) return 2;
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(WIDTH,HEIGHT,"Dead Arrival / armory");
+    crew_load();
+    player_reset(Vector3Zero(),0);
+    g_camera=(Camera3D){{0,1,0},{0,1,-1},{0,1,0},75,CAMERA_PERSPECTIVE};
+    const WeaponDef *d=weapons_get(i);
+    WeaponSlot *s=&g_player.slots[player_give_weapon(i,false)];
+    s->switch_t=s->cooldown=0;
+    bool ok=crew_ready() && check_insertions(s,d->mag);
+    RenderTexture frame=LoadRenderTexture(WIDTH,HEIGHT);
+    Image sheet=GenImageColor(WIDTH*3,HEIGHT*3,BLACK);
+    float samples[]={.20f,.34f,.49f,.60f,.70f,.84f};
+    int parts=0;
+    for (int k=0;k<9;k++)
+    {
+        g_player.aim_blend=k==2;
+        g_player.ads=k==2;
+        if (k==3)
+        {
+            s->reserve=d->mag;
+            s->ammo=clampi(loaded,0,d->mag-1);
+            player_reload_current();
+        }
+        if (k>=3) reload_update(s,(samples[k-3]-reload_progress(s))*s->reload_duration);
+        BeginTextureMode(frame);
+        stage(k==0);
+        if (!k) parts=crew_profile(i);
+        else if (!crew_hands(i,0)) ok=false;
+        const char *label=k==0 ? d->name : k==1 ? "HIP" : k==2 ? "SIGHTS" :
+            TextFormat("RELOAD   %02d%%     /     %d + %d",(int)roundf(samples[k-3]*100),s->ammo,s->reserve);
+        DrawRectangle(0,0,WIDTH,37,(Color){10,20,29,235});
+        DrawText(TextFormat("%02d",i+1),16,10,18,ORANGE);
+        DrawText(label,56,10,18,RAYWHITE);
+        DrawRectangleLinesEx((Rectangle){0,0,WIDTH,HEIGHT},2,(Color){10,20,29,255});
+        EndTextureMode();
+        Image snap=LoadImageFromTexture(frame.texture);
+        ImageFlipVertical(&snap);
+        ImageDrawImage(&sheet,snap,k%3*WIDTH,k/3*HEIGHT,WHITE);
+        UnloadImage(snap);
+    }
+    if (!ExportImage(sheet,path)) ok=false;
+    ImageResize(&sheet,960,540);
+    if (!ExportImage(sheet,TextFormat("%s.preview.png",path))) ok=false;
+    UnloadImage(sheet);
+    UnloadRenderTexture(frame);
+    crew_unload();
+    CloseWindow();
+    printf("ARMORY %s %d moving groups, inventory and interruption %s\n",id,parts,ok?"PASS":"FAIL");
+    return ok ? 0 : 1;
+}

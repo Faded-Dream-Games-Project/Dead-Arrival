@@ -594,3 +594,18 @@ void crew_gallery_draw(void)
     DrawText("A / D   Browse      Drag   Rotate      Space   Auto-spin",x,h-61,17,dim);
     DrawText("Esc   Back",w-x-110,h-61,18,hovered(0) ? rust : white);
 }
+
+// Neutral orthographic inspection with the same meshes and materials as play.
+int crew_profile(int i)
+{
+    Model m=kit.props[i];
+    BoundingBox b=kit.bounds[i];
+    float height=fmaxf((b.max.z-b.min.z)*.65f,(b.max.y-b.min.y)*1.32f);
+    Camera3D cam={{-2,0,0},{0,0,0},{0,1,0},height,CAMERA_ORTHOGRAPHIC};
+    BeginMode3D(cam);
+    lighting(cam.position,1.14f);
+    Vector3 pivot=Vector3Scale(Vector3Add(b.max,b.min),-.5f);
+    piece(m,MatrixTranslate(pivot.x,pivot.y,pivot.z));
+    EndMode3D();
+    return m.meshCount;
+}
