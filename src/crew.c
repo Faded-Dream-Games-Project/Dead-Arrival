@@ -379,6 +379,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         float yaw=rest*(compact?.29f:.235f)+cycle.yaw*.82f+.18f*weight;
         float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
         if (!strcmp(r->kind,"side")) roll*=.44f;
+        if (!strcmp(r->kind,"capacitor")) roll=.09f*weight;
         if (!strcmp(r->kind,"pump")) roll=.96f*weight;
         if (!strcmp(r->kind,"long_recoil")) roll=.82f*weight;
         x+=cycle.shift.x*.54f-.026f*weight;
@@ -701,6 +702,12 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         action=MatrixMultiply(MatrixRotateZ(spin),MatrixTranslate(0,0,open*r->travel));
         float unlock=ramp(.12f,.18f,t)-ramp(seat-.06f,seat,t);
         feed=MatrixMultiply(hinge(r->feed,MatrixRotateY(unlock*1.35f)),feed);
+        if (!strcmp(r->kind,"capacitor"))
+        {
+            float carry=ramp(.31f,.41f,t)-ramp(.44f,seat-.10f,t);
+            feed=at(hinge(r->feed,MatrixRotateX(unlock*1.97f)),
+                    (Vector3){-.204f*out,-.46f*carry,.046f*carry});
+        }
     }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
@@ -732,6 +739,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         palm.y+=.033f;
     }
     Vector3 support=r->support;
+    if (!strcmp(r->kind,"capacitor")) palm.y-=.034f;
     if (hinged)
     {
         support=Vector3Transform(support,tube);

@@ -731,6 +731,49 @@ def ray_gun():
     sight(43,352,67,48,21,'optic',0xff7139)
     export('ray_gun','ionic',67,(-5,9,205),34,(0,-94,115),(0,0,162),1.1)
 
+def arc_cannon():
+    grip(4,-17,-185,41,blue,leather,-46,False)
+    guard(30,-43,73)
+    panel(0,79,[(-93,42),(164,42),(239,3),(211,-55),(98,-67),(61,-42),(-48,-45),(-107,-17)],iron,6)
+    for x in sides:
+        panel(x*39,11,[(-101,4),(-60,29),(6,30),(38,5),(21,-28),(-73,-21)],0x296276,3)
+        line(x*46,[(-69,8),(-34,18),(11,18),(87,-19),(221,-5)],5,brass)
+        rod((x*43,4,-35),(x*57,4,-35),29,blue)
+        rod((x*57,4,-35),(x*59,4,-35),24,0x68bbff)
+        rod((x*59,4,-35),(x*61,4,-35),17,iron)
+    barrel(-109,-91,24,blue,12)
+    ring(-110,12,17,1.8,brass)
+    for i in range(-2,3): box(0,12+i*4,-110,23,1.6,2,0x68bbff)
+    for f in [62,179,235]: pin(f,4,43,4,bright)
+    for x in sides: box(x*44,-8,435,12,23,22,steel)
+    box(0,39,87,41,18,172,blue)
+    for f in range(9,148,15): box(0,50,f,42,6,6,steel)
+    sight(16,354,81,48,27,'optic',0x59d5ff)
+    part('feed')
+    rod((-52,-1,125),(-128,-1,125),47,blue,n=24)
+    for i in range(3):
+        a=tau*i/3
+        y,f=-1+28*cos(a),125+28*sin(a)
+        rod((-33,y,f),(-129,y,f),19,steel)
+        rod((-55,y,f),(-121,y,f),20,0x5ebcff)
+        for k in range(5): rod((-67-k*10,y,f),(-64-k*10,y,f),22,blue)
+    rod((-125,-1,125),(-139,-1,125),51,iron,n=24)
+    rod((-139,-1,125),(-140,-1,125),34,brass,n=6)
+    part('action')
+    barrel(195,285,37,iron)
+    for i in range(8):
+        a=tau*i/8
+        barrel(220,273,10,brass,38*cos(a),38*sin(a))
+    part('barrel')
+    bore(264,411,21,0x6bbdff)
+    for x in sides:
+        panel(x*43,23,[(240,17),(292,35),(451,27),(533,0),(469,1),(386,9),(285,8),(266,-8)],0x326475,3)
+        line(x*43,[(266,-7),(325,-29),(401,-27),(443,5)],7,iron)
+        line(x*55,[(283,24),(337,22),(442,18),(509,4)],3,0x59d5ff)
+    barrel(335,361,34,iron)
+    box(0,-54,243,40,49,98,blue)
+    export('arc_cannon','capacitor',81,(0,-45,257),51,(-103,1,125),(-67,0,125),.98)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
