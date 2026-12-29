@@ -774,6 +774,49 @@ def arc_cannon():
     box(0,-54,243,40,49,98,blue)
     export('arc_cannon','capacitor',81,(0,-45,257),51,(-103,1,125),(-67,0,125),.98)
 
+def railgun():
+    stock([(-291,-44,50,151,11),(-264,-39,52,146,11),(-242,-5,45,57,9),(-132,-5,44,55,7),(-75,-7,44,67,9)],blue)
+    for x in sides:
+        line(x*19,[(-270,-99),(-142,-39),(-40,-39)],10,steel)
+    grip(-12,-47,-172,39,blue,iron,-40)
+    guard(22,-41,74,iron)
+    beam([(-132,0,45,58,8),(-79,0,74,93,13),(207,0,78,87,17),(266,0,65,58,9)],0x667065)
+    for x in sides:
+        panel(x*39,5,[(-75,17),(162,24),(221,-6),(151,-33),(-28,-28)],blue)
+        for i in range(10): box(x*42,0,-15+i*19,3,22,7,0x81ffba)
+        line(x*46,[(-69,13),(146,19),(225,-7),(277,-7)],4,brass)
+    sight(47,712,86,40,26,'optic',mint)
+    ring(112,86,21,3,iron)
+    for x in sides:
+        line(x*19,[(128,50),(112,69),(48,69),(34,48)],4,iron)
+        line(x*19,[(48,91),(111,91)],3,blue)
+        for f in [39,127,201]: pin(f,28,37,3,steel)
+    for i in range(7): box(0,47,-52+i*9,45,7,5,blue)
+    box(0,70,711,17,26,13,iron)
+    box(0,39,-169,39,14,97,leather)
+    box(0,49,32,49,10,159,blue)
+    part('action')
+    barrel(217,306,39,blue)
+    for j in range(12):
+        a=tau*j/12
+        barrel(239,291,6,steel,38*cos(a),38*sin(a))
+    part('barrel')
+    for y in [-22,22]:
+        box(0,y,511,61,24,478,iron,4)
+        for x in sides:
+            box(x*30,y,505,7,11,458,brass)
+            box(x*32,y*.58,517,4,4,418,0x81ffbe)
+    for f in [301,338,412,580,687,730]:
+        for x in sides: box(32*x,0,f,14,81,18,blue)
+        band(f,0,71,76,blue,11)
+    box(0,-35,325,60,35,162,blue)
+    magazine([(121,-27,64),(129,-92,59),(136,-141,56)],48,steel,3)
+    part('feed')
+    for x in sides: box(25*x,-86,126,4,23,86,blue)
+    for x in sides:
+        for i in range(5): box(x*28,-85,89+i*17,2,11,9,mint)
+    export('railgun','rail',86,(0,-24,351),63,(0,-114,134),(0,0,248),.98)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':

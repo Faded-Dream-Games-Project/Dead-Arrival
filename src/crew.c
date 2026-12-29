@@ -380,6 +380,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
         if (!strcmp(r->kind,"side")) roll*=.44f;
         if (!strcmp(r->kind,"capacitor")) roll=.09f*weight;
+        if (!strcmp(r->kind,"rail")) roll=.09f*weight;
         if (!strcmp(r->kind,"pump")) roll=.96f*weight;
         if (!strcmp(r->kind,"long_recoil")) roll=.82f*weight;
         x+=cycle.shift.x*.54f-.026f*weight;
@@ -702,6 +703,12 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         action=MatrixMultiply(MatrixRotateZ(spin),MatrixTranslate(0,0,open*r->travel));
         float unlock=ramp(.12f,.18f,t)-ramp(seat-.06f,seat,t);
         feed=MatrixMultiply(hinge(r->feed,MatrixRotateY(unlock*1.35f)),feed);
+        if (!strcmp(r->kind,"rail"))
+        {
+            float tilt=ramp(.23f,.4f,t)-ramp(.44f,seat-.105f,t);
+            feed=at(hinge(r->feed,MatrixRotateX(-.67f*tilt)),away);
+            action=MatrixTranslate(0,0,-.029f*(out+shot));
+        }
         if (!strcmp(r->kind,"capacitor"))
         {
             float carry=ramp(.31f,.41f,t)-ramp(.44f,seat-.10f,t);
