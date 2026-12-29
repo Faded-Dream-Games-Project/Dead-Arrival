@@ -191,15 +191,17 @@ static void test_cycles(void)
             if (Vector3Distance(poses[i].shift,poses[j].shift)<.001f &&
                 fabsf(poses[i].roll-poses[j].roll)<.001f &&
                 Vector3Distance(poses[i].offset,poses[j].offset)<.001f) distinct=false;
-        if (s->ammo || s->reserve!=5) continue;
+        if (s->ammo+s->reserve!=5 || s->ammo<0) continue;
         g_player.sprinting=true;
         reload_update(s,duration*.4f);
         g_player.sprinting=false;
-        if (s->reload_t || s->ammo || s->reserve!=5) continue;
+        if (s->reload_t || s->ammo+s->reserve!=5) continue;
+        s->ammo=0; s->reserve=5;
         player_reload_current();
         reload_update(s,duration*.5f);
         player_switch_slot(1-slot);
-        if (s->reload_t || s->ammo || s->reserve!=5) continue;
+        if (s->reload_t || s->ammo+s->reserve!=5) continue;
+        s->ammo=0; s->reserve=5;
         player_switch_slot(slot);
         player_reload_current();
         reload_update(s,duration*.81f);

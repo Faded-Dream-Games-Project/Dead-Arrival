@@ -1,5 +1,5 @@
 // Snow Drop first-person animation. All keyframes use a fraction of the
-// current cycle, including perk bonuses. Motion is cosmetic.
+// current cycle, including perk bonuses. The model and inventory share insertion times.
 #include "physics.h"
 
 #define DROP_LIMIT 12
@@ -126,6 +126,7 @@ void reload_drops_draw(void)
 void reload_cancel(WeaponSlot *s)
 {
     s->reload_t=s->reload_duration=0;
+    s->reload_count=s->reload_start=0;
 }
 
 float reload_progress(const WeaponSlot *s)
@@ -139,8 +140,28 @@ void player_reload_current(void)
     WeaponSlot *s=&g_player.slots[g_player.cur_slot];
     if (!weapons_get(s->def) || s->reload_t>0 || s->ammo>=weapon_mag_size(s) ||
         s->reserve<=0 || g_player.sprinting || g_player.drink_t>0 || g_player.knife_t>0) return;
+    s->reload_start=s->ammo;
+    s->reload_count=clampi(weapon_mag_size(s)-s->ammo,0,s->reserve);
     s->reload_t=s->reload_duration=fmaxf(.01f,weapon_reload_time(s));
     sfx_play("reload",.62f,1);
+}
+
+bool reload_individual(const WeaponSlot *s)
+{
+    const WeaponDef *d=weapons_get(s->def);
+    return d && (d->cls==WCLASS_SHOTGUN || d->cls==WCLASS_SNIPER || d->dual);
+}
+
+// Fractions of the actual perk-adjusted animation, shared with the hands.
+// A short reserve or partial reload simply has fewer insertions.
+float reload_seat(const WeaponSlot *s,int index)
+{
+    const WeaponDef *d=weapons_get(s->def);
+    if (!reload_individual(s)) return track(s)->merge;
+    if (d->dual) return index<s->reload_count/2 ? .415f : .805f;
+    if (!strcmp(d->id,"double_barrel"))
+        return s->reload_count==1 ? .685f : .47f+.30f*(index+1)/s->reload_count;
+    return .235f+.55f*(index+1)/s->reload_count;
 }
 
 void reload_update(WeaponSlot *s,float dt)
@@ -157,16 +178,25 @@ void reload_update(WeaponSlot *s,float dt)
     float t=reload_progress(s);
     if (start<c->release && t>=c->release)
     {
-        drop_part(s,false);
-        if (weapons_get(s->def)->dual) drop_part(s,true);
+        // Long magazines are retained in the support hand. Never spawn
+        // a second copy of a carried part or a whole cylinder as debris.
+        const WeaponDef *d=weapons_get(s->def);
+        if (d->cls==WCLASS_PISTOL && strcmp(d->id,"python") && !d->dual && !s->reload_start)
+            drop_part(s,false);
         sfx_play("box_latch",.48f,1.31f);
     }
     if (start<c->gather && t>=c->gather) sfx_play("weapon_switch",.42f,1.12f);
-    if (start<c->merge && t>=c->merge)
+    int due=0;
+    for (int i=0;i<s->reload_count;i++)
     {
-        int need=clampi(weapon_mag_size(s)-s->ammo,0,s->reserve);
-        s->ammo+=need;
-        s->reserve-=need;
+        float seat=reload_seat(s,i);
+        if (start<seat && t>=seat) due++;
+    }
+    int add=clampi(due,0,clampi(weapon_mag_size(s)-s->ammo,0,s->reserve));
+    if (add>0)
+    {
+        s->ammo+=add;
+        s->reserve-=add;
         sfx_play("reload_end",.65f,1);
     }
     if (start<c->settle && t>=c->settle)

@@ -284,6 +284,7 @@ typedef struct WeaponSlot {
     int   reserve;          // spare
     float cooldown;         // time until next shot
     float bloom, settle;    // accumulated extra cone angle, seconds before recovery
+    int reload_start, reload_count; // plan at the start of this animation
     float reload_duration;
     float reload_t;         // >0 while reloading
     float switch_t;         // raise/lower animation timer
@@ -823,6 +824,8 @@ typedef struct ReloadPose {
 } ReloadPose;
 ReloadPose reload_pose(const WeaponSlot *s);
 float reload_progress(const WeaponSlot *s);
+float reload_seat(const WeaponSlot *s,int index);
+bool reload_individual(const WeaponSlot *s);
 void reload_cancel(WeaponSlot *s);
 void reload_update(WeaponSlot *s, float dt);
 void reload_drops_reset(void);
