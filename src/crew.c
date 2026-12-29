@@ -3,6 +3,40 @@
 #include "game.h"
 #include "rlgl.h"
 
+// GLB mesh order is explicit in tools/armory/mesh.py. Rig positions are
+// authored relative to the grip, in lateral, height, forward coordinates.
+enum { FRAME, FEED, ACTION, TRIGGER, BARREL, EXTRA };
+typedef struct {
+    char kind[20];
+    float sight,scale,travel;
+    Vector3 support,feed,pivot;
+} Rig;
+static Rig rigs[MAX_WEAPONS];
+
+static Vector3 local_point(Vector3 v) { return (Vector3){v.x*.001f,v.y*.001f,-v.z*.001f}; }
+static void load_rigs(void)
+{
+    FILE *f=fopen(ASSETS_DIR "/models/crew/rigs.cfg","r");
+    if (!f) return;
+    char line[256],id[64];
+    while (fgets(line,sizeof line,f))
+    {
+        Rig r={0};
+        if (sscanf(line,"%63s %19s %f %f %f %f %f %f %f %f %f %f %f %f",id,r.kind,
+            &r.sight,&r.scale,&r.support.x,&r.support.y,&r.support.z,&r.travel,
+            &r.feed.x,&r.feed.y,&r.feed.z,&r.pivot.x,&r.pivot.y,&r.pivot.z)!=14) continue;
+        int i=weapons_find(id);
+        if (i<0) continue;
+        r.feed=local_point(r.feed);
+        r.support=local_point(r.support);
+        r.pivot=local_point(r.pivot);
+        r.travel*=.001f;
+        r.sight*=.001f;
+        rigs[i]=r;
+    }
+    fclose(f);
+}
+
 typedef struct {
     Model body, hem, glove[2], leg[2];
 } Outfit;
@@ -46,6 +80,7 @@ static Model outfit_piece(int i, const char *part)
 
 void crew_load(void)
 {
+    load_rigs();
     kit.shader=LoadShader(ASSETS_DIR "/shaders/crew.vs",ASSETS_DIR "/shaders/crew.fs");
     kit.sleeve=GetShaderLocation(kit.shader,"sleeve");
     kit.fade=GetShaderLocation(kit.shader,"fade");
@@ -78,7 +113,13 @@ void crew_load(void)
         kit.part[i]=-1;
         // Mesh order varies between exporters. Both pieces share one
         // origin, with the smaller Z span reserved for the movable art.
-        if (kit.props[i].meshCount==2)
+        if (rigs[i].scale && kit.props[i].meshCount>=EXTRA)
+        {
+            kit.part[i]=FEED;
+            BoundingBox mag=GetMeshBoundingBox(kit.props[i].meshes[FEED]);
+            kit.pivot[i]=Vector3Scale(Vector3Add(mag.min,mag.max),.5f);
+        }
+        else if (kit.props[i].meshCount==2)
         {
             BoundingBox a=GetMeshBoundingBox(kit.props[i].meshes[0]);
             BoundingBox b=GetMeshBoundingBox(kit.props[i].meshes[1]);
@@ -322,6 +363,28 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
     bool compact=def->cls==WCLASS_PISTOL;
     float dip=clampf(s->switch_t/.35f,0,1);
     float kick=clampf(g_player.recoil,0,.115f);
+    const Rig *r=&rigs[s->def];
+    if (r->scale)
+    {
+        // The local line (0, sight, z) projects exactly onto the hitscan
+        // centre. ADS suppresses sway and model kick, the camera already kicks.
+        float rest=1-blend;
+        float weight=cycle.weight;
+        float gait=clampf(hypotf(g_player.vel.x,g_player.vel.z)/4,0,1)*rest;
+        float x=(compact?.154f:.182f)*rest+.011f*gait*sinf(g_player.bob_t);
+        float y=lerpf(compact?-.108f:-.134f,-r->sight*r->scale,blend);
+        y+=.008f*gait*cosf(2*g_player.bob_t)-dip*.16f-.59f*conceal;
+        float z=lerpf(compact?-.388f:-.427f,compact?-.306f:-.345f,blend);
+        float pitch=rest*(.143f+kick*1.1f)+cycle.pitch*.65f;
+        float yaw=rest*(compact?.29f:.235f)+cycle.yaw*.82f+.18f*weight;
+        float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
+        x+=cycle.shift.x*.54f-.026f*weight;
+        y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
+        z+=cycle.shift.z*.92f+rest*kick*.47f;
+        Matrix m=MatrixMultiply(MatrixScale(r->scale,r->scale,r->scale),MatrixRotateX(pitch));
+        m=MatrixMultiply(m,MatrixRotateZ(roll));
+        return at(MatrixMultiply(m,MatrixRotateY(yaw)),(Vector3){x,y,z});
+    }
     if (def->dual) kick=0; // the firing hand kicks independently
     float walk=clampf(Vector2Length((Vector2){g_player.vel.x,g_player.vel.z})/4,0,1);
     float sway=walk*(1-.83f*blend);
@@ -392,6 +455,70 @@ static void draw_glove(int side,Matrix pose,float weight)
     }
 }
 
+static Matrix hinge(Vector3 pivot, Matrix turn)
+{
+    return at(MatrixMultiply(MatrixTranslate(-pivot.x,-pivot.y,-pivot.z),turn),pivot);
+}
+
+static void joint(Model model,int j,Matrix local,Matrix root)
+{
+    if (j>=model.meshCount) return;
+    DrawMesh(model.meshes[j],model.materials[model.meshMaterial[j]],MatrixMultiply(local,root));
+}
+
+static Matrix hand_pose(Matrix root,Vector3 handle,float scale)
+{
+    Matrix size=MatrixScale(scale,scale,scale);
+    return MatrixMultiply(at(size,handle),root);
+}
+
+static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
+{
+    int idx=s->def;
+    const Rig *r=&rigs[idx];
+    Model model=kit.props[idx];
+    const WeaponDef *d=weapons_get(idx);
+    float t=reload_progress(s);
+    float dt=weapon_cooldown_time(s)-s->cooldown;
+    float shot=s->cooldown>0 && s->switch_t<=0 ? ramp(0,.026f,dt)*(1-ramp(.028f,.105f,dt)) : 0;
+    float seat=s->reload_count ? reload_seat(s,0) : .7f;
+    float reach=ramp(.02f,.15f,t)-ramp(seat+.035f,.97f,t);
+    float open=shot;
+    Matrix still=MatrixIdentity(),action=still,feed=still,tube=still;
+    bool empty=s->reload_t>0 ? !s->reload_start : !s->ammo;
+    bool pistol=d->cls==WCLASS_PISTOL;
+    bool drop=pistol && empty;
+    bool show=true;
+    Vector3 aim=r->feed;
+    // Magazine clears the well along its local axis before the wrist turns.
+    float out=ramp(.155f,.385f,t)-ramp(.41f,seat,t);
+    float turn=ramp(.27f,.41f,t)-ramp(.45f,seat-.085f,t);
+    Vector3 away={-.06f*turn,-(.145f+.058f*turn)*out,pistol?.047f*out:0};
+    away=Vector3Add(away,Vector3Scale(cycle.offset,.23f*turn));
+    if (drop && t>0 && t<.41f)
+    {
+        show=!cycle.detached;
+        away=(Vector3){-.12f*ramp(.04f,.35f,t),-.31f*ramp(.03f,.39f,t),0};
+    }
+    if (empty && pistol) open=fmaxf(open,1-ramp(seat+.04f,seat+.135f,t));
+    if (empty && !pistol) open=fmaxf(open,ramp(seat,seat+.095f,t)-ramp(seat+.095f,.965f,t));
+    action=MatrixTranslate(0,0,r->travel*open);
+    if (!strcmp(r->kind,"slide")) tube=MatrixTranslate(0,-.002f*open,.005f*open);
+    feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.35f*turn)),away);
+    if (show) joint(model,FEED,feed,root);
+    joint(model,FRAME,still,root);
+    joint(model,ACTION,action,root);
+    joint(model,BARREL,tube,root);
+    joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
+    draw_glove(1,hand_pose(root,(Vector3){.002f,-.007f,0},.69f),1);
+    Vector3 palm=Vector3Transform(aim,feed);
+    palm.y+=.013f;
+    Vector3 left=Vector3Lerp(r->support,palm,reach);
+    if (pistol) left.y-=.019f*(1-reach);
+    left.x-=.024f*sinf(PI*reach);
+    draw_glove(0,hand_pose(root,left,.56f),1);
+}
+
 // Mirror the entire right-hand grip, including the magazine path. Mirroring
 // reverses triangle winding, so switch the culled face for the left draw.
 static void twins(const WeaponSlot *s, Matrix base, ReloadPose cycle)
@@ -451,6 +578,12 @@ bool crew_hands(int idx,float dt)
     if (slash) slash_pose();
     else if (drinking) drink_pose();
     if (conceal>=.99f) { EndMode3D(); return true; }
+    if (rigs[idx].scale && kit.props[idx].meshCount>=EXTRA)
+    {
+        articulated(s,pose,cycle);
+        EndMode3D();
+        return true;
+    }
     if (def->dual)
     {
         twins(s,pose,cycle);

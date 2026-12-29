@@ -1,0 +1,238 @@
+"""Parametric game art. Coordinates are lateral, height and forward in artist units.
+Emit named, independently animated GLB meshes in the same space as the gloves.
+Run from the repo root, e.g. python3 tools/armory/guns.py m1911
+"""
+import json
+import struct
+from math import sin, cos, tau, sqrt, pi
+from pathlib import Path
+
+OUT = Path("assets/models/crew")
+# cold steel, phosphate, edges, oxidized cavities, oiled furniture, highlights
+iron, blue, steel, bright, black = 0x394550, 0x233141, 0x62717e, 0xa2adb0, 0x10171c
+walnut, cherry, oak, leather, brass = 0x73402b, 0x974930, 0xad6939, 0x43281f, 0xd3994b
+mint, amber, bone, red = 0x70ffdb, 0xff9f37, 0xede0b7, 0xb22724
+sides = (-1, 1)
+groups = {}
+def part(name):
+    global current
+    current=groups.setdefault(name, [])
+
+def add(a,b): return tuple(x+y for x,y in zip(a,b))
+def sub(a,b): return tuple(x-y for x,y in zip(a,b))
+def mul(a,f): return tuple(x*f for x in a)
+def dot(a,b): return sum(x*y for x,y in zip(a,b))
+def cross(a,b):
+    x,y,z=a; u,v,w=b
+    return (y*w-z*v,z*u-x*w,x*v-y*u)
+def unit(v): return mul(v,1/max(1e-10,sqrt(dot(v,v))))
+def mix(a,b,f): return add(a,mul(sub(b,a),f))
+def mean(v): return tuple(sum(axis)/len(v) for axis in zip(*v))
+def shade(c,f):
+    return sum(int(min(255,((c>>k)&255)*f))<<k for k in (0,8,16))
+def face(points,c,center):
+    # Winding flips on conversion from positive forward to GL -Z.
+    p,q,r=points[:3]
+    n=unit(cross(sub(q,p),sub(r,p)))
+    if dot(n,sub(p,center))<0:
+        n=mul(n,-1)
+    else:
+        points=points[::-1]
+    if dot(n,n)>.99:
+        current.append((points,n,c))
+
+def loft(loops,c,caps=True):
+    for a,b in zip(loops,loops[1:]):
+        center=mean(a+b)
+        for i in range(len(a)):
+            face([a[i-1],a[i],b[i],b[i-1]],c,center)
+    if caps:
+        for i,j in [(0,1),(-1,-2)]: face(loops[i],c,mean(loops[j]))
+
+def beam(stations,c,x=0):
+    """Octagonal sections (forward, height, full width, full depth, chamfer)."""
+    rings=[]
+    for f,y,w,h,r in stations:
+        a,b=w/2,h/2
+        r=min(r,a*.92,b*.92)
+        rings.append([(x+u,y+v,f) for u,v in
+            [(-a+r,b),(a-r,b),(a,b-r),(a,-b+r),(a-r,-b),(-a+r,-b),(-a,-b+r),(-a,b-r)]])
+    loft(rings,c)
+
+def box(x,y,f,w,h,d,c,r=1):
+    r=min(r,d*.24,h*.32,w*.32)
+    beam([(f+t,y,w-k,h-k,r) for t,k in
+          [(-d/2,r),(-d/2+r,0),(d/2-r,0),(d/2,r)]],c,x)
+
+def panel(x,w,path,c,b=.8):
+    """Extrude a side outline with a narrow polished shoulder."""
+    mid=mean(path)
+    a=min(b,w*.29)
+    rings=[]
+    for X,inset in [(-w/2,a),(-w/2+a,0),(w/2-a,0),(w/2,a)]:
+        rings.append([(x+X,y,f) for f,y in [add(p,mul(unit(sub(mid,p)),inset)) for p in path]])
+    loft(rings,c,False)
+    # Ear clipping keeps the silhouette intact along concave wrist cutouts.
+    def turn(a,b,p): return (b[0]-a[0])*(p[1]-a[1])-(p[0]-a[0])*(b[1]-a[1])
+    order=list(range(len(path)))
+    if sum(turn((0,0),path[i-1],path[i]) for i in order)<0: order.reverse()
+    while len(order)>2:
+        for j,k in enumerate(order):
+            take=[order[j-1],k,order[(j+1)%len(order)]]
+            p,q,r=[path[i] for i in take]
+            if turn(p,q,r)<=1e-6: continue
+            if any(min(turn(p,q,u),turn(q,r,u),turn(r,p,u))>=0
+                   for i,u in enumerate(path) if i in order and i not in take): continue
+            for side in [0,-1]:
+                face([rings[side][i] for i in take],c,(x,0,0))
+            order.pop(j)
+            break
+        else: raise ValueError(path)
+
+def rod(a,b,r,c,end=None,n=16):
+    v=unit(sub(b,a))
+    u=unit(cross(v,(0,1,0) if abs(v[1])<.9 else (1,0,0)))
+    w=cross(v,u)
+    rings=[]
+    for p,radius in [(a,r),(b,r if end is None else end)]:
+        rings.append([add(p,add(mul(u,radius*cos(tau*i/n)),mul(w,radius*sin(tau*i/n)))) for i in range(n)])
+    loft(rings,c)
+def barrel(f,g,r,c=iron,y=0,x=0,end=None):
+    rod((x,y,f),(x,y,g),r,c,end,28)
+def bore(f,g,r,c=iron,x=0,y=0,end=None):
+    k=end or r
+    barrel(f,g,r,c,y,x,k)
+    barrel(g-4,g+.4,k+.55,steel,y,x)
+    barrel(g+.4,g+.65,k*.72,black,y,x)
+def line(x,path,r,c):
+    for (f,y),(g,h) in zip(path,path[1:]): rod((x,y,f),(x,h,g),r,c,n=8)
+def pin(f,y,w,r=3,c=steel):
+    for s in sides:
+        rod((s*(w-1),y,f),(s*(w+1),y,f),r,c,n=16)
+        rod((s*(w+1),y+r*.4,f-r*.61),(s*(w+1),y-r*.4,f+r*.61),r*.13,black,n=6)
+def band(f,y,w,h,c=blue,d=9):
+    box(0,y,f,w,h,d,c,2)
+    pin(f,y-h*.23,w/2,1.9)
+def ribs(x,f,y,num,gap,h,c=steel,slant=0,r=.75):
+    for s in sides:
+        for i in range(num):
+            line(s*x,[(f+i*gap,y-h/2),(f+i*gap+slant,y+h/2)],r,c)
+def ring(f,y,r,thick,c,x=0,n=28):
+    for i in range(n):
+        def at(j): return (x+cos(tau*j/n)*r,y+sin(tau*j/n)*r,f)
+        rod(at(i-.1),at(i+1.1),thick,c,n=8)
+def grip(t,b,h,w,c,trim,top=-20,check=True):
+    panel(0,w,[(t-21,top),(t+20,top),(t+14,top-29),(b+19,h+4),(b-16,h),(b-21,h+8),(t-14,top-30)],c,3)
+    for s in sides:
+        x=s*w/2
+        panel(x,4,[(t-11,top-13),(t+12,top-11),(b+13,h+8),(b-14,h+7)],trim,1)
+    for a in [.25,.82]:
+        pin(t+(b-t)*a,top+(h-top)*a,w/2+2,3.2,brass if check else steel)
+    for i in range(13):
+        a=.33+i*.033
+        f=t+(b-t)*a
+        y=top+(h-top)*a
+        for s in sides:
+            for dy in ([-3,3] if check else [1]):
+                line(s*(w/2+2),[(f-10,y-dy),(f+10,y+dy)],.44,shade(trim,.54))
+def guard(t=30,y=-24,width=38,c=blue):
+    line(0,[(t-15,y),(t-13,y-25),(t-7,y-29),(t+width-21,y-28),(t+width-14,y-20),(t+width-13,y)],2.9,c)
+    part('trigger')
+    panel(0,7,[(t-6,y+3),(t+4,y+2),(t-1,y-9),(t+1,y-15),(t+6,y-19),(t+1,y-19),(t-7,y-12)],steel)
+    part('frame')
+def magazine(points,width,c=iron,grooves=2):
+    """Follow a curved feed using paired edges, with pressed flutes."""
+    part('feed')
+    a=points[0]; b=points[-1]
+    panel(0,width,[(f-d,y) for f,y,d in points]+[(f+d,y) for f,y,d in reversed(points)],c,2)
+    for s in sides:
+        for i in range(grooves):
+            u=(i-(grooves-1)*.5)*.49
+            path=[(f+d*u,y) for f,y,d in points]
+            path[0]=mix(path[0],path[1],.21)
+            path[-1]=mix(path[-1],path[-2],.18)
+            line(s*width*.5,path,1.45,shade(c,.52))
+            line(s*width*.5,[(z+1,h) for z,h in path],.72,shade(c,1.35))
+    f,y,d=b
+    box(0,y-1,f,width+3,6,d*2+3,blue)
+    part('frame')
+def stock(points,c=walnut):
+    beam(points,c)
+    f,y,w,h,r=points[0]
+    box(0,y,f,w+1,h+1,10,blue,4)
+    for a,b in zip(points,points[1:]):
+        for s in sides:
+            for i in [-.17,-.04,.08,.2]:
+                def at(p,k): return (s*p[2]*.5,p[1]+p[3]*i*k,p[0])
+                rod(at(a,1),at(b,.86),.56,shade(c,1.18 if i>0 else .78),n=6)
+    pin(f+26,y-3,w/2,3)
+def sight(back,front,top,base,foot,style='blade',color=amber):
+    # Both the front aiming edge and centre of the rear notch lie at (0,top).
+    peep=style in ('peep','hood','optic')
+    box(0,(base+top-6)/2,back,26,top-6-base,21,blue,1.8)
+    if peep:
+        ring(back,top,9 if style!='optic' else 16,2.4,iron)
+        box(0,top-10,back,25,6,14,steel)
+    else:
+        for s in sides:
+            box(s*9,top-2,back,8,11,12,iron)
+            barrel(back-6,back-6.8,1.55,bone,top-1,s*8)
+        box(0,top-7,back,26,4,13,iron)
+    box(0,(top+foot-7)/2,front,13,top-7-foot,16,blue)
+    box(0,top-5,front,4.6,10,6,iron,.45)
+    box(0,top-1.6,front-3.1,3.4,3.2,1,color,.2)
+    if style=='hood': ring(front,top,13,1.6,steel)
+    if style=='peep':
+        for s in sides: box(s*10,top-2,front,2.8,22,12,iron)
+    if style=='optic':
+        for s in sides: box(s*10,top,front,10,1.7,2,color)
+    for i in range(4): box(0,top-9,back+12+i*2,15,2,1,steel)
+def start():
+    groups.clear()
+    for name in ['frame','feed','action','trigger','barrel']: part(name)
+    part('frame')
+
+def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
+    """Open in Blender or load directly. Order is the runtime joint contract."""
+    blob=bytearray()
+    data=dict(asset=dict(version='2.0',generator='Dead Arrival / armory'),scene=0,
+              scenes=[dict(nodes=[])],nodes=[],meshes=[],accessors=[],bufferViews=[])
+    def stream(items,form,code,kind):
+        attr=dict(bufferView=len(data['bufferViews']),componentType=code,count=len(items),type=kind)
+        if code==5121: attr['normalized']=True
+        if code==5126:
+            attr.update(min=list(map(min,zip(*items))),max=list(map(max,zip(*items))))
+        pack=struct.Struct('<'+form).pack
+        chunk=b''.join(pack(*item) for item in items)
+        data['bufferViews'].append(dict(buffer=0,byteOffset=len(blob),byteLength=len(chunk)))
+        blob.extend(chunk)
+        blob.extend(b'\0'*(-len(blob)%4))
+        data['accessors'].append(attr)
+        return len(data['accessors'])-1
+    for name,faces in groups.items():
+        assert faces,name
+        verts=[]; norms=[]; colors=[]; ids=[]
+        for points,n,c in faces:
+            first=len(verts)
+            for x,y,f in points:
+                verts.append((x*.001,y*.001,-f*.001))
+                norms.append((n[0],n[1],-n[2]))
+                colors.append((c>>16,(c>>8)&255,c&255,255))
+            for j in range(2,len(points)): ids.extend([(first,),(first+j-1,),(first+j,)])
+        i=len(data['nodes'])
+        data['nodes'].append(dict(mesh=i,name=name))
+        data['scenes'][0]['nodes'].append(i)
+        attrs=dict(POSITION=stream(verts,'3f',5126,'VEC3'),NORMAL=stream(norms,'3f',5126,'VEC3'),
+                   COLOR_0=stream(colors,'4B',5121,'VEC4'))
+        data['meshes'].append(dict(name=name,primitives=[dict(attributes=attrs,indices=stream(ids,'H',5123,'SCALAR'))]))
+    data['buffers']=[dict(byteLength=len(blob))]
+    desc=json.dumps(data,separators=(',',':')).encode()
+    desc+=b' '*(-len(desc)%4)
+    glb=struct.pack('<4s4I',b'glTF',2,28+len(desc)+len(blob),len(desc),0x4e4f534a)+desc+struct.pack('<I4s',len(blob),b'BIN\0')+blob
+    (OUT/(key+'.glb')).write_bytes(glb)
+    path=OUT/'rigs.cfg'
+    rows=path.read_text().splitlines() if path.exists() else ['# ID action sight scale support(x,y,forward) travel feedGrip(x,y,forward) pivot(x,y,forward)']
+    row=' '.join(map(str,[key,kind,top,scale,*support,travel,*feed,*pivot]))
+    idx=next((i for i,line in enumerate(rows) if line.startswith(key+' ')),len(rows))
+    rows[idx:idx+1]=[row]
+    path.write_text('\n'.join(rows)+'\n')
