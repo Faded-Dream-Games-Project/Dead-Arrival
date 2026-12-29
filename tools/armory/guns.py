@@ -901,6 +901,41 @@ def coldner():
     barrel(425,503,24,iron,end=20)
     export('coldner','coolant',69,(0,-63,212),35,(0,-75,156),(0,-58,134),1.01)
 
+def dual_1911():
+    # Matched compensated long slides, vented triggers, extended wells.
+    grip(1,-19,-127,29,iron,leather,-20,False)
+    panel(0,31,[(-47,-9),(-21,-3),(155,-7),(154,-27),(51,-27),(36,-23),(20,-31),(-21,-29),(-34,-20),(-51,-17)],blue,2)
+    guard(30,-23,54,iron)
+    for x in sides:
+        line(16*x,[(-24,-16),(13,-14),(26,-18)],3,brass)
+        panel(x*16,3,[(1,-41),(-2,-66),(-16,-99),(-20,-88),(-7,-51)],iron)
+        for f in range(68,139,11): box(15*x,-24,f,6,6,6,steel)
+    pin(44,-19,16,3,bright)
+    panel(0,10,[(-47,4),(-39,9),(-26,-13),(-37,-16)],iron)
+    rod((-6,6,-44),(6,6,-44),9,brass)
+    rod((-7,6,-44),(7,6,-44),5,black)
+    box(0,-124,-21,36,13,44,blue)
+    magazine([(2,-21,14),(-23,-139,15)],22,steel)
+    part('feed')
+    box(0,-137,-23,32,14,39,brass)
+    part('action')
+    beam([(-33,4,27,24,5),(-22,5,30,27,6),(123,5,30,27,6),(163,4,29,26,6)],steel)
+    for f in [-27,101]: ribs(15,f,5,7,3.8,17,blue,6,1.3)
+    for x in sides:
+        panel(x*15,1,[(11,-3),(89,-3),(95,2),(92,9),(20,9)],blue)
+        for f in [39,51,63]: line(x*16,[(f,-1),(f+7,7)],1.2,brass)
+    sight(-15,144,31,16,16,'blade',mint)
+    part('barrel')
+    bore(35,197,9,brass,y=5)
+    box(0,3,177,30,29,29,blue,5)
+    for f in [169,181]: box(0,17,f,16,5,7,black)
+    part('carrier')
+    box(0,-161,-19,40,179,48,leather)
+    box(0,-78,-19,44,9,51,walnut)
+    box(0,-110,-19,16,72,52,blue)
+    pin(-19,-91,22,4,brass)
+    export('dual_1911','pair',31,(-8,-44,17),37,(0,-123,-22),scale=1.36)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':

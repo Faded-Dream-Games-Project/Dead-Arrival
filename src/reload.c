@@ -158,7 +158,7 @@ float reload_seat(const WeaponSlot *s,int index)
 {
     const WeaponDef *d=weapons_get(s->def);
     if (!reload_individual(s)) return track(s)->merge;
-    if (d->dual) return index<s->reload_count/2 ? .415f : .805f;
+    if (d->dual) return index<(s->reload_count+1)/2 ? .415f : .805f;
     if (!strcmp(d->id,"double_barrel"))
         return s->reload_count==1 ? .685f : .47f+.30f*(index+1)/s->reload_count;
     return .235f+.55f*(index+1)/s->reload_count;

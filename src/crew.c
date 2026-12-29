@@ -198,6 +198,17 @@ static Matrix at(Matrix m, Vector3 p)
     return MatrixMultiply(m,MatrixTranslate(p.x,p.y,p.z));
 }
 
+static void inventory_model(int i,Matrix pose)
+{
+    Model m=kit.props[i];
+    for (int j=0;j<m.meshCount;j++)
+    {
+        if (j==EXTRA && weapons_get(i)->dual) continue;
+        if (j==FEED && (!strcmp(rigs[i].kind,"pump") || !strcmp(rigs[i].kind,"long_recoil"))) continue;
+        DrawMesh(m.meshes[j],m.materials[m.meshMaterial[j]],pose);
+    }
+}
+
 static void display_item(int i, Vector3 center, float yaw,float width)
 {
     if (i<0 || i>=kit.count || !kit.props[i].meshCount) return;
@@ -212,10 +223,10 @@ static void display_item(int i, Vector3 center, float yaw,float width)
         {
             Vector3 offset={side*width*.235f,side*width*.108f,side*width*.065f};
             Matrix small=MatrixMultiply(MatrixScale(.62f,.62f,.62f),pose);
-            piece(kit.props[i],at(small,Vector3Add(center,offset)));
+            inventory_model(i,at(small,Vector3Add(center,offset)));
         }
     }
-    else piece(kit.props[i],at(pose,center));
+    else inventory_model(i,at(pose,center));
 }
 
 void crew_offer(int i,Vector3 position,float width)
@@ -489,6 +500,57 @@ static Matrix hand_pose(Matrix root,Vector3 handle,float scale)
 {
     Matrix size=MatrixScale(scale,scale,scale);
     return MatrixMultiply(at(size,handle),root);
+}
+
+// One hand always covers the other. Each grip meets its own upright spare
+// in the belt carrier, so neither magazine has to hover in mid-air.
+static void paired_pistols(const WeaponSlot *s,float conceal)
+{
+    const Rig *r=&rigs[s->def];
+    Model m=kit.props[s->def];
+    float t=reload_progress(s);
+    float elapsed=weapon_cooldown_time(s)-s->cooldown;
+    for (int hand=0; hand<2; hand++)
+    {
+        float side=hand ? -1 : 1;
+        float seat=hand ? .805f : .415f;
+        bool exchange=s->reload_count>hand;
+        float lower=exchange ? ramp(seat-.286f,seat,t)-ramp(seat,seat+.152f,t) : 0;
+        float toss=exchange ? ramp(seat-.343f,seat-.188f,t) : 0;
+        float cycle=hand!=(s->ammo%2) && s->cooldown>0 && !s->switch_t ?
+                    ramp(0,.026f,elapsed)-ramp(.027f,.12f,elapsed) : 0;
+        bool empty=(s->reload_t>0 ? s->reload_start : s->ammo)<(hand ? 1 : 2);
+        float lock=empty ? 1-ramp(seat+.017f,seat+.091f,t) : 0;
+        float ads=hand ? 0 : blend;
+        Vector3 p={side*(.205f-.023f*lower)*(1-ads),
+            lerpf(-.104f,-r->sight*r->scale,ads)-lower*.106f-.58f*conceal,
+            lerpf(-.423f,-.328f,ads)-.108f*lower};
+        p.y-=.16f*clampf(s->switch_t/.3f,0,1);
+        if (hand) p.y-=.042f*blend;
+        float present=exchange ? ramp(fmaxf(0,seat-.444f),seat-.31f,t)-ramp(seat+.054f,seat+.186f,t) : 0;
+        p.y+=present*(.159f-.04f*lower);
+        p.z-=present*.078f;
+        Matrix root=MatrixScale(side*r->scale,r->scale,r->scale);
+        root=MatrixMultiply(root,MatrixRotateX((.12f+.107f*cycle)*(1-ads)*(1-lower)));
+        root=MatrixMultiply(root,MatrixRotateY(side*(.347f+.47f*present)*(1-ads)*(1-lower)));
+        root=at(MatrixMultiply(root,MatrixRotateZ(side*(-.081f+lower*.081f)*(1-ads))),p);
+        if (hand) rlSetCullFace(RL_CULL_FACE_FRONT);
+        joint(m,FRAME,MatrixIdentity(),root);
+        joint(m,ACTION,MatrixTranslate(0,0,r->travel*fmaxf(cycle,lock)),root);
+        joint(m,BARREL,MatrixTranslate(0,0,.005f*cycle),root);
+        joint(m,TRIGGER,hinge((Vector3){0,-.02f,-.03f},MatrixRotateX(-cycle*.29f)),root);
+        if (!exchange || t>=seat) joint(m,FEED,MatrixIdentity(),root);
+        else if (toss<1) joint(m,FEED,MatrixTranslate(0,-.51f*toss,.13f*toss),root);
+        if (exchange && lower>0)
+        {
+            Matrix belt=at(MatrixScale(side*r->scale,r->scale,r->scale),
+                           (Vector3){side*.182f,-.091f-.30f*(1-ramp(.07f,.88f,lower)),-.609f});
+            if (t<seat) joint(m,FEED,MatrixIdentity(),belt);
+            joint(m,EXTRA,MatrixIdentity(),belt);
+        }
+        draw_glove(1,hand_pose(root,(Vector3){0,-.008f,0},.69f),1);
+        if (hand) rlSetCullFace(RL_CULL_FACE_BACK);
+    }
 }
 
 static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
@@ -856,7 +918,8 @@ bool crew_hands(int idx,float dt)
     if (conceal>=.99f) { EndMode3D(); return true; }
     if (rigs[idx].scale && kit.props[idx].meshCount>=EXTRA)
     {
-        articulated(s,pose,cycle);
+        if (def->dual) paired_pistols(s,conceal);
+        else articulated(s,pose,cycle);
         EndMode3D();
         return true;
     }
@@ -1014,7 +1077,7 @@ int crew_profile(int i)
     BeginMode3D(cam);
     lighting(cam.position,1.14f);
     Vector3 pivot=Vector3Scale(Vector3Add(b.max,b.min),-.5f);
-    piece(m,MatrixTranslate(pivot.x,pivot.y,pivot.z));
+    inventory_model(i,MatrixTranslate(pivot.x,pivot.y,pivot.z));
     EndMode3D();
     return m.meshCount;
 }

@@ -86,6 +86,7 @@ int armory_capture(const char *id,const char *path,int loaded)
         }
     }
     if (!strcmp(id,"double_barrel")) { samples[2]=.544f; samples[3]=.631f; samples[4]=.715f; samples[5]=.832f; }
+    if (d->dual) { samples[0]=.11f; samples[1]=.29f; samples[2]=.411f; samples[3]=.50f; samples[4]=.72f; samples[5]=.806f; }
     int parts=0;
     for (int k=0;k<9;k++)
     {
