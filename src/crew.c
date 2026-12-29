@@ -678,6 +678,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     joint(model,TRIGGER,hinge((Vector3){0,-.023f,-.03f},MatrixRotateX(-shot*.28f)),root);
     Vector3 grip={.002f,-.007f,0};
     if (clip || !strcmp(d->id,"g43") || !strcmp(d->id,"carbine")) grip=(Vector3){0,.004f,.041f};
+    if (!strcmp(d->id,"bar")) grip=(Vector3){0,.006f,.065f};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
     if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
     if (hinged) grip=(Vector3){0,.007f,.049f};
