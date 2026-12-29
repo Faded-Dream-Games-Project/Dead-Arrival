@@ -134,10 +134,17 @@ static void player_update_camera(float dt)
 
     g_camera.up = (Vector3){ 0, 1, 0 };
 
+    // One transition clock drives zoom, sights and reticle.
+    WeaponSlot *weapon=&g_player.slots[g_player.cur_slot];
+    bool align=g_player.ads && weapon->reload_t<=0 && weapon->switch_t<=0 &&
+               g_player.knife_t<=0 && g_player.drink_t<=0;
+    g_player.aim_blend=clampf(g_player.aim_blend+(align ? 6.f : -8.f)*dt,0,1);
+    float t=g_player.aim_blend;
+    t=t*t*(3-2*t);
     // FOV: sprint/ads zoom
     float target_fov = g_settings.fov;
-    if (g_player.ads && def && def->ads_zoom > 0) target_fov = def->ads_zoom;
-    g_camera.fovy = lerpf(g_camera.fovy, target_fov, clampf(dt * 12.0f, 0, 1));
+    if (def && def->ads_zoom>0) target_fov=lerpf(target_fov,def->ads_zoom,t);
+    g_camera.fovy=target_fov;
     (void)sway;
 
 }

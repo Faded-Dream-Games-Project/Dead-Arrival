@@ -1732,8 +1732,9 @@ int main(int argc, char **argv)
         g.frame_time = dt;
         // update: UI first (ESC/pause handling + menu input), then gameplay
         // only while actually playing (ui_update may switch out of GS_PLAYING)
+        bool playing=g.state==GS_PLAYING;
         ui_update();
-        if (g.state == GS_PLAYING)
+        if (playing && g.state == GS_PLAYING)
         {
             simulation_sample();
             simulation_advance(dt);

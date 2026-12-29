@@ -939,7 +939,7 @@ static void draw_hud(void)
     }
     // ---- crosshair ----
     int cx = W / 2, cy = H / 2;
-    Color chc = (Color){ 230, 230, 230, 220 };
+    Color chc = Fade(RAYWHITE,.86f*(1-g_player.aim_blend));
     float cone=weapon_spread(&g_player.slots[g_player.cur_slot]);
     int gap=clampi((int)roundf(.5f*H*tanf(cone)/tanf(.5f*g_camera.fovy*DEG2RAD)),2,H/2-12);
     for (int i=-1;i<=1;i+=2)

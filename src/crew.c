@@ -437,7 +437,8 @@ bool crew_hands(int idx,float dt)
     const WeaponSlot *s=&g_player.slots[g_player.cur_slot];
     const WeaponDef *def=weapons_get(idx);
     bool compact=def->cls==WCLASS_PISTOL;
-    blend=lerpf(blend,g_player.ads && s->reload_t<=0 ? 1:0,1-expf(-dt*14));
+    (void)dt;
+    blend=ramp(0,1,g_player.aim_blend);
     ReloadPose cycle=s->reload_t>0 ? reload_pose(s) : (ReloadPose){0};
     float conceal=0;
     bool drinking=g_player.drink_t>0, slash=g_player.knife_t>0;

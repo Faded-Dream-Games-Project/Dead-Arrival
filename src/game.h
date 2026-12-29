@@ -726,6 +726,7 @@ void nav_debug_cell(float x, float z);                 // --navcell (levels+dist
 typedef struct Player {
     Stance stance;
     bool aim_latched;
+    float aim_blend;
     float blocked_t;
     Vector3 pos;           // feet position
     Vector3 vel;

@@ -96,7 +96,7 @@ void settings_load(Settings *s)
     FILE *f = fopen(path, "rb");
     if (!f) return;
 
-    bool has_aim=false, has_light=false;
+    bool has_aim=false, has_light=false, legacy=true;
     unsigned fields=0;
     bool valid=true;
     char section[64] = "", key[64], value[192];
@@ -133,6 +133,7 @@ void settings_load(Settings *s)
         else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), -1, 6);
         else if (!strcmp(key, "survivor")) s->survivor = clampi(atoi(value), 0, SURVIVOR_COUNT-1);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), NORMAL, NIGHTMARE);
+        else if (!strcmp(key,"controls_version")) legacy=atoi(value)<2;
         else if (!strcmp(key,"aim_sensitivity"))
         {
             s->aim_sensitivity=clampf(strtof(value,NULL),.2f,6);
@@ -142,6 +143,15 @@ void settings_load(Settings *s)
         else if (controls_read(s,key,value) && !strcmp(key,"key_light")) has_light=true;
     }
     fclose(f);
+    // Migrate only the old stock pair. Explicitly saved hold mode and
+    // custom bindings survive every subsequent launch, including swaps.
+    if (legacy && s->binding[ACT_AIM]==MOUSE_BIND+MOUSE_BUTTON_RIGHT &&
+        s->binding[ACT_FIRE]==MOUSE_BIND+MOUSE_BUTTON_LEFT && !s->toggle_aim)
+    {
+        s->binding[ACT_AIM]=MOUSE_BIND+MOUSE_BUTTON_LEFT;
+        s->binding[ACT_FIRE]=MOUSE_BIND+MOUSE_BUTTON_RIGHT;
+        s->toggle_aim=true;
+    }
     if (!has_aim) s->aim_sensitivity=s->sensitivity;
     if (!has_light && s->binding[ACT_SHAKE]==KEY_L) s->binding[ACT_LIGHT]=KEY_T;
     // Accept the old fullscreen-only format. Reject a partial or malformed

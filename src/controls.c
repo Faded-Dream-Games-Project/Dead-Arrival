@@ -7,8 +7,8 @@ static const struct { const char *id,*label; int key; } actions[ACTION_COUNT]={
     [ACT_LEFT]={"left","Strafe left",KEY_A}, [ACT_RIGHT]={"right","Strafe right",KEY_D},
     [ACT_SPRINT]={"sprint","Sprint",KEY_LEFT_SHIFT}, [ACT_JUMP]={"jump","Jump",KEY_SPACE},
     [ACT_CROUCH]={"crouch","Crouch",KEY_C}, [ACT_PRONE]={"prone","Prone",KEY_Z},
-    [ACT_FIRE]={"fire","Fire",MOUSE_BIND+MOUSE_BUTTON_LEFT},
-    [ACT_AIM]={"aim","Aim",MOUSE_BIND+MOUSE_BUTTON_RIGHT},
+    [ACT_FIRE]={"fire","Fire",MOUSE_BIND+MOUSE_BUTTON_RIGHT},
+    [ACT_AIM]={"aim","Aim",MOUSE_BIND+MOUSE_BUTTON_LEFT},
     [ACT_RELOAD]={"reload","Reload",KEY_R}, [ACT_KNIFE]={"knife","Knife",KEY_V},
     [ACT_KNIFE_ALT]={"knife_alt","Knife (alt)",KEY_F3}, [ACT_GRENADE]={"grenade","Grenade",KEY_G},
     [ACT_USE]={"use","Interact",KEY_F}, [ACT_USE_ALT]={"use_alt","Interact (alt)",KEY_E},
@@ -24,7 +24,8 @@ void controls_defaults(Settings *s)
 {
     s->sensitivity=s->aim_sensitivity=1.6f;
     s->invert_y=false;
-    s->toggle_crouch=s->toggle_aim=false;
+    s->toggle_crouch=false;
+    s->toggle_aim=true;
     s->toggle_prone=true;
     for (int i=0;i<ACTION_COUNT;i++) s->binding[i]=actions[i].key;
 }
@@ -53,7 +54,7 @@ bool controls_read(Settings *s,const char *key,const char *value)
 
 void controls_write(const Settings *s,FILE *f)
 {
-    fprintf(f,"aim_sensitivity = %.3f\ntoggle_crouch = %d\ntoggle_prone = %d\ntoggle_aim = %d\n",
+    fprintf(f,"controls_version = 2\naim_sensitivity = %.3f\ntoggle_crouch = %d\ntoggle_prone = %d\ntoggle_aim = %d\n",
             s->aim_sensitivity,s->toggle_crouch,s->toggle_prone,s->toggle_aim);
     for (int i=0;i<ACTION_COUNT;i++) fprintf(f,"key_%s = %d\n",actions[i].id,s->binding[i]);
 }
