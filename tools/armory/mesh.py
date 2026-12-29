@@ -236,3 +236,26 @@ def export(key,kind,top,support,travel,feed=(0,-110,0),pivot=(0,0,0),scale=1):
     idx=next((i for i,line in enumerate(rows) if line.startswith(key+' ')),len(rows))
     rows[idx:idx+1]=[row]
     path.write_text('\n'.join(rows)+'\n')
+
+def jacket(f,g,r,rows,columns,c,y=0,stagger=False):
+    """Perforated sleeve. Join a grid on the cylinder to the bore of each port."""
+    step=(g-f)/rows
+    half=pi/columns
+    radius=min(r*half,step*.5)*.76
+    for j in range(columns):
+        angle=j*half*2
+        shift=step*.5*(j%2) if stagger else 0
+        for i in range(rows):
+            mid=f+shift+(i+.5)*step
+            def polar(a,z,k):
+                return (k*cos(angle+a),y+k*sin(angle+a),mid+z)
+            def port(a,k):
+                return polar(cos(a)*radius/r,sin(a)*radius,k)
+            def border(a):
+                m=max(abs(cos(a)),abs(sin(a)))
+                return polar(cos(a)*half/m,sin(a)*step*.5/m,r)
+            for k in range(12):
+                a=tau*k/12; b=tau*(k+1)/12
+                center=(0,y,mid)
+                face([port(a,r),port(b,r),border(b),border(a)],c,center)
+                face([port(a,r),port(b,r),port(b,r-3),port(a,r-3)],shade(c,.52),border(a))

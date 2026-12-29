@@ -671,6 +671,28 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         if (held) aim=Vector3Scale(aim,1.f/held);
         reach=ramp(.112f,.222f,t)-ramp(.771f,.854f,t);
     }
+    bool belt=!strcmp(r->kind,"belt");
+    if (belt)
+    {
+        float cover=ramp(.055f,.19f,t)-ramp(.797f,.881f,t);
+        Matrix lid=hinge((Vector3){0,.045f,-.377f},MatrixRotateX(-1.32f*cover));
+        joint(model,EXTRA,lid,root);
+        float change=ramp(.24f,.43f,t)-ramp(.445f,.636f,t);
+        feed=MatrixTranslate(-.078f*change,-.472f*change,.039f*change);
+        float lay=ramp(.615f,seat,t);
+        float fold=ramp(.186f,.246f,t)-lay;
+        Matrix links=hinge((Vector3){-.115f,-.051f,-.273f},MatrixRotateZ(1.16f*fold));
+        links=MatrixMultiply(links,feed);
+        if (!empty || t>.41f) joint(model,EXTRA+1,links,root);
+        Vector3 latch=Vector3Transform((Vector3){0,.09f,-.126f},lid);
+        Vector3 strip=Vector3Transform((Vector3){0,.066f,-.281f},links);
+        Vector3 box=Vector3Transform(r->feed,feed);
+        aim=Vector3Lerp(latch,box,ramp(.155f,.29f,t));
+        aim=Vector3Lerp(aim,strip,ramp(.59f,.69f,t));
+        aim=Vector3Lerp(aim,latch,ramp(.778f,.833f,t));
+        reach=ramp(0,.073f,t)-ramp(.89f,.99f,t);
+        if (empty) action=MatrixTranslate(0,0,r->travel*(ramp(.875f,.938f,t)-ramp(.938f,.986f,t)));
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -692,7 +714,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         grip=Vector3Lerp((Vector3){0,.01f,.042f},bolt,handle);
     }
     draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
-    Vector3 palm=(cylinder || hinged) ? aim : Vector3Transform(aim,feed);
+    Vector3 palm=(cylinder || hinged || belt) ? aim : Vector3Transform(aim,feed);
     palm.y+=clip ? .061f : pistol ? .031f : .013f;
     if (clip) palm.x-=.036f;
     if (manual)
@@ -723,10 +745,10 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     {
         Vector3 bolt=Vector3Transform(r->pivot,action);
         bolt.y+=.032f;
-        float pull=ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
+        float pull=belt ? ramp(.85f,.912f,t)-ramp(.96f,1,t) : ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
         left=Vector3Lerp(left,bolt,pull);
     }
-    if (hinged || pump || auto5 || manual || clip)
+    if (hinged || pump || auto5 || manual || clip || belt)
     {
         left.x-=(hinged ? .113f : .042f)*sinf(PI*reach);
         Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY((hinged ? -.83f : -.68f)*reach));

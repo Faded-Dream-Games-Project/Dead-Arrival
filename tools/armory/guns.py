@@ -646,6 +646,52 @@ def fg42():
     for i in range(7): barrel(610+i*11,615+i*11,19,black)
     export('fg42','side',65,(-4,-13,272),101,(-202,5,99),(50,-19,131),1)
 
+def m1919():
+    grip(1,-23,-174,41,iron,walnut,-36,False)
+    box(0,-8,188,78,99,401,blue,7)
+    box(0,-11,-6,89,109,24,iron,5)
+    guard(39,-45,60,iron)
+    for x in sides:
+        box(x*39,-6,190,4,86,362,iron,2)
+        box(x*42,13,214,3,12,124,black)
+        for f in [17,55,98,147,189,267,300,330,359]:
+            for y in [-37,28]: rod((x*41,y,f),(x*45,y,f),4,steel,3)
+    box(-53,-74,276,18,12,157,iron)
+    box(-43,-45,268,13,66,167,blue)
+    box(0,43,59,61,13,123,iron)
+    box(0,55,44,28,21,56,blue)
+    sight(54,842,81,62,25,'peep',amber)
+    part('action')
+    rod((32,0,191),(95,0,191),8,steel)
+    rod((61,0,191),(98,0,191),14,blue,11)
+    part('barrel')
+    bore(372,972,18,iron)
+    barrel(378,414,32,iron)
+    jacket(411,915,32,20,10,iron,stagger=True)
+    barrel(915,948,32,iron)
+    for f in [388,402,842,923,941]: barrel(f-6,f+6,35,blue)
+    part('feed')
+    box(-113,-140,278,114,165,146,0x444834,6)
+    for x in [-170,-56]:
+        for f in [228,276,324]: box(x,-141,f,7,121,10,0x676443)
+    for y in [-69,-213]: box(-112,y,278,121,12,151,iron)
+    box(-111,-139,205,64,32,4,0x565634)
+    for i in range(4): box(-112,-130-i*5,202,44-i*6,2,2,bone)
+    part('cover')
+    box(0,47,247,83,13,264,iron,4)
+    for x in sides: box(x*29,55,247,7,7,236,steel)
+    box(0,54,125,65,21,18,blue)
+    part('belt')
+    for j in range(11):
+        if j: rod((x,y,248),(-115+max(j-4,0)*19,-59+min(j,4)*22,248),6,blue)
+        x=-115+max(j-4,0)*19
+        y=-59+min(j,4)*22
+        barrel(221,299,8,brass,y,x)
+        barrel(299,324,7,cherry,y,x,1)
+        barrel(235,253,9,blue,y,x)
+        barrel(269,280,9,blue,y,x)
+    export('m1919','belt',81,(-24,-31,383),114,(-117,-133,276),(95,0,191),.90)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
