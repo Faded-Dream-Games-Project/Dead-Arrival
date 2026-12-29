@@ -178,7 +178,7 @@ Open **Settings → Controls** from the main menu or pause menu. Select an actio
 | Input | Action |
 | --- | --- |
 | WASD | Move (Shift to sprint) |
-| Mouse | Look / Left click toggle aim / Right click fire |
+| Mouse | Look / Left click fire / Right click toggle aim |
 | C | Hold to crouch |
 | Z | Toggle prone |
 | Space | Jump |
