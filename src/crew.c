@@ -330,7 +330,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
             +.003f*sinf(g.time*1.75f)-.59f*conceal;
     float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f;
     float yaw=lerpf(.183f,0,blend)+.31f*dip+cycle.yaw;
-    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f+cycle.pitch),MatrixRotateZ(-.32f*dip+cycle.roll));
+    Matrix pose=MatrixMultiply(MatrixRotateX(.093f+kick*.92f+cycle.pitch),MatrixRotateZ(-.32f*dip+cycle.roll+g_player.lean*(1-blend)));
     pose=at(MatrixMultiply(pose,MatrixRotateY(yaw)),Vector3Add((Vector3){x,y,z},cycle.shift));
     return pose;
 }

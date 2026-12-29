@@ -48,10 +48,29 @@ static float stance_height(Stance stance)
 }
 
 float player_radius(void) { return stance_radius(g_player.stance); }
-float player_height(void) { return stance_height(g_player.stance); }
 float player_eye(void)
 {
-    return g_player.stance==PRONE ? .34f : g_player.stance==CROUCHED ? 1.04f : PLAYER_EYE;
+    float target=g_player.stance==PRONE ? .34f : g_player.stance==CROUCHED ? 1.04f : PLAYER_EYE;
+    if (g_player.stance_time<=0) return target;
+    float f=g_player.stance_time/g_player.stance_duration;
+    return lerpf(target,g_player.eye_from,f*f*(3-2*f));
+}
+
+float player_height(void)
+{
+    // Reserve room above the moving eye while dropping. On the way up,
+    // take the full cleared height before the player can walk under a beam.
+    return fmaxf(stance_height(g_player.stance),player_eye()+.13f);
+}
+
+static void animate_stance(float dt)
+{
+    g_player.stance_time=fmaxf(0,g_player.stance_time-dt);
+    float t=g_player.stance_time>0 ? g_player.stance_time/g_player.stance_duration : 0;
+    float low=clampf((PLAYER_EYE-player_eye())/(PLAYER_EYE-.34f),0,1);
+    float stride=clampf(hypotf(g_player.vel.x,g_player.vel.z),0,1);
+    g_player.lean=low*stride*sinf(g_player.bob_t)*.065f+
+                   sinf(t*PI)*(g_player.eye_from>player_eye() ? -.12f : .08f);
 }
 
 static bool fits_stance(Stance stance)
@@ -59,6 +78,7 @@ static bool fits_stance(Stance stance)
     Vector3 pos=g_player.pos;
     float r=stance_radius(stance), h=stance_height(stance);
     if (stance==PRONE && (!g_player.on_ground || g_player.riding)) return false;
+    if (stance==PRONE) h=fmaxf(h,player_eye()+.13f);
     if (!map_body_fits(&g.map,pos,r,h)) return false;
     for (int i=0;i<g.map.barrier_count;i++)
     {
@@ -84,6 +104,9 @@ bool player_set_stance(Stance stance)
         return false;
     }
     g_player.blocked_t=0;
+    g_player.eye_from=player_eye();
+    g_player.stance_duration=stance==PRONE || g_player.stance==PRONE ? .41f : .235f;
+    g_player.stance_time=g_player.stance_duration;
     g_player.stance=stance;
     if (stance!=STANDING) g_player.sprinting=false;
     return true;
@@ -123,13 +146,13 @@ static void player_update_camera(float dt)
     float speed_x = fabsf(g_player.vel.x) + fabsf(g_player.vel.z);
     if (g_player.on_ground && speed_x > 0.5f)
     {
-        g_player.bob_t += dt * (speed_x > 5.0f ? 11.0f : 8.0f);
+        g_player.bob_t += dt * (g_player.stance==PRONE ? 4.0f : g_player.stance==CROUCHED ? 6.0f : speed_x>5 ? 11.0f : 8.0f);
         bob = sinf(g_player.bob_t) * 0.035f * (g_player.ads ? 0.3f : 1.0f);
         sway = cosf(g_player.bob_t * 0.5f) * 0.02f;
     }
 
     g_camera.position=g_player.pos;
-    g_camera.position.y+=player_eye()+bob*(g_player.stance==PRONE ? .2f : 1);
+    g_camera.position.y+=player_eye()+bob*(g_player.stance==PRONE ? .23f : g_player.stance==CROUCHED ? .56f : 1);
     aim_camera();
 
     g_camera.up = (Vector3){ 0, 1, 0 };
@@ -1192,6 +1215,7 @@ void player_update(float dt, bool input_enabled)
         else if (game_pressed(ACT_AIM) && !g_player.drink_t) g_player.aim_latched=!g_player.aim_latched;
         g_player.ads=(g_settings.toggle_aim ? g_player.aim_latched : controls.aim) && !g_player.drink_t;
     }
+    animate_stance(dt);
     // ---- look ----
     // Convention: forward = (-cos(yaw)cos(pitch), sin(pitch), -sin(yaw)cos(pitch)),
     // so INCREASING yaw turns the view to the right -> mouse right adds to yaw.

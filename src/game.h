@@ -727,6 +727,7 @@ typedef struct Player {
     Stance stance;
     bool aim_latched;
     float aim_blend;
+    float eye_from, stance_time, stance_duration, lean;
     float blocked_t;
     Vector3 pos;           // feet position
     Vector3 vel;
