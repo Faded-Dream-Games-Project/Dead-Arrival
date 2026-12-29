@@ -379,6 +379,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         float yaw=rest*(compact?.29f:.235f)+cycle.yaw*.82f+.18f*weight;
         float roll=cycle.roll*1.14f-.35f*dip+rest*g_player.lean;
         if (!strcmp(r->kind,"side")) roll*=.44f;
+        if (!strcmp(r->kind,"pump")) roll-=.47f*weight;
         x+=cycle.shift.x*.54f-.026f*weight;
         y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
         z+=cycle.shift.z*.92f+rest*kick*.47f;
@@ -600,6 +601,21 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         feed=at(hinge(r->feed,MatrixRotateZ(-.32f*lift)),offset);
         reach=ramp(.105f,.235f,t)-ramp(.785f,.94f,t);
     }
+    bool pump=!strcmp(r->kind,"pump");
+    bool auto5=!strcmp(r->kind,"long_recoil");
+    if (pump)
+    {
+        float motion=s->cooldown>0 && s->switch_t<=0 ? dt/weapon_cooldown_time(s) : 1;
+        open=ramp(.22f,.49f,motion)-ramp(.56f,.85f,motion);
+        if (s->reload_t>0) open=empty ? ramp(.79f,.89f,t)-ramp(.895f,.992f,t) : 0;
+        action=MatrixTranslate(0,0,r->travel*open);
+        joint(model,EXTRA,action,root);
+    }
+    if (auto5)
+    {
+        tube=MatrixTranslate(0,0,r->travel*shot);
+        action=MatrixTranslate(0,0,r->travel*(empty ? 1-ramp(reload_seat(s,0),.97f,t) : shot));
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -609,6 +625,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     if (clip || !strcmp(d->id,"g43") || !strcmp(d->id,"carbine")) grip=(Vector3){0,.004f,.041f};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
     if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
+    if (pump || auto5) grip=(Vector3){0,.012f,.043f};
     if (manual)
     {
         Vector3 bolt=Vector3Transform(r->pivot,action);
@@ -625,7 +642,14 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         palm.x-=.029f;
         palm.y+=.033f;
     }
-    Vector3 left=Vector3Lerp(r->support,palm,reach);
+    Vector3 support=r->support;
+    if (pump)
+    {
+        support=Vector3Transform(support,action);
+        if (t>.785f) reach=1-ramp(.785f,.854f,t);
+    }
+    if (pump || auto5) palm.y+=.018f;
+    Vector3 left=Vector3Lerp(support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
     if (!pistol && !clip && !reload_individual(s) && empty && t>seat)

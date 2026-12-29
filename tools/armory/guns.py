@@ -459,6 +459,42 @@ def mosin():
     barrel(99,119,5,brass,0,0,1)
     export('mosin','manual',37,(-3,-8,389),123,(0,0,79),(76,3,27),.95)
 
+def trench_gun():
+    stock([(-319,-92,42,118,12),(-279,-87,47,114,14),(-148,-48,42,75,13),(-77,-51,38,53,12),(-22,-29,41,57,9)],walnut)
+    guard(21,-47,68)
+    panel(0,44,[(-52,-42),(-34,4),(-10,22),(167,22),(176,10),(173,-39),(61,-51)],iron,4)
+    for x in sides:
+        box(x*22,-4,88,2,21,89,black)
+        pin(17,-13,22,4)
+    box(0,-45,100,26,10,75,black)
+    sight(8,584,37,19,18,'blade',brass)
+    part('action')
+    box(0,-4,89,46,16,84,steel)
+    panel(0,16,[(-48,-14),(-20,9),(-51,16),(-59,10)],blue)
+    part('barrel')
+    bore(156,672,14,iron,end=12)
+    barrel(161,561,14,blue,-27)
+    barrel(194,611,19,blue)
+    for i in range(24):
+        for j in range(6):
+            a=tau*j/10
+            f=212+i*16+6*(j%2)
+            rod((16*cos(a),16*sin(a),f),(19.2*cos(a),19.2*sin(a),f),4.3,black)
+    band(542,-12,39,62,iron,25)
+    barrel(549,566,15,steel,-27)
+    for i in [138,154]: pin(i,-16,22,2.4)
+    box(0,21,79,12,4,125,blue)
+    box(0,-38,577,23,23,67,iron)
+    part('feed')
+    barrel(64,127,10,red,-48)
+    barrel(59,73,11,brass,-48)
+    barrel(57,60,11.8,bright,-48)
+    part('pump')
+    barrel(248,410,24,walnut,-31)
+    for i in range(15): barrel(255+10*i,261+10*i,26,cherry,-31)
+    line(-16,[(122,-23),(322,-28)],4,steel)
+    export('trench_gun','pump',37,(-3,-8,318),81,(-1,-51,89),(0,-31,325),1.04)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
