@@ -569,6 +569,37 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         if (t>.29f && t<.38f) show=false;
         reach=ramp(.14f,.38f,t)-ramp(seat+.02f,.93f,t);
     }
+    bool manual=!strcmp(r->kind,"manual");
+    float handle=0;
+    if (manual)
+    {
+        float motion=s->cooldown>0 && s->switch_t<=0 ? clampf(dt/weapon_cooldown_time(s),0,1) : 1;
+        float lift=ramp(.07f,.25f,motion)-ramp(.68f,.83f,motion);
+        float slide=ramp(.25f,.42f,motion)-ramp(.51f,.68f,motion);
+        handle=ramp(.01f,.11f,motion)-ramp(.79f,.99f,motion);
+        if (s->reload_t>0)
+        {
+            lift=ramp(.035f,.12f,t)-ramp(.9f,.97f,t);
+            slide=ramp(.12f,.225f,t)-ramp(.798f,.9f,t);
+            handle=ramp(0,.065f,t)-ramp(.94f,1,t);
+        }
+        action=at(MatrixRotateZ(lift*1.14f),(Vector3){0,0,r->travel*slide});
+    }
+    if (reload_individual(s) && !d->dual && strcmp(d->id,"double_barrel"))
+    {
+        // One smooth hand excursion per round, ending at its seat marker.
+        show=t>.235f && t<.785f;
+        float phase=clampf((t-.235f)/.55f,0,1)*s->reload_count;
+        float stroke=phase-floorf(phase);
+        float insert=ramp(0,.35f,stroke)-ramp(.38f,1,stroke);
+        show=show && stroke>.32f;
+        float lift=ramp(.35f,1,insert);
+        Vector3 offset={-.144f*lift,-.183f*lift,0};
+        if (manual) offset.y=.102f*insert-.175f*lift;
+        else offset.z=.085f*insert;
+        feed=at(hinge(r->feed,MatrixRotateZ(-.32f*lift)),offset);
+        reach=ramp(.105f,.235f,t)-ramp(.785f,.94f,t);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -578,14 +609,26 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     if (clip || !strcmp(d->id,"g43") || !strcmp(d->id,"carbine")) grip=(Vector3){0,.004f,.041f};
     if (!strcmp(d->id,"sten")) grip.z=.036f;
     if (!strcmp(r->kind,"drum") || !strcmp(d->id,"type100")) grip=(Vector3){0,.008f,.041f};
+    if (manual)
+    {
+        Vector3 bolt=Vector3Transform(r->pivot,action);
+        bolt.y+=.057f;
+        bolt.x+=.014f;
+        grip=Vector3Lerp((Vector3){0,.01f,.042f},bolt,handle);
+    }
     draw_glove(1,hand_pose(root,grip,pistol?.69f:.81f),1);
     Vector3 palm=cylinder ? aim : Vector3Transform(aim,feed);
     palm.y+=clip ? .061f : pistol ? .031f : .013f;
     if (clip) palm.x-=.036f;
+    if (manual)
+    {
+        palm.x-=.029f;
+        palm.y+=.033f;
+    }
     Vector3 left=Vector3Lerp(r->support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
-    if (!pistol && !clip && empty && t>seat)
+    if (!pistol && !clip && !reload_individual(s) && empty && t>seat)
     {
         Vector3 bolt=Vector3Transform(r->pivot,action);
         bolt.y+=.032f;

@@ -391,6 +391,41 @@ def carbine():
     box(0,-17,410,19,19,93,iron)
     export('carbine','bolt',38,(0,-8,265),72,(0,-113,94),(38,19,82),1.11)
 
+def kar98k():
+    stock([(-372,-86,42,118,11),(-300,-79,48,119,14),(-167,-53,43,82,12),(-93,-62,37,53,11),(-32,-42,40,44,10),(119,-31,47,51,13),(214,-21,48,38,10),(513,-16,39,33,10),(601,-13,36,30,9)],walnut)
+    guard(21,-51,72,iron)
+    box(0,-54,114,37,11,101,blue)
+    pin(-249,-74,24,12,steel)
+    for x in sides:
+        box(x*22,-46,-156,5,11,36,leather)
+        line(x*24,[(226,-17),(380,-13)],4,leather)
+    barrel(-44,2,21,blue)
+    barrel(108,192,21,blue)
+    for x in sides: box(x*18,-5,55,6,16,115,blue)
+    beam([(196,4,43,21,8),(315,5,44,26,10),(459,2,39,24,10),(508,1,37,20,7)],cherry)
+    for f in [429,558,590]: band(f,-7,44,47,blue,15)
+    box(0,22,224,23,9,136,blue)
+    for k in range(10): box(0,27,178+k*10,19,1,1,steel)
+    sight(170,684,42,23,10,'hood',bone)
+    part('action')
+    barrel(-71,112,15,steel,4)
+    barrel(-75,-41,18,iron,4)
+    barrel(-83,-75,13,blue,4)
+    box(6,15,-75,21,6,9,steel)
+    box(0,20,-42,9,4,36,blue)
+    rod((13,7,9),(43,7,9),6,steel)
+    rod((43,7,9),(58,-36,9),5,steel)
+    rod((56,-30,9),(61,-43,9),11,iron,9)
+    part('feed')
+    barrel(9,71,6,brass,0)
+    barrel(71,92,5,cherry,0,0,.7)
+    barrel(8,12,7,oak)
+    part('barrel')
+    bore(158,745,14,iron,end=8.5)
+    barrel(572,661,4,steel,-22)
+    barrel(669,703,12,blue)
+    export('kar98k','manual',42,(0,-7,334),98,(0,0,47),(60,-39,9),.99)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
