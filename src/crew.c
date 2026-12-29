@@ -402,6 +402,12 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
         x+=cycle.shift.x*.54f-.026f*weight;
         y+=cycle.shift.y*.45f+weight*(compact?.106f:.042f);
         z+=cycle.shift.z*.92f+rest*kick*.47f;
+        if (!strcmp(r->kind,"cylinder"))
+        {
+            yaw-=.52f*weight;
+            roll-=.44f*weight;
+            x+=.037f*weight;
+        }
         if (!strcmp(r->kind,"break") && s->reload_t>0)
         {
             float t=reload_progress(s);
@@ -629,10 +635,14 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     float turn=ramp(.27f,.41f,t)-ramp(.45f,seat-.085f,t);
     Vector3 away={-.06f*turn,-(.145f+.058f*turn)*out,pistol?.047f*out:0};
     away=Vector3Add(away,Vector3Scale(cycle.offset,.23f*turn));
+    // When empty the spent magazine stays against the catch until the
+    // release event. The hand can already be reaching down for the spare.
+    Vector3 spare=away;
     if (drop && t>0 && t<.41f)
     {
         show=!cycle.detached;
-        away=(Vector3){-.12f*ramp(.04f,.35f,t),-.31f*ramp(.03f,.39f,t),0};
+        spare=(Vector3){-.095f*ramp(.04f,.35f,t),-.28f*ramp(.03f,.39f,t),.045f*ramp(.08f,.36f,t)};
+        away=Vector3Zero();
     }
     if (empty && pistol) open=fmaxf(open,1-ramp(seat+.04f,seat+.135f,t));
     if (empty && !pistol) open=fmaxf(open,ramp(seat,seat+.095f,t)-ramp(seat+.095f,.965f,t));
@@ -643,7 +653,7 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         Vector3 knuckle={0,.008f,.009f};
         Vector3 delta=Vector3Subtract(Vector3Transform(knuckle,action),knuckle);
         joint(model,EXTRA,at(hinge(knuckle,MatrixRotateX(-.58f*open)),delta),root);
-        away.z+=out*.02f;
+        if (!drop || t>=.41f) away.z+=out*.02f;
     }
     if (!strcmp(r->kind,"slide")) tube=MatrixTranslate(0,-.002f*open,.005f*open);
     feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.35f*turn)),away);
@@ -866,12 +876,13 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     }
     field_hand(1,hand_pose(root,grip,pistol?.69f:.81f),1,shot);
     Vector3 palm=(cylinder || hinged || belt) ? aim : Vector3Transform(aim,feed);
+    if (drop && t<.41f) palm=Vector3Add(aim,spare);
     palm.y+=clip ? .061f : pistol ? .031f : .013f;
     if (clip) palm.x-=.036f;
     if (manual)
     {
-        palm.x-=.029f;
-        palm.y+=.033f;
+        palm.x-=.022f;
+        palm.y+=.019f;
     }
     Vector3 support=r->support;
     if (!strcmp(r->kind,"capacitor")) palm.y-=.034f;
@@ -900,10 +911,11 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         float pull=belt ? ramp(.85f,.912f,t)-ramp(.96f,1,t) : ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
         left=Vector3Lerp(left,bolt,pull);
     }
-    if (hinged || pump || auto5 || manual || clip || belt)
+    if (hinged || pump || auto5 || manual || clip || belt || cylinder)
     {
         left.x-=(hinged ? .113f : .042f)*sinf(PI*reach);
-        Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY((hinged ? -.83f : -.68f)*reach));
+        float turnPalm=hinged ? -.83f : cylinder ? -.43f : -.68f;
+        Matrix wrist=MatrixMultiply(MatrixScale(.55f,.55f,.55f),MatrixRotateY(turnPalm*reach));
         field_hand(0,MatrixMultiply(at(wrist,left),root),1,reach);
     }
     else field_hand(0,hand_pose(root,left,pistol?.56f:.67f),1,reach);
