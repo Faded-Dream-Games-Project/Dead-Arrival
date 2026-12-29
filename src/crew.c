@@ -541,6 +541,13 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
         aim.z+=.02f;
         reach=ramp(.04f,.25f,t)-ramp(.79f,.97f,t);
     }
+    if (!pistol)
+    {
+        float length=fmaxf(.16f,-r->feed.y+.05f);
+        away.y=-length*out;
+        away.x-=.054f*turn;
+        feed=at(hinge(r->feed,MatrixRotateZ(cycle.twist*.27f*turn)),away);
+    }
     if (show) joint(model,FEED,feed,root);
     joint(model,FRAME,still,root);
     joint(model,ACTION,action,root);
@@ -552,7 +559,14 @@ static void articulated(const WeaponSlot *s,Matrix root,ReloadPose cycle)
     Vector3 left=Vector3Lerp(r->support,palm,reach);
     if (pistol) left.y-=.019f*(1-reach);
     left.x-=.024f*sinf(PI*reach);
-    draw_glove(0,hand_pose(root,left,.56f),1);
+    if (!pistol && empty && t>seat)
+    {
+        Vector3 bolt=Vector3Transform(r->pivot,action);
+        bolt.y+=.032f;
+        float pull=ramp(seat,seat+.068f,t)-ramp(.918f,1,t);
+        left=Vector3Lerp(left,bolt,pull);
+    }
+    draw_glove(0,hand_pose(root,left,pistol?.56f:.67f),1);
 }
 
 // Mirror the entire right-hand grip, including the magazine path. Mirroring

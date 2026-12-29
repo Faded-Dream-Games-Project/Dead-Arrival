@@ -116,6 +116,34 @@ def python():
     panel(-12,10,[(5,-27),(74,-27),(75,-19),(8,-12)],iron)
     export('python','cylinder',35,(-6,-46,16),15,(0,-7,14),(-14,-29,41),1.31)
 
+def mp40():
+    grip(4,-17,-138,33,blue,leather,-33,False)
+    guard(30,-34,58,iron)
+    panel(0,39,[(-64,-14),(202,-13),(202,-37),(80,-39),(-52,-42)],leather,3)
+    barrel(-73,221,22,blue)
+    box(-21,6,64,3,9,119,black)
+    barrel(-77,-74,15,iron)
+    barrel(-78,-77,11,black)
+    for f in [-64,-51,148,185,215]: barrel(f-3,f+4,23.4,iron)
+    for x in sides:
+        line(x*24,[(-29,-25),(-259,-66),(-301,-70),(-304,-141),(-281,-146),(-30,-31)],5,iron)
+    pin(-30,-31,30,13,iron)
+    box(0,-134,-301,52,22,16,blue)
+    ribs(20,87,-27,9,7,17,iron)
+    box(0,-42,175,40,70,50,iron,4)
+    magazine([(175,-45,21),(175,-213,21)],31,blue,2)
+    sight(4,431,43,20,10,'hood')
+    part('action')
+    rod((-14,6,104),(-43,6,104),6,steel)
+    rod((-36,6,104),(-44,6,104),10,iron)
+    part('barrel')
+    bore(224,456,13,iron,end=10)
+    barrel(217,243,20,steel)
+    barrel(244,251,17,blue)
+    barrel(418,436,15,blue)
+    box(0,-15,369,10,9,128,steel)
+    export('mp40','bolt',43,(-4,-12,134),87,(0,-178,175),(-42,6,104),1.09)
+
 if __name__=='__main__':
     for key in sys.argv[1:]:
         if key=='all':
