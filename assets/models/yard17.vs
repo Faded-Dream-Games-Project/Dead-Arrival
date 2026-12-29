@@ -10,6 +10,16 @@ uniform mat4 mvp;
 uniform mat4 matNormal;
 uniform mat4 boneMatrices[32];
 
+// Positive masks hide the lost groups. A negative mask renders only
+// the detached piece, using exactly the same skin weights and cut.
+uniform int sever;
+out float removed;
+float hidden(int j)
+{
+    int bit = j==4 ? 16 : j<5 ? 0 : (1 << ((j-5)/3));
+    return (abs(sever) & bit)!=0 ? 1.0 : 0.0;
+}
+
 out vec2 uv;
 out vec3 crystalPos;
 out vec3 light;
@@ -17,6 +27,8 @@ out vec3 light;
 void main()
 {
     ivec4 joint = ivec4(vertexBoneIndices);
+    removed = dot(vertexBoneWeights,vec4(hidden(joint.x),hidden(joint.y),hidden(joint.z),hidden(joint.w)));
+    if (sever<0) removed=1.-removed;
     mat4 skin = boneMatrices[joint.x]*vertexBoneWeights.x
               + boneMatrices[joint.y]*vertexBoneWeights.y
               + boneMatrices[joint.z]*vertexBoneWeights.z

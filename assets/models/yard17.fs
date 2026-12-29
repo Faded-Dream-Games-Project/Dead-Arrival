@@ -1,6 +1,9 @@
 #version 330
 
 in vec2 uv;
+in float removed;
+uniform int woundCount;
+uniform vec3 impact[6], trajectory[6];
 in vec3 crystalPos;
 uniform float ice;
 in vec3 light;
@@ -11,6 +14,7 @@ out vec4 finalColor;
 
 void main()
 {
+    if (removed>.5) discard;
     vec3 surface = texture(texture0, uv).rgb;
     // Remap the cool fabric range while preserving skin, grime and trim.
     float mask = smoothstep(.02,.092,min(surface.g,surface.b)-surface.r);
@@ -19,6 +23,18 @@ void main()
     if (workwear==2) dye=vec3(.39,.46,.54);
     if (workwear==3) dye=vec3(1.16,1.18,.71);
     if (workwear!=0) surface=mix(surface,dye*surface.g,mask);
+    // Project entry marks in the undeformed atlas geometry. They travel
+    // with the skin through sprinting, a fall and the final ragdoll.
+    surface=mix(surface,vec3(.23,.042,.032),smoothstep(.18,.48,removed));
+    for (int i=0; i<woundCount; ++i) {
+        vec3 delta=crystalPos-impact[i];
+        float depth=dot(delta,trajectory[i]);
+        if (depth < -.087 || depth > .115) continue;
+        vec3 lateral=delta-depth*trajectory[i];
+        float r=length(lateral)*(1.+.14*sin(184.*lateral.y+117.*lateral.x));
+        surface=mix(surface,vec3(.29,.034,.023),1.-smoothstep(.022,.049,r));
+        surface=mix(surface,vec3(.032,.009,.006),1.-smoothstep(.012,.019,r));
+    }
     vec3 color=surface*light*colDiffuse.rgb;
     if (ice>0.) {
         vec2 st=(crystalPos.xy+crystalPos.z*vec2(.65,-.42))*11.;

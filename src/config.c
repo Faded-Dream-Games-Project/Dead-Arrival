@@ -87,6 +87,7 @@ void settings_load(Settings *s)
     s->interface_size=UI_AUTO;
     s->show_fps     = false;
     s->bodies       = -1;         // -> g_tun.bodies_default_level when applied
+    s->survivor     = 0;
     s->difficulty   = 0;          // normal
     s->key_shake    = KEY_T;      // flashlight shake key
     s->snow         = true;       // snowfall on winter maps
@@ -130,6 +131,7 @@ void settings_load(Settings *s)
         }
         else if (strcmp(key, "show_fps") == 0)      s->show_fps     = cfg_bool(value);
         else if (strcmp(key, "bodies") == 0)        s->bodies       = clampi(atoi(value), -1, 6);
+        else if (!strcmp(key, "survivor")) s->survivor = clampi(atoi(value), 0, SURVIVOR_COUNT-1);
         else if (strcmp(key, "difficulty") == 0)    s->difficulty   = clampi(atoi(value), NORMAL, NIGHTMARE);
         else if (strcmp(key, "key_shake") == 0)     s->key_shake    = atoi(value);
         else if (strcmp(key, "snow") == 0)           s->snow         = cfg_bool(value);
@@ -164,6 +166,7 @@ void settings_save(const Settings *s)
     fprintf(f, "interface_size = %d\n",s->interface_size);
     fprintf(f, "show_fps = %d\n",        s->show_fps ? 1 : 0);
     fprintf(f, "bodies = %d\n",          s->bodies);
+    fprintf(f, "survivor = %d\n", s->survivor);
     fprintf(f, "difficulty = %d\n",      s->difficulty);
     fprintf(f, "key_shake = %d\n",       s->key_shake);
     fprintf(f, "snow = %d\n",             s->snow ? 1 : 0);

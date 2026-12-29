@@ -619,6 +619,12 @@ bool map_move_aabb(GameMap *m, Vector3 *pos, Vector3 *vel, float dt,
 
 RayCollision map_raycast(GameMap *m, Ray ray, float max_dist)
 {
+    return map_raycast_solid(m,ray,max_dist,NULL);
+}
+
+RayCollision map_raycast_solid(GameMap *m, Ray ray, float max_dist, int *solid)
+{
+    if (solid) *solid=-1;
     RayCollision best = { 0 };
     best.hit = false;
     best.distance = max_dist;
@@ -634,7 +640,11 @@ RayCollision map_raycast(GameMap *m, Ray ray, float max_dist)
         if (ray.position.z > bb.max.z + max_dist && ray.direction.z >= 0) continue;
 
         RayCollision hit = GetRayCollisionBox(ray, bb);
-        if (hit.hit && hit.distance < best.distance) best = hit;
+        if (hit.hit && hit.distance < best.distance)
+        {
+            best=hit;
+            if (solid) *solid=i;
+        }
     }
     return best;
 }

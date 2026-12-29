@@ -214,7 +214,7 @@ def belt():
     box(0,1.005,.169,.074,.046,.011,coal)
     for i in range(3): box(.021*(i-1),1.005,.177,.008,.03,.004,cream)
 
-def hem():
+def hem(prefix=''):
     # The full face and hood would block the first-person camera.
     loft([(0,.85,0,.219,.119),(0,.882,0,.231,.142),(0,.955,0,.222,.143),
           (0,1.015,0,.196,.134),(0,1.064,0,.218,.14),(0,1.17,0,.22,.141),
@@ -229,7 +229,7 @@ def hem():
         box(s*.102,1.101,.177,.019,.06,.014,leather)
         for j in range(2): box(s*(.19+j*.01),.9,.072,.012,.05,.03,orange)
     for i in range(8): box(0,1.052+.02*i,.141,.017,.012,.007,brass)
-    obj=build('hem',.002)
+    obj=build(prefix+'hem',.002)
     obj.hide_set(True)
     obj.hide_render=True
 
@@ -586,7 +586,7 @@ def prop(data,index):
     obj.location=(1.34+.61*(index%7),2.34-(index//7)*1.5,1.02)
     obj.rotation_euler.x=.25
 
-def hands():
+def hands(prefix=''):
     collection('02   /   Winter gloves')
     # Right hand and sleeve, viewed from the back in first person.
     sleeve((.228,-.314,.348),(.038,-.135,.091),navy)
@@ -602,7 +602,7 @@ def hands():
     rod((-.047,-.053,.038),(-.051,-.052,-.015),.017,coal)
     for j in range(3):box(.021,-.091-j*.014,.094,.043,.005,.005,ash)
     band((.228,-.314,.348),(.038,-.135,.091),.82,.089,.092,leather)
-    ob=build('glove_r',.001)
+    ob=build(prefix+'glove_r',.001)
     ob.location=(-1,0,1.2)
     # Left palm and folded fingers are attached as one object.
     sleeve((-.418,-.287,.429),(-.108,-.092,.029),cloth)
@@ -623,27 +623,29 @@ def hands():
     rod((-.174,-.005,.09),(-.177,0,.091),.035,teal,n=22)
     edge((-.177,.002,.091),(-.193,-.006,.11),.0025,light)
     edge((-.177,.002,.091),(-.185,-.001,.069),.0025,light)
-    ob=build('glove_l',.001)
+    ob=build(prefix+'glove_l',.001)
     ob.location=(-1.34,.3,1.2)
 
-survivor()
-hem()
-hands()
-collection('03   /   Signal Works   •   26 props')
-for index,data in enumerate(designs):
-    prop(data,index)
-bpy.ops.object.select_all(action='DESELECT')
-main=bpy.data.objects['warden']
-bpy.context.view_layer.objects.active=main
-main.select_set(True)
-for area in bpy.context.screen.areas:
-    if area.type=='VIEW_3D':
-        view=area.spaces.active
-        view.overlay.show_overlays=False
-        view.region_3d.view_distance=3.12
-        view.region_3d.view_location=(0,0,.9)
-        view.region_3d.view_rotation=V((.28,-1,.12)).to_track_quat('Z','Y')
-        view.shading.color_type='VERTEX'
-        view.shading.show_cavity=True
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/North_Junction.blend'),compress=True)
+
+if __name__ == '__main__':
+    survivor()
+    hem()
+    hands()
+    collection('03   /   Signal Works   •   26 props')
+    for index,data in enumerate(designs):
+        prop(data,index)
+    bpy.ops.object.select_all(action='DESELECT')
+    main=bpy.data.objects['warden']
+    bpy.context.view_layer.objects.active=main
+    main.select_set(True)
+    for area in bpy.context.screen.areas:
+        if area.type=='VIEW_3D':
+            view=area.spaces.active
+            view.overlay.show_overlays=False
+            view.region_3d.view_distance=3.12
+            view.region_3d.view_location=(0,0,.9)
+            view.region_3d.view_rotation=V((.28,-1,.12)).to_track_quat('Z','Y')
+            view.shading.color_type='VERTEX'
+            view.shading.show_cavity=True
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/North_Junction.blend'),compress=True)

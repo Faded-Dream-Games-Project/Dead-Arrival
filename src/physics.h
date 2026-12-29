@@ -31,6 +31,16 @@ enum Joint {
 };
 
 bool zombie_capture(const Zombie *z, Transform *pose);
-void zombie_draw_ragdoll(Transform *pose, int outfit, Color color);
+static inline int joint_group(int joint)
+{
+    if (joint==HEAD) return LOST_HEAD;
+    return joint<ARM_R ? 0 : 1 << ((joint-ARM_R)/3);
+}
+
+void zombie_pose_injury(const Zombie *z, Transform *pose);
+void zombie_mark(Zombie *z, const Transform *pose, int joint, Vector3 hit, Vector3 direction);
+void zombie_draw_ragdoll(Transform *pose, int outfit, Color color, const DamageSkin *skin);
+void sever_part(const Zombie *z, const Transform *pose, int group, Vector3 direction);
+void zombie_draw_part(Transform *pose, int outfit, int group, Color color);
 void corpse_impact(const Zombie *z, Vector3 at, Vector3 impulse, bool head);
 #endif

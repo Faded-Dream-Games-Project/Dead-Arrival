@@ -6,19 +6,12 @@
 
 #define MAX_POWERUPS        8
 #define POWERUP_RADIUS      1.1f        // pickup distance
-#define POWERUP_BOB_H       0.35f       // hover height over the ground
+#define POWERUP_BOB_H       0.59f       // hover height over the ground
 #define POWERUP_LIFETIME    30.0f       // uncollected drops fade away
-
-typedef enum {
-    PU_INSTAKILL = 0,
-    PU_MAXAMMO,
-    PU_FIRE_SALE,
-    PU_COUNT
-} PowerupKind;
 
 typedef struct Powerup {
     bool  active;
-    int   kind;
+    PowerupKind kind;
     Vector3 pos;
     float t;          // age, drives bob + lifetime
 } Powerup;
@@ -57,7 +50,7 @@ Color powerup_color(int kind)
 }
 
 // weighted roll over the kinds (weights in game.cfg [powerups])
-static int roll_kind(void)
+static PowerupKind roll_kind(void)
 {
     int w[PU_COUNT];
     w[PU_INSTAKILL] = g_tun.powerup_weight_instakill;
@@ -117,6 +110,7 @@ static void collect(Powerup *p)
         case PU_FIRE_SALE:
             firesale_start();
             break;
+        case PU_COUNT: break;
     }
     p->active = false;
 }
@@ -155,18 +149,27 @@ void powerups_draw(void)
 
         Vector3 at = { p->pos.x, p->pos.y + POWERUP_BOB_H + bob, p->pos.z };
 
-        // glowing marker: wire cube + pulsing crossed cores
-        DrawCubeWires(at, 0.42f, 0.42f, 0.42f, c);
-        float pulse = 0.5f + 0.5f * sinf(p->t * 6.0f);
-        float core = 0.18f + 0.12f * pulse;
-        DrawCube(at, core, core, core,
-                 (Color){ c.r, c.g, c.b, (unsigned char)(c.a * 0.55f) });
-        DrawCube(at, core * 1.6f, 0.03f, 0.03f, c);
-        DrawCube(at, 0.03f, core * 1.6f, 0.03f, c);
-        DrawCube(at, 0.03f, 0.03f, core * 1.6f, c);
+        crew_pickup(p->kind,at,p->t,fade);
 
-        // ground glow ring
-        DrawCube((Vector3){ p->pos.x, p->pos.y + 0.03f, p->pos.z },
-                 0.9f, 0.02f, 0.9f, (Color){ c.r, c.g, c.b, 60 });
+        // A category-coloured pool of light anchors the hovering prop.
+        float radius=.56f+.045f*sinf(4*p->t);
+        Vector3 floor=Vector3Add(p->pos,(Vector3){0,.012f,0});
+        rlBegin(RL_TRIANGLES);
+        for (int j=0;j<32;j++)
+        {
+            float a=j*PI/16, b=(j+1)*PI/16;
+            rlColor4ub(c.r,c.g,c.b,c.a*3/4);
+            rlVertex3f(floor.x,floor.y,floor.z);
+            rlColor4ub(c.r,c.g,c.b,0);
+            rlVertex3f(floor.x+radius*sinf(a),floor.y,floor.z+radius*cosf(a));
+            rlVertex3f(floor.x+radius*sinf(b),floor.y,floor.z+radius*cosf(b));
+        }
+        rlEnd();
+        for (int j=0;j<10;j++)
+        {
+            float a=j*2.4f+p->t, t=fmodf(.48f*p->t+.1f*j,1);
+            Vector3 spark=Vector3Add(floor,(Vector3){.39f*sinf(a),t*.97f,.39f*cosf(a)});
+            DrawSphereEx(spark,.012f*sinf(t*PI),3,5,c);
+        }
     }
 }

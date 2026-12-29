@@ -4,8 +4,14 @@
 #include "rlgl.h"
 
 typedef struct {
+    Model body, hem, glove[2], leg[2];
+} Outfit;
+
+typedef struct {
     Model car, leaf, can, blade;
-    Model body, hem, glove[2], leg[2], props[MAX_WEAPONS];
+    Model pickups[PU_COUNT];
+    Outfit outfits[SURVIVOR_COUNT];
+    Model props[MAX_WEAPONS];
     BoundingBox bounds[MAX_WEAPONS];
     int part[MAX_WEAPONS];
     Vector3 pivot[MAX_WEAPONS];
@@ -13,6 +19,7 @@ typedef struct {
     int eye, exposure, enamel, fade, sleeve, count;
 } Crew;
 static Crew kit;
+static Outfit *worn(void) { return &kit.outfits[g_settings.survivor]; }
 static float blend;
 static int selected;
 static float spin;
@@ -29,6 +36,14 @@ static Model load_piece(const char *id)
     return m;
 }
 
+static Model outfit_piece(int i, const char *part)
+{
+    char id[64];
+    if (i == WARDEN) return load_piece(part);
+    snprintf(id, sizeof id, "%s_%s", survivor_id(i), part);
+    return load_piece(id);
+}
+
 void crew_load(void)
 {
     kit.shader=LoadShader(ASSETS_DIR "/shaders/crew.vs",ASSETS_DIR "/shaders/crew.fs");
@@ -41,12 +56,19 @@ void crew_load(void)
     kit.leaf=load_piece("metro_leaf");
     kit.can=load_piece("soda");
     kit.blade=load_piece("winter_knife");
-    kit.body=load_piece("warden");
-    kit.hem=load_piece("hem");
-    kit.glove[0]=load_piece("glove_l");
-    kit.glove[1]=load_piece("glove_r");
-    kit.leg[0]=load_piece("leg_l");
-    kit.leg[1]=load_piece("leg_r");
+    kit.pickups[PU_INSTAKILL]=load_piece("drop_instakill");
+    kit.pickups[PU_MAXAMMO]=load_piece("drop_maxammo");
+    kit.pickups[PU_FIRE_SALE]=load_piece("drop_firesale");
+    for (int i=0; i<SURVIVOR_COUNT; ++i)
+    {
+        Outfit *o = &kit.outfits[i];
+        o->body = load_piece(survivor_id(i));
+        o->hem = outfit_piece(i,"hem");
+        o->glove[0] = outfit_piece(i,"glove_l");
+        o->glove[1] = outfit_piece(i,"glove_r");
+        o->leg[0] = outfit_piece(i,"leg_l");
+        o->leg[1] = outfit_piece(i,"leg_r");
+    }
     int loaded=0;
     for (int i=0;i<MAX_WEAPONS;i++)
     {
@@ -71,16 +93,21 @@ void crew_load(void)
         }
         kit.count++;
     }
-    TraceLog(LOG_INFO,"CREW: %d/%d inventory models, character=%d",loaded,kit.count,kit.body.meshCount);
+    TraceLog(LOG_INFO,"CREW: %d/%d inventory models, %d survivors",loaded,kit.count,SURVIVOR_COUNT);
 }
 
 static void release(Model m) { if (m.meshes) UnloadModel(m); }
 void crew_unload(void)
 {
     release(kit.car); release(kit.leaf); release(kit.can); release(kit.blade);
-    release(kit.body);
-    release(kit.hem);
-    for (int i=0;i<2;i++) { release(kit.leg[i]); release(kit.glove[i]); }
+    for (int i=0;i<PU_COUNT;i++) release(kit.pickups[i]);
+    for (int i=0; i<SURVIVOR_COUNT; ++i)
+    {
+        Outfit *o = &kit.outfits[i];
+        release(o->body);
+        release(o->hem);
+        for (int j=0; j<2; ++j) { release(o->leg[j]); release(o->glove[j]); }
+    }
     for (int i=0;i<kit.count;i++) release(kit.props[i]);
     if (kit.shader.locs) UnloadShader(kit.shader);
     kit=(Crew){0};
@@ -99,9 +126,15 @@ static bool painted(Model m)
 bool crew_ready(void)
 {
     if (!painted(kit.car) || !painted(kit.leaf) || !painted(kit.can) || !painted(kit.blade)) return false;
-    if (!kit.count || !painted(kit.body) || !painted(kit.hem) || kit.eye < 0 || kit.exposure < 0) return false;
-    for (int i=0; i<2; ++i)
-        if (!painted(kit.leg[i]) || !painted(kit.glove[i])) return false;
+    if (!kit.count || kit.eye < 0 || kit.exposure < 0) return false;
+    for (int i=0;i<PU_COUNT;i++) if (!painted(kit.pickups[i])) return false;
+    for (int i=0; i<SURVIVOR_COUNT; ++i)
+    {
+        Outfit *o = &kit.outfits[i];
+        if (!painted(o->body) || !painted(o->hem)) return false;
+        for (int j=0; j<2; ++j)
+            if (!painted(o->leg[j]) || !painted(o->glove[j])) return false;
+    }
     for (int i=0; i<kit.count; ++i)
         if (!painted(kit.props[i]) || kit.part[i]<0 || kit.fade<0 || kit.sleeve<0) return false;
     return true;
@@ -132,13 +165,37 @@ static void display_item(int i, Vector3 center, float yaw,float width)
     float sc=width/fmaxf(.01f,bb.max.z-bb.min.z);
     Matrix pose=MatrixMultiply(MatrixTranslate(pivot.x,pivot.y,pivot.z),MatrixScale(sc,sc,sc));
     pose=MatrixMultiply(pose,MatrixRotateY(yaw));
-    piece(kit.props[i],at(pose,center));
+    if (weapons_get(i)->dual)
+    {
+        for (int side=-1; side<=1; side+=2)
+        {
+            Vector3 offset={side*width*.235f,side*width*.108f,side*width*.065f};
+            Matrix small=MatrixMultiply(MatrixScale(.62f,.62f,.62f),pose);
+            piece(kit.props[i],at(small,Vector3Add(center,offset)));
+        }
+    }
+    else piece(kit.props[i],at(pose,center));
 }
 
 void crew_offer(int i,Vector3 position,float width)
 {
     lighting(g_camera.position,1.08f);
     display_item(i,position,-PI*.5f+.33f*sinf(g.time*1.7f),width);
+}
+
+void crew_pickup(PowerupKind kind,Vector3 pos,float age,float alpha)
+{
+    Vector3 to_eye=Vector3Subtract(g_camera.position,pos);
+    float yaw=atan2f(to_eye.x,to_eye.z)+.34f*sinf(age*1.83f);
+    float tilt=clampf(atan2f(to_eye.y,hypotf(to_eye.x,to_eye.z)),0,.72f);
+    Matrix pose=MatrixMultiply(MatrixRotateX(-tilt),MatrixRotateY(yaw));
+    if (kind==PU_FIRE_SALE) pose=MatrixMultiply(MatrixRotateZ(.16f),pose);
+    lighting(g_camera.position,1.22f);
+    float fade=1-alpha;
+    SetShaderValue(kit.shader,kit.fade,&fade,SHADER_UNIFORM_FLOAT);
+    piece(kit.pickups[kind],at(pose,pos));
+    fade=0;
+    SetShaderValue(kit.shader,kit.fade,&fade,SHADER_UNIFORM_FLOAT);
 }
 
 void crew_train(Vector3 pos,float yaw,float opened)
@@ -162,20 +219,20 @@ void crew_draw_body(void)
     if (g.state==GS_DEAD)
     {
         Matrix fall=MatrixMultiply(MatrixRotateX(-PI*.5f),MatrixTranslate(0,.229f,.56f));
-        piece(kit.body,MatrixMultiply(fall,orient));
+        piece(worn()->body,MatrixMultiply(fall,orient));
         return;
     }
     if (g_player.pitch>-.41f || player_is_down() || g_player.collapsed) return;
     // A downward glance leans the head forward relative to the hips.
     float lean=.334f*clampf((-g_player.pitch-.41f)*1.6f,0,1);
-    piece(kit.hem,MatrixMultiply(MatrixTranslate(0,0,-lean),orient));
+    piece(worn()->hem,MatrixMultiply(MatrixTranslate(0,0,-lean),orient));
     float motion=clampf(Vector2Length((Vector2){g_player.vel.x,g_player.vel.z})*.26f,0,1);
     for (int i=0;i<2;i++)
     {
         float swing=(i?1:-1)*sinf(g_player.bob_t)*motion;
         Matrix stance=MatrixMultiply(MatrixTranslate(0,-.965f,0),MatrixRotateX(.285f*swing));
         stance=MatrixMultiply(stance,MatrixTranslate((i?1:-1)*.025f,.965f,-lean));
-        piece(kit.leg[i],MatrixMultiply(stance,orient));
+        piece(worn()->leg[i],MatrixMultiply(stance,orient));
     }
 }
 
@@ -232,7 +289,7 @@ static void drink_pose(void)
     p.y-=.43f*lower;
     float tilt=sip*(1.12f+.037f*sinf(t*30));
     Matrix pose=at(MatrixMultiply(MatrixRotateX(tilt),MatrixRotateZ(.16f*pull+.44f*sip)),p);
-    piece(kit.glove[1],MatrixMultiply(MatrixTranslate(.012f,.081f,0),pose));
+    piece(worn()->glove[1],MatrixMultiply(MatrixTranslate(.012f,.081f,0),pose));
     if (t>=.34f)
     {
         float depth=fmaxf(.48f,Vector3DotProduct(Vector3Subtract(origin,g_camera.position),
@@ -253,7 +310,7 @@ static void slash_pose(void)
     piece(kit.blade,pose);
     // Keep the cuff leading back towards the lower edge of the frame.
     Matrix hand=MatrixMultiply(MatrixTranslate(0,.035f,.002f),MatrixRotateZ(.51f*arc));
-    piece(kit.glove[1],at(hand,p));
+    piece(worn()->glove[1],at(hand,p));
 }
 
 
@@ -265,9 +322,10 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
     bool compact=def->cls==WCLASS_PISTOL;
     float dip=clampf(s->switch_t/.35f,0,1);
     float kick=clampf(g_player.recoil,0,.115f);
+    if (def->dual) kick=0; // the firing hand kicks independently
     float walk=clampf(Vector2Length((Vector2){g_player.vel.x,g_player.vel.z})/4,0,1);
     float sway=walk*(1-.83f*blend);
-    float x=lerpf(compact?.18f:.226f,.016f,blend)+sinf(g_player.bob_t)*.011f*sway;
+    float x=lerpf(compact?.18f:.226f,def->dual?.113f:.016f,blend)+sinf(g_player.bob_t)*.011f*sway;
     float y=lerpf(compact?-.097f:-.15f,def->cls==WCLASS_SNIPER?-.204f:-.143f,blend)-dip*.136f+.012f*sway*cosf(g_player.bob_t*2)
             +.003f*sinf(g.time*1.75f)-.59f*conceal;
     float z=lerpf(compact?-.557f:-.642f,-.617f,blend)+kick*.62f;
@@ -279,7 +337,7 @@ static Matrix item_pose(const WeaponSlot *s,ReloadPose cycle,float conceal)
 
 // Project the moving piece back into the world camera at the same screen
 // position even if the player changes field of view.
-Vector3 crew_part_origin(const WeaponSlot *s)
+Vector3 crew_part_origin(const WeaponSlot *s, bool left)
 {
     Vector3 look=Vector3Normalize(Vector3Subtract(g_camera.target,g_camera.position));
     if (s->def<0 || s->def>=kit.count || g_camera.fovy<=0)
@@ -287,6 +345,7 @@ Vector3 crew_part_origin(const WeaponSlot *s)
     Vector3 side=Vector3Normalize(Vector3CrossProduct(look,g_camera.up));
     Vector3 up=Vector3CrossProduct(side,look);
     Vector3 local=Vector3Transform(kit.pivot[s->def],item_pose(s,reload_pose(s),0));
+    if (left) local.x=-local.x;
     float depth=-local.z*tanf(FOREGROUND_FOV*.5f*DEG2RAD)/tanf(g_camera.fovy*.5f*DEG2RAD);
     Vector3 delta=Vector3Add(Vector3Scale(side,local.x),Vector3Scale(up,local.y));
     return Vector3Add(g_camera.position,Vector3Add(delta,Vector3Scale(look,depth)));
@@ -325,7 +384,7 @@ static void draw_glove(int side,Matrix pose,float weight)
         Vector4 pull={local.x,local.y,local.z,side ? 1 : -1};
         SetShaderValue(kit.shader,kit.sleeve,&pull,SHADER_UNIFORM_VEC4);
     }
-    piece(kit.glove[side],pose);
+    piece(worn()->glove[side],pose);
     if (offset.y<0)
     {
         Vector4 reset={0};
@@ -333,11 +392,48 @@ static void draw_glove(int side,Matrix pose,float weight)
     }
 }
 
+// Mirror the entire right-hand grip, including the magazine path. Mirroring
+// reverses triangle winding, so switch the culled face for the left draw.
+static void twins(const WeaponSlot *s, Matrix base, ReloadPose cycle)
+{
+    int idx=s->def;
+    Model model=kit.props[idx];
+    for (int hand=0; hand<2; ++hand)
+    {
+        Matrix pose=base;
+        if (hand==s->ammo%2 && s->switch_t<=0 && s->reload_t<=0)
+        {
+            float kick=.135f*ramp(0,weapon_cooldown_time(s),s->cooldown);
+            pose=MatrixMultiply(MatrixRotateX(kick),pose);
+            pose.m14+=kick*.32f;
+        }
+        if (!hand)
+        {
+            pose=MatrixMultiply(pose,MatrixScale(-1,1,1));
+            rlSetCullFace(RL_CULL_FACE_FRONT);
+        }
+        if (cycle.detached && kit.part[idx]>=0)
+        {
+            int body=1-kit.part[idx];
+            DrawMesh(model.meshes[body],model.materials[model.meshMaterial[body]],pose);
+            if (cycle.carry)
+            {
+                Matrix slide=MatrixMultiply(MatrixTranslate(0,-.34f*cycle.away,0),pose);
+                int mag=kit.part[idx];
+                DrawMesh(model.meshes[mag],model.materials[model.meshMaterial[mag]],slide);
+            }
+        }
+        else piece(model,pose);
+        draw_glove(1,pose,cycle.weight);
+        if (!hand) rlSetCullFace(RL_CULL_FACE_BACK);
+    }
+}
+
 // Foreground camera has its own field of view to keep the hands in frame
 // independently of the player's preferred world FOV.
 bool crew_hands(int idx,float dt)
 {
-    if (idx<0 || idx>=kit.count || !kit.props[idx].meshCount || !kit.glove[1].meshCount) return false;
+    if (idx<0 || idx>=kit.count || !kit.props[idx].meshCount || !worn()->glove[1].meshCount) return false;
     const WeaponSlot *s=&g_player.slots[g_player.cur_slot];
     const WeaponDef *def=weapons_get(idx);
     bool compact=def->cls==WCLASS_PISTOL;
@@ -354,6 +450,12 @@ bool crew_hands(int idx,float dt)
     if (slash) slash_pose();
     else if (drinking) drink_pose();
     if (conceal>=.99f) { EndMode3D(); return true; }
+    if (def->dual)
+    {
+        twins(s,pose,cycle);
+        EndMode3D();
+        return true;
+    }
     Model model=kit.props[idx];
     if (cycle.detached && kit.part[idx]>=0)
     {
@@ -392,10 +494,26 @@ bool crew_hands(int idx,float dt)
     return true;
 }
 
+// Offset the model in world space to leave room for the roster.
+void crew_preview(int survivor, float yaw)
+{
+    Camera3D cam={{0,1.22f,3.8f},{0,.91f,0},{0,1,0},34,CAMERA_PERSPECTIVE};
+    float x=.45f*ui_width()/ui_height();
+    EndMode2D();
+    BeginMode3D(cam);
+    lighting(cam.position,1.1f);
+    DrawCylinder((Vector3){x,-.039f,0},.49f,.5f,.035f,48,(Color){37,48,57,255});
+    DrawCylinder((Vector3){x,-.021f,0},.49f,.49f,.007f,48,(Color){241,136,68,255});
+    DrawCylinder((Vector3){x,-.014f,0},.49f,.49f,.012f,48,(Color){22,32,41,255});
+    piece(kit.outfits[survivor].body,at(MatrixRotateY(yaw),(Vector3){x,0,0}));
+    EndMode3D();
+    ui_begin();
+}
+
 void crew_gallery_select(int index)
 {
-    selected=clampi(index,0,kit.count);
-    spin=selected ? -1.32f : -.39f;
+    selected=clampi(index,0,kit.count+SURVIVOR_COUNT-1);
+    spin=selected>=SURVIVOR_COUNT ? -1.32f : -.39f;
     rotating=true;
 }
 
@@ -421,7 +539,7 @@ void crew_gallery_update(void)
     if (click && hovered(1)) step=1;
     if (IsKeyPressed(KEY_LEFT)||IsKeyPressed(KEY_A)||GetMouseWheelMove()>0) step=-1;
     if (IsKeyPressed(KEY_RIGHT)||IsKeyPressed(KEY_D)||GetMouseWheelMove()<0) step=1;
-    if (step) crew_gallery_select((selected+step+kit.count+1)%(kit.count+1));
+    if (step) crew_gallery_select((selected+step+kit.count+SURVIVOR_COUNT)%(kit.count+SURVIVOR_COUNT));
     if (IsKeyPressed(KEY_SPACE)) rotating=!rotating;
     if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !hovered(-1) && !hovered(0) && !hovered(1))
     {
@@ -439,29 +557,30 @@ void crew_gallery_draw(void)
     int x=w/16;
     Color rust={245,139,77,255}, white={221,229,226,255}, dim={144,165,176,255};
     DrawText("N O R T H    J U N C T I O N",x,54,18,rust);
-    DrawText(TextFormat("%02d   /   %02d",selected+1,kit.count+1),w-x-128,54,20,dim);
+    DrawText(TextFormat("%02d   /   %02d",selected+1,kit.count+SURVIVOR_COUNT),w-x-128,54,20,dim);
     DrawLine(x,90,w-x,90,(Color){81,96,98,160});
     Camera3D camera={{0,1.24f,3.8f},{0,.872f,0},{0,1,0},37,CAMERA_PERSPECTIVE};
     EndMode2D();
     BeginMode3D(camera);
     lighting(camera.position,1.09f);
-    if (!selected)
+    int item=selected-SURVIVOR_COUNT;
+    if (item<0)
     {
         DrawCylinder((Vector3){0,-.084f,0},.538f,.57f,.079f,52,(Color){40,52,61,255});
         DrawCylinder((Vector3){0,-.025f,0},.55f,.55f,.012f,52,rust);
         DrawCylinder((Vector3){0,-.018f,0},.55f,.55f,.016f,52,(Color){30,40,47,255});
-        piece(kit.body,MatrixRotateY(spin));
+        piece(kit.outfits[selected].body,MatrixRotateY(spin));
     }
     else
     {
-        BoundingBox bounds=kit.bounds[selected-1];
+        BoundingBox bounds=kit.bounds[item];
         float ratio=(bounds.max.y-bounds.min.y)/fmaxf(.001f,bounds.max.z-bounds.min.z);
-        display_item(selected-1,(Vector3){0,.922f,0},spin,fminf(2.42f,1.44f/fmaxf(.1f,ratio)));
+        display_item(item,(Vector3){0,.922f,0},spin,fminf(2.42f,1.44f/fmaxf(.1f,ratio)));
     }
     EndMode3D();
     ui_begin();
-    DrawText(selected ? "EQUIPMENT" : "SURVIVOR",x,h-156,16,rust);
-    DrawText(selected ? weapons_get(selected-1)->name : "The Warden",x,h-127,32,white);
+    DrawText(item>=0 ? "EQUIPMENT" : "SURVIVOR",x,h-156,16,rust);
+    DrawText(item>=0 ? weapons_get(item)->name : survivor_name(selected),x,h-127,32,white);
     for (int side=-1; side<=1; side+=2)
     {
         Rectangle r=gallery_button(side);

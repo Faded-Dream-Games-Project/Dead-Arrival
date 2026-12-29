@@ -32,6 +32,7 @@ typedef struct Cycle {
 static const Cycle cycles[]={
     // id           beats                  body pose                        hand path
     {"m1911",       .19,.35,.70,.82,   -.075,.114,-.40,.64, .18, SWEEP,-.08,.17, .76,{0}},
+    {"dual_1911",   .23,.42,.71,.86,    .031,.094,-.31,.45,-.08, DIP,   .02,.07, .19,{0}},
     {"p08",         .22,.31,.73,.85,   -.046,.092, .51,.76, .07, RISE, -.10,.14,-.98,{0}},
     {"p38",         .16,.32,.66,.80,   -.101,.124,-.23,.46, .22, HOOK, -.03,.13, .52,{0}},
     {"python",      .27,.41,.76,.88,   -.063,.076, .38,.86,-.18, ORBIT,-.04,.22,2.50,{0}},
@@ -75,13 +76,14 @@ void reload_drops_reset(void)
     elapsed=0;
 }
 
-static void drop_part(const WeaponSlot *s)
+static void drop_part(const WeaponSlot *s, bool left)
 {
-    Vector3 p=crew_part_origin(s);
+    Vector3 p=crew_part_origin(s,left);
     Vector3 offset=Vector3Subtract(p,g_camera.position);
     Vector3 dir=Vector3Normalize(offset);
     Vector3 side=Vector3Normalize(Vector3CrossProduct(dir,g_camera.up));
-    Vector3 v=Vector3Add(Vector3Scale(side,-1.23f),Vector3Scale(dir,.9f));
+    float drift=weapons_get(s->def)->dual && !left ? 1.23f : -1.23f;
+    Vector3 v=Vector3Add(Vector3Scale(side,drift),Vector3Scale(dir,.9f));
     v.y+=.36f;
     // Keep an effect born against a wall on the camera side of it.
     RayCollision wall=map_raycast(&g.map,(Ray){g_camera.position,dir},Vector3Length(offset)+.09f);
@@ -155,7 +157,8 @@ void reload_update(WeaponSlot *s,float dt)
     float t=reload_progress(s);
     if (start<c->release && t>=c->release)
     {
-        drop_part(s);
+        drop_part(s,false);
+        if (weapons_get(s->def)->dual) drop_part(s,true);
         sfx_play("box_latch",.48f,1.31f);
     }
     if (start<c->gather && t>=c->gather) sfx_play("weapon_switch",.42f,1.12f);

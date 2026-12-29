@@ -10,7 +10,7 @@ enum Clip { WALK, RUN, REACH, IDLE, FALL, EMERGE, TEAR_HIGH, TEAR_LOW, CLIP_COUN
 static struct {
     Model near, far;
     ModelAnimation *animations;
-    int count, outfit_loc, ice_loc;
+    int count, outfit_loc, ice_loc, sever_loc, wound_loc, points_loc, direction_loc;
     ModelAnimation clips[CLIP_COUNT];
     Shader shader;
     Texture2D atlas;
@@ -54,8 +54,21 @@ void zombie_model_load(void)
 {
     static const char *names[] = { "Stagger", "Sprint", "Lunge", "Idle", "Collapse", "Unearth", "TearHigh", "TearLow" };
     if (!FileExists(YARD ".glb")) goto fallback;
-    crew.near = LoadModel(YARD ".glb");
-    if (!skinned(crew.near)) goto fallback;
+    // A failed embedded texture decode can leave an otherwise valid rig
+    // with raylib's 1x1 white texture. Retry once before using the fallback.
+    for (int attempt=0;attempt<2;attempt++)
+    {
+        crew.near = LoadModel(YARD ".glb");
+        if (!skinned(crew.near) || surface(crew.near)->maps[MATERIAL_MAP_DIFFUSE].texture.width>1 ||
+            attempt==1) break;
+        UnloadModel(crew.near);
+    }
+    if (!skinned(crew.near) || crew.near.skeleton.boneCount!=JOINT_COUNT) goto fallback;
+    static const char *joints[]={"Hips","Spine","Chest","Neck","Head",
+        "Upper.R","Elbow.R","Wrist.R","Upper.L","Elbow.L","Wrist.L",
+        "Thigh.R","Shin.R","Boot.R","Thigh.L","Shin.L","Boot.L"};
+    for (int i=0;i<JOINT_COUNT;i++)
+        if (strcmp(crew.near.skeleton.bones[i].name,joints[i])) goto fallback;
     crew.atlas = surface(crew.near)->maps[MATERIAL_MAP_DIFFUSE].texture;
     if (crew.atlas.width <= 1) goto fallback;
     GenTextureMipmaps(&crew.atlas);
@@ -75,12 +88,17 @@ void zombie_model_load(void)
         if (crew.clips[c].keyframeCount < 2) goto fallback;
     }
 
+    crew.sever_loc = -1;
     crew.ice_loc = -1;
     crew.outfit_loc = -1;
     crew.shader = LoadShader(YARD ".vs", YARD ".fs");
     if (IsShaderValid(crew.shader) && crew.shader.locs[SHADER_LOC_MATRIX_BONETRANSFORMS] >= 0)
     {
         surface(crew.near)->shader = crew.shader;
+        crew.sever_loc = GetShaderLocation(crew.shader,"sever");
+        crew.wound_loc = GetShaderLocation(crew.shader,"woundCount");
+        crew.points_loc = GetShaderLocation(crew.shader,"impact[0]");
+        crew.direction_loc = GetShaderLocation(crew.shader,"trajectory[0]");
         crew.ice_loc = GetShaderLocation(crew.shader, "ice");
         crew.outfit_loc = GetShaderLocation(crew.shader, "workwear");
     }
@@ -131,25 +149,6 @@ static void contact_shadow(Vector3 pos, float yaw, float fall)
     rlPopMatrix();
 }
 
-static void draw_pose(Vector3 pos, float yaw, Color tint, enum Clip clip, float progress, float crouch, int outfit, float ice)
-{
-    float distance2 = Vector3DistanceSqr(pos, g_camera.position);
-    float cutoff = clip == FALL && progress >= 1.0f ? 3.5f : 8.0f;
-    Model m = (crew.far.meshCount && distance2 > cutoff*cutoff) ? crew.far : crew.near;
-    ModelAnimation anim = crew.clips[clip];
-    float frame = progress*(anim.keyframeCount - 1);
-    if (clip == TEAR_HIGH)
-    {
-        ModelAnimation low = crew.clips[TEAR_LOW];
-        UpdateModelAnimationEx(m, anim, frame, low, progress*(low.keyframeCount - 1), crouch);
-    }
-    else UpdateModelAnimation(m, anim, frame);
-    static const Vector3 sizes[] = {{1,1,1},{.93f,1,.96f},{1.09f,1,1.08f},{1.02f,1,.96f}};
-    if (crew.ice_loc >= 0) SetShaderValue(crew.shader, crew.ice_loc, &ice, SHADER_UNIFORM_FLOAT);
-    if (crew.outfit_loc >= 0) SetShaderValue(crew.shader, crew.outfit_loc, &outfit, SHADER_UNIFORM_INT);
-    DrawModelEx(m, pos, (Vector3){ 0, 1, 0 }, yaw*RAD2DEG, sizes[outfit], tint);
-}
-
 static enum Clip live_clip(const Zombie *z,float *progress,float *blend,Vector3 *origin)
 {
     enum Clip clip = z->runner ? RUN : WALK;
@@ -188,62 +187,186 @@ static enum Clip live_clip(const Zombie *z,float *progress,float *blend,Vector3 
         pos = Vector3Subtract(pos, Vector3Scale(barrier_outward(&g.map.barriers[z->at_barrier]),
                                                .14f*crouch));
     }
+    // Use a stable base for the procedural pull cycle instead of the
+    // running clip's alternating shoulders and bouncing pelvis.
+    if (z->collapse>=1) { clip=IDLE; phase=0; }
     *progress=phase;
     *blend=crouch;
     *origin=pos;
     return clip;
 }
 
-bool zombie_model_draw(const Zombie *z, Color tint)
+static Transform sample(ModelAnimation anim, int j, float phase)
 {
-    if (!crew.ready) return false;
-    float phase,crouch;
-    Vector3 pos;
-    enum Clip clip=live_clip(z,&phase,&crouch,&pos);
-    if (z->state==ZSTATE_CHASE || z->state==ZSTATE_ATTACK) contact_shadow(pos,z->yaw,0);
-    Color flash={255,120,110,255};
-    draw_pose(pos, z->yaw, ColorLerp(tint, flash, z->hit_flash*0.7f), clip, phase, crouch, z->outfit,
-              fmaxf(clampf(z->frozen_t/.21f,0,1), .48f*clampf(z->slow_t/.55f,0,1)));
-    return true;
+    float f=clampf(phase,0,1)*(anim.keyframeCount-1);
+    int k=(int)f;
+    Transform a=anim.keyframePoses[k][j];
+    if (k+1>=anim.keyframeCount) return a;
+    Transform b=anim.keyframePoses[k+1][j];
+    a.translation=Vector3Lerp(a.translation,b.translation,f-k);
+    a.rotation=QuaternionSlerp(a.rotation,b.rotation,f-k);
+    a.scale=Vector3Lerp(a.scale,b.scale,f-k);
+    return a;
 }
 
-// Copy the interpolated live frame before the shared mesh is reused.
-// Raylib stores model-space transforms for the entire hierarchy.
+// This is the single source of joint positions for aiming, drawing, loose
+// parts and ragdolls. Sampling a ray must never upload a mesh to the GPU.
 bool zombie_capture(const Zombie *z, Transform *pose)
 {
-    Model m=crew.near;
-    if (!crew.ready || m.skeleton.boneCount!=JOINT_COUNT) return false;
-    static const char *names[]={"Hips","Spine","Chest","Neck","Head",
-        "Upper.R","Elbow.R","Wrist.R","Upper.L","Elbow.L","Wrist.L",
-        "Thigh.R","Shin.R","Boot.R","Thigh.L","Shin.L","Boot.L"};
-    for (int i=0;i<JOINT_COUNT;i++)
-        if (strcmp(m.skeleton.bones[i].name,names[i])) return false;
+    static const Vector3 sizes[]={{1,1,1},{.93f,1,.96f},{1.09f,1,1.08f},{1.02f,1,.96f}};
     float phase,crouch;
     Vector3 origin;
     enum Clip clip=live_clip(z,&phase,&crouch,&origin);
-    ModelAnimation anim=crew.clips[clip], low=crew.clips[TEAR_LOW];
-    float frame=phase*(anim.keyframeCount-1);
-    if (clip==TEAR_HIGH)
-        UpdateModelAnimationEx(m,anim,frame,low,phase*(low.keyframeCount-1),crouch);
-    else UpdateModelAnimation(m,anim,frame);
-
+    if (crew.ready)
+    {
+        for (int i=0;i<JOINT_COUNT;i++)
+        {
+            pose[i]=sample(crew.clips[clip],i,phase);
+            if (clip==TEAR_HIGH)
+            {
+                Transform low=sample(crew.clips[TEAR_LOW],i,phase);
+                pose[i].translation=Vector3Lerp(pose[i].translation,low.translation,crouch);
+                pose[i].rotation=QuaternionSlerp(pose[i].rotation,low.rotation,crouch);
+            }
+        }
+    }
+    else
+    {
+        static const Vector3 rest[]={
+            {0,.97f,0},{0,1.14f,0},{0,1.38f,0},{0,1.54f,0},{0,1.71f,0},
+            {-.2f,1.49f,0},{-.31f,1.18f,.15f},{-.32f,1.14f,.4f},
+            {.2f,1.49f,0},{.31f,1.18f,.15f},{.32f,1.14f,.4f},
+            {-.1f,.96f,0},{-.12f,.51f,.04f},{-.13f,.1f,0},
+            {.1f,.96f,0},{.12f,.51f,.04f},{.13f,.1f,0}
+        };
+        for (int i=0;i<JOINT_COUNT;i++) pose[i]=(Transform){rest[i],QuaternionIdentity(),Vector3One()};
+        pose[BOOT_R].translation.z+=.24f*sinf(z->anim_t);
+        pose[BOOT_L].translation.z-=.24f*sinf(z->anim_t);
+    }
+    zombie_pose_injury(z,pose);
     Quaternion yaw=QuaternionFromAxisAngle((Vector3){0,1,0},z->yaw);
     for (int i=0;i<JOINT_COUNT;i++)
     {
-        pose[i]=m.currentPose[i];
-        pose[i].translation=Vector3Add(origin,Vector3RotateByQuaternion(pose[i].translation,yaw));
+        Vector3 p=Vector3Multiply(pose[i].translation,sizes[z->outfit]);
+        pose[i].translation=Vector3Add(origin,Vector3RotateByQuaternion(p,yaw));
         pose[i].rotation=QuaternionMultiply(yaw,pose[i].rotation);
     }
-    return true;
+    return crew.ready;
 }
 
-void zombie_draw_ragdoll(Transform *pose, int outfit, Color color)
+void zombie_mark(Zombie *z, const Transform *pose, int j, Vector3 hit, Vector3 direction)
 {
-    Model m=crew.far.meshCount ? crew.far : crew.near;
+    if (!crew.ready) return;
+    Transform rest=crew.near.skeleton.bindPose[j];
+    Quaternion q=QuaternionMultiply(rest.rotation,QuaternionInvert(pose[j].rotation));
+    Vector3 v=Vector3Subtract(hit,pose[j].translation);
+    int i=z->skin.next;
+    z->skin.impact[i]=Vector3Add(rest.translation,Vector3RotateByQuaternion(v,q));
+    z->skin.direction[i]=Vector3RotateByQuaternion(direction,q);
+    z->skin.next=(i+1)%MAX_WOUNDS;
+    if (z->skin.count<MAX_WOUNDS) z->skin.count++;
+}
+
+// Close the cut along the local shoulder, hip or neck axis. A short
+// tapered rim follows the joint, including on the detached piece.
+static void draw_cut(const Transform *pose, int i, bool loose, unsigned char alpha)
+{
+    static const int roots[]={ARM_R,ARM_L,THIGH_R,THIGH_L,NECK};
+    int root=roots[i];
+    Vector3 at=pose[root].translation;
+    Vector3 axis=i<2 ? Vector3Subtract(at,pose[NECK].translation)
+                     : Vector3Subtract(pose[root+1].translation,at);
+    axis=Vector3Normalize(axis);
+    // The leg mesh starts below the hip pivot, past the belt and trouser seam.
+    float offset=i<2 ? (loose ? .008f : -.032f) : i==4 ? .048f : (loose ? .103f : .067f);
+    at=Vector3Add(at,Vector3Scale(axis,offset));
+    if (loose) axis=Vector3Negate(axis);
+    Vector3 u=Vector3Normalize(Vector3Perpendicular(axis)),v=Vector3CrossProduct(axis,u);
+    float radius=i<2 ? .083f : i==4 ? .065f : .092f;
+    Vector3 mid=Vector3Add(at,Vector3Scale(axis,.019f)),prev={0},rim={0};
+    rlBegin(RL_TRIANGLES);
+    for (int j=0;j<=10;j++)
+    {
+        float a=j*PI/5;
+        Vector3 r=Vector3Add(Vector3Scale(u,cosf(a)),Vector3Scale(v,sinf(a)));
+        Vector3 edge=Vector3Add(at,Vector3Scale(r,radius));
+        Vector3 lip=Vector3Add(mid,Vector3Scale(r,radius*(.73f+.12f*sinf(3*a))));
+        if (j)
+        {
+            unsigned char red=(unsigned char)(86+27*r.y+14*cosf(4*a));
+            rlColor4ub(41,10,9,alpha);
+            rlVertex3f(mid.x,mid.y,mid.z);
+            rlColor4ub(red,21,17,alpha);
+            rlVertex3f(rim.x,rim.y,rim.z);
+            rlVertex3f(lip.x,lip.y,lip.z);
+            rlVertex3f(rim.x,rim.y,rim.z);
+            rlColor4ub(red/2,13,11,alpha);
+            rlVertex3f(prev.x,prev.y,prev.z);
+            rlVertex3f(edge.x,edge.y,edge.z);
+            rlVertex3f(edge.x,edge.y,edge.z);
+            rlColor4ub(red,21,17,alpha);
+            rlVertex3f(lip.x,lip.y,lip.z);
+            rlVertex3f(rim.x,rim.y,rim.z);
+        }
+        prev=edge; rim=lip;
+    }
+    rlEnd();
+}
+
+static void draw_frame(Model m, Transform *pose, int outfit, Color color,
+                       const DamageSkin *skin, float ice)
+{
+    if (!crew.ready || (skin->missing && crew.sever_loc<0))
+    {
+        static const int parent[]={HIPS,HIPS,SPINE,CHEST,NECK, CHEST,ARM_R,ELBOW_R,CHEST,ARM_L,ELBOW_L,
+                                   HIPS,THIGH_R,KNEE_R,HIPS,THIGH_L,KNEE_L};
+        for (int i=1;i<JOINT_COUNT;i++)
+        {
+            bool member=(abs(skin->missing)&joint_group(i))!=0;
+            if (member!=(skin->missing<0)) continue;
+            DrawCapsule(pose[parent[i]].translation,pose[i].translation,i<=HEAD?.14f:.08f,8,4,
+                        ColorTint(color,(Color){107,117,107,255}));
+        }
+        return;
+    }
     ModelAnimation frame={.boneCount=JOINT_COUNT,.keyframeCount=1,.keyframePoses=&pose};
     UpdateModelAnimation(m,frame,0);
-    float ice=0;
     if (crew.ice_loc>=0) SetShaderValue(crew.shader,crew.ice_loc,&ice,SHADER_UNIFORM_FLOAT);
     if (crew.outfit_loc>=0) SetShaderValue(crew.shader,crew.outfit_loc,&outfit,SHADER_UNIFORM_INT);
+    if (crew.sever_loc>=0)
+    {
+        SetShaderValue(crew.shader,crew.sever_loc,&skin->missing,SHADER_UNIFORM_INT);
+        SetShaderValue(crew.shader,crew.wound_loc,&skin->count,SHADER_UNIFORM_INT);
+        if (skin->count)
+        {
+            SetShaderValueV(crew.shader,crew.points_loc,skin->impact,SHADER_UNIFORM_VEC3,skin->count);
+            SetShaderValueV(crew.shader,crew.direction_loc,skin->direction,SHADER_UNIFORM_VEC3,skin->count);
+        }
+    }
     DrawModel(m,Vector3Zero(),1,color);
+    for (int i=0;i<5;i++)
+        if (abs(skin->missing)&(1<<i)) draw_cut(pose,i,skin->missing<0,color.a);
+}
+
+bool zombie_model_draw(const Zombie *z, Color tint)
+{
+    Transform pose[JOINT_COUNT];
+    zombie_capture(z,pose);
+    if (z->state==ZSTATE_CHASE || z->state==ZSTATE_ATTACK)
+        contact_shadow(z->pos,z->yaw,z->collapse*.48f);
+    Model m=(crew.far.meshCount && Vector3DistanceSqr(z->pos,g_camera.position)>64) ? crew.far : crew.near;
+    float ice=fmaxf(clampf(z->frozen_t/.21f,0,1),.48f*clampf(z->slow_t/.55f,0,1));
+    draw_frame(m,pose,z->outfit,ColorLerp(tint,(Color){255,120,110,255},z->hit_flash*.7f),&z->skin,ice);
+    return crew.ready;
+}
+
+void zombie_draw_ragdoll(Transform *pose, int outfit, Color color, const DamageSkin *skin)
+{
+    draw_frame(crew.far.meshCount ? crew.far : crew.near,pose,outfit,color,skin,0);
+}
+
+void zombie_draw_part(Transform *pose, int outfit, int group, Color color)
+{
+    DamageSkin skin={.missing=-group};
+    draw_frame(crew.far.meshCount ? crew.far : crew.near,pose,outfit,color,&skin,0);
 }

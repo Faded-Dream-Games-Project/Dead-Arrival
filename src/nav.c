@@ -37,7 +37,7 @@ static int   s_dist[NAV_NODES];           // BFS steps, NAV_INF = unreached
 static int   s_queue[NAV_NODES];
 static int   s_qhead, s_qtail;
 static float s_rebuild_t = 0.0f;
-static int   s_last_pcell = -1;
+static int   s_last_pcell = -1, s_last_level = -1;
 static unsigned s_door_hash = 0;
 
 // ---------------------------------------------------------------------------
@@ -220,16 +220,38 @@ static int step_level(const GameMap *m, int nc, float g)
     return best;
 }
 
-static void field_rebuild(const GameMap *m, Vector3 ppos)
+static void field_rebuild(const GameMap *m, Vector3 ppos, bool toward_player)
 {
     for (int i = 0; i < NAV_NODES; i++) s_dist[i] = NAV_INF;
 
+    s_qhead = s_qtail = 0;
     int pc = cell_index(ppos.x, ppos.z);
     if (pc < 0) return;
     int pl = level_at(pc, ppos.y);
-    if (pl < 0 || door_blocks(m, pc, s_ground[pc][pl])) return;
+    if (pl < 0 || door_blocks(m, pc, s_ground[pc][pl]))
+    {
+        // The player can hug a wall closer than a grid centre can stand.
+        // Only snap to a neighbouring floor on this side of the wall.
+        if (!toward_player) return;
+        int closest=-1;
+        float best=1.0f;
+        Vector3 chest=ppos;
+        chest.y+=.75f;
+        for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++)
+        {
+            int c=cell_index(ppos.x+i*NAV_CELL,ppos.z+j*NAV_CELL);
+            if (c<0) continue;
+            int l=level_at(c,ppos.y);
+            if (l<0 || door_blocks(m,c,s_ground[c][l])) continue;
+            Vector3 target=cell_center(c);
+            float d=v3_dist_xz(target,ppos);
+            if (d>=best || !body_line_clear(m,chest,target)) continue;
+            closest=c; pl=l; best=d;
+        }
+        if (closest<0) return;
+        pc=closest;
+    }
 
-    s_qhead = s_qtail = 0;
     s_dist[pc * NAV_MAX_LEVELS + pl] = 0;
     s_queue[s_qtail++] = pc * NAV_MAX_LEVELS + pl;
 
@@ -248,12 +270,21 @@ static void field_rebuild(const GameMap *m, Vector3 ppos)
             int nx = cx + dx[d], nz = cz + dz[d];
             if (nx < 0 || nx >= s_w || nz < 0 || nz >= s_h) continue;
             int nc = nz * s_w + nx;
-            int nl = step_level(m, nc, g);
-            if (nl < 0) continue;
-            int nn = nc * NAV_MAX_LEVELS + nl;
-            if (s_dist[nn] != NAV_INF) continue;
-            s_dist[nn] = nd;
-            s_queue[s_qtail++] = nn;
+            // The live field follows incoming edges. A zombie can drop
+            // from the parapet into a trench, but cannot climb back up.
+            for (int nl=0; nl<s_nlev[nc]; ++nl)
+            {
+                int nn = nc * NAV_MAX_LEVELS + nl;
+                if (s_dist[nn] != NAV_INF) continue;
+                if (toward_player)
+                {
+                    float y=s_ground[nc][nl];
+                    if (door_blocks(m,nc,y) || step_level(m,c,y)!=l) continue;
+                }
+                else if (step_level(m,nc,g)!=nl) continue;
+                s_dist[nn] = nd;
+                s_queue[s_qtail++] = nn;
+            }
         }
     }
 }
@@ -264,10 +295,12 @@ void nav_update(const GameMap *m, Vector3 player_pos, float dt)
     if (!s_built) return;
     s_rebuild_t -= dt;
     int pc = cell_index(player_pos.x, player_pos.z);
+    int pl = pc<0 ? -1 : level_at(pc,player_pos.y);
     unsigned dh = doors_hash(m);
-    if (s_rebuild_t <= 0.0f || pc != s_last_pcell || dh != s_door_hash)
+    if (s_rebuild_t <= 0.0f || pc != s_last_pcell || pl != s_last_level || dh != s_door_hash)
     {
-        field_rebuild(m, player_pos);
+        field_rebuild(m, player_pos, true);
+        s_last_level = pl;
         s_rebuild_t = NAV_REBUILD_T;
         s_last_pcell = pc;
         s_door_hash = dh;
@@ -278,14 +311,7 @@ void nav_update(const GameMap *m, Vector3 player_pos, float dt)
 // Reachability query (headless self-test): can a zombie standing at `from`
 // walk to `to` (where the player would stand)?
 //
-// The flow field is player-rooted, and BFS neighbours allow stepping UP at
-// most NAV_STEP_UP and dropping NAV_MAX_DROP *in the direction of the
-// expansion*. A one-way drop (berm -> trench) is a legal zombie route but
-// never appears in a player-rooted field (the reverse climb is impossible),
-// so the field must be built FROM the zombie position for this query.
-// Doors are forced open for the test (locked doors are gameplay gates,
-// not geometry bugs - pathtest opens them the same way).
-// ---------------------------------------------------------------------------
+// The diagnostic runs forward from an approximate authored height.
 bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to)
 {
     if (!s_built) return false;
@@ -306,7 +332,8 @@ bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to)
     if (rl < 0) return false;
     Vector3 root = { from.x, s_ground[rc][rl], from.z };
 
-    nav_update(m, root, 1e9f);          // force a rebuild rooted at `from`
+    field_rebuild(m, root, false);
+    s_rebuild_t=0; // restore the live field on the next nav_update
 
     int c = cell_index(to.x, to.z);
     if (c < 0) return false;
@@ -315,6 +342,41 @@ bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to)
     for (int l = 0; l < s_nlev[c]; l++)
         if (s_dist[c * NAV_MAX_LEVELS + l] != NAV_INF) return true;
     return false;
+}
+
+// These queries read the same door-aware field as the chase AI.
+bool nav_field_ready(void) { return s_built && s_qtail>0; }
+
+bool nav_connected(Vector3 feet)
+{
+    if (!nav_field_ready()) return false;
+    int c=cell_index(feet.x,feet.z);
+    if (c<0) return false;
+    int l=level_at(c,feet.y);
+    return l>=0 && s_dist[c*NAV_MAX_LEVELS+l]!=NAV_INF;
+}
+
+bool nav_entry(Vector3 feet, bool drop)
+{
+    if (drop)
+    {
+        // Drop points in the trenches can be metres above their actual floor.
+        Vector3 start=feet;
+        start.y+=1.8f;
+        RayCollision hit=map_raycast(&g.map,(Ray){start,{0,-1,0}},16);
+        if (!hit.hit || hit.normal.y<.5f) return false;
+        feet=hit.point;
+    }
+    feet.y+=.01f;
+    if (!map_body_fits(&g.map,feet,ZOMBIE_RADIUS,ZOMBIE_HEIGHT)) return false;
+    if (!s_built)
+    {
+        // Oversized custom maps have no grid. Require a clear direct route.
+        feet.y+=.55f;
+        return fabsf(feet.y-.55f-g_player.pos.y)<NAV_STEP_UP &&
+               body_line_clear(&g.map,feet,g_player.pos);
+    }
+    return nav_connected(feet);
 }
 
 // is the straight line from..to passable for a zombie-sized body?
@@ -352,6 +414,11 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
     if (c < 0) return false;
     int l = level_at(c, pos.y);
 
+    // At a ledge the centre enters the lower cell before the back of
+    // the collision box clears the lip. Follow the floor below instead
+    // of steering back to the last high cell every other frame.
+    if (l<0) l=step_level(m,c,pos.y);
+
     // Zombie standing in an unwalkable cell (pressed against a wall face,
     // on top of a prop): its own cell has no level or no field distance.
     // Scan outward for the nearest cell with a finite distance and steer
@@ -378,11 +445,8 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
                     if (nd == NAV_INF) continue;
                     // match the zombie's height so we do not lure it onto
                     // a ledge it cannot actually stand on. Levels BELOW the
-                    // feet within the legal drop are fine: a zombie on a
-                    // bunker roof above the player has INF distance up top
-                    // (the player-rooted field cannot climb up to it), and
-                    // the only escape is to fall off the edge toward the
-                    // trench floor - which the physics allows.
+                    // feet within the legal drop are fine, including a
+                    // trench floor beside an unwalkable parapet edge.
                     float gd = s_ground[nc][nl] - pos.y;
                     if (gd > 1.0f || gd < -NAV_MAX_DROP) continue;
                     // must be reachable in a straight line - the nearest
@@ -415,11 +479,9 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
     // among the closer neighbours prefer one with straight-line raycast
     // clearance; the look-ahead below then runs straight along it.
     //
-    // ALL standable levels of a neighbour reachable from g are considered,
-    // not just the height-closest one: on a ledge the way to the player is
-    // usually DOWN (e.g. stage top -> hall floor), and a step_level-only
-    // scan sees only the same-height band, finds no closer cell and leaves
-    // the zombie grinding into a wall behind direct steering.
+    // Use the same step as the reverse field. An actor standing on a
+    // roof must walk to the edge before targeting the floor underneath.
+    float next_ground=g;
     static const int ddx[4] = { 1, -1, 0, 0 };
     static const int ddz[4] = { 0, 0, 1, -1 };
     int bd[2] = { 0, 0 };
@@ -441,27 +503,23 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
             int nx = cx + dx, nz = cz + dz;
             if (nx < 0 || nx >= s_w || nz < 0 || nz >= s_h) continue;
             int nc = nz * s_w + nx;
-            for (int nl = 0; nl < s_nlev[nc]; nl++)
+            int nl=step_level(m,nc,g);
+            if (nl<0) continue;
+            int nd=s_dist[nc*NAV_MAX_LEVELS+nl];
+            if (nd>=d || nd>bestd) continue;
+            float align=dx*pdx+dz*pdz;
+            if (nd==bestd && align<=best_align) continue;
+            if (pass==0)
             {
-                float ndg = s_ground[nc][nl] - g;
-                if (ndg > NAV_STEP_UP || ndg < -NAV_MAX_DROP) continue;
-                if (door_blocks(m, nc, s_ground[nc][nl])) continue;
-                int nd = s_dist[nc * NAV_MAX_LEVELS + nl];
-                if (nd > bestd) continue;
-                float align = dx * pdx + dz * pdz;
-                if (nd == bestd && align <= best_align) continue;
-
-                if (pass == 0)
-                {
-                    Vector3 cc = cell_center(nc);
-                    Vector3 chest = { pos.x, pos.y + 0.90f, pos.z };
-                    if (!body_line_clear(m, chest, cc)) continue;
-                }
-                bestd = nd;
-                best_align = align;
-                bd[0] = dx; bd[1] = dz;
-                found = true;
+                Vector3 cc=cell_center(nc);
+                Vector3 chest={pos.x,pos.y+.90f,pos.z};
+                if (!body_line_clear(m,chest,cc)) continue;
             }
+            next_ground=s_ground[nc][nl];
+            bestd=nd;
+            best_align=align;
+            bd[0]=dx; bd[1]=dz;
+            found=true;
         }
         if (found) break;   // clear-line winner (or fallback) found
     }
@@ -475,19 +533,10 @@ bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target)
         int nx = fx + bd[0], nz = fz + bd[1];
         if (nx < 0 || nx >= s_w || nz < 0 || nz >= s_h) break;
         int nc = nz * s_w + nx;
-        bool better = false;
-        for (int nl = 0; nl < s_nlev[nc]; nl++)
-        {
-            float ndg = s_ground[nc][nl] - g;
-            if (ndg > NAV_STEP_UP || ndg < -NAV_MAX_DROP) continue;
-            if (door_blocks(m, nc, s_ground[nc][nl])) continue;
-            if (s_dist[nc * NAV_MAX_LEVELS + nl] < bestd)
-            {
-                bestd = s_dist[nc * NAV_MAX_LEVELS + nl];
-                better = true;
-            }
-        }
-        if (!better) break;
+        int nl=step_level(m,nc,next_ground);
+        if (nl<0 || s_dist[nc*NAV_MAX_LEVELS+nl]>=bestd) break;
+        bestd=s_dist[nc*NAV_MAX_LEVELS+nl];
+        next_ground=s_ground[nc][nl];
         fx = nx; fz = nz;
     }
 

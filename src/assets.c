@@ -6,6 +6,12 @@
 #include <stdarg.h>
 
 static AssetBank g_assets;
+static Texture2D badges[MAX_PERK_TYPES];
+
+Texture2D *perk_badge(int idx)
+{
+    return idx>=0 && idx<MAX_PERK_TYPES && badges[idx].id ? &badges[idx] : NULL;
+}
 // A running sound owns its channel until it finishes. Aliases share PCM.
 static Sound voices[MAX_SOUNDS][3];
 
@@ -43,6 +49,8 @@ static void load_texture_dir(void)
             !IsFileExtension(files.paths[i], ".jpg")) continue;
 
         Texture2D t = LoadTexture(files.paths[i]);
+        if (!IsTextureValid(t)) t = LoadTexture(files.paths[i]);
+        if (!IsTextureValid(t)) continue; // use the checker instead of mipmapping an empty image
         SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
         GenTextureMipmaps(&t);
         SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
@@ -105,12 +113,30 @@ static void load_sound_dir(void)
 void assets_load_all(void)
 {
     load_texture_dir();
+    for (int i=0;i<MAX_PERK_TYPES;i++)
+    {
+        const PerkDef *p=perks_get(i);
+        if (!p) break;
+        char path[256];
+        snprintf(path,sizeof(path),ASSETS_DIR "/ui/perks/%s.png",p->id);
+        if (!FileExists(path)) continue;
+        Texture2D t=LoadTexture(path);
+        if (!IsTextureValid(t)) t=LoadTexture(path);
+        if (!IsTextureValid(t)) continue;
+        GenTextureMipmaps(&t);
+        SetTextureFilter(t,TEXTURE_FILTER_TRILINEAR);
+        SetTextureWrap(t,TEXTURE_WRAP_CLAMP);
+        badges[i]=t;
+    }
     zombie_model_load();
     load_sound_dir();
 }
 
 void assets_unload_all(void)
 {
+    for (int i=0;i<MAX_PERK_TYPES;i++)
+        if (badges[i].id) UnloadTexture(badges[i]);
+    memset(badges,0,sizeof badges);
     zombie_model_unload();
     for (int i = 0; i < g_assets.tex_count; i++) UnloadTexture(g_assets.textures[i]);
     for (int i = 0; i < g_assets.snd_count; i++)
@@ -137,7 +163,7 @@ Texture2D *assets_tex(const char *name)
     return &g_assets.tex_fallback;
 }
 
-static Sound *find_sound(const char *name)
+Sound *assets_sound(const char *name)
 {
     for (int i = 0; i < g_assets.snd_count; i++)
         if (strcmp(g_assets.snd_names[i], name) == 0) return &g_assets.sounds[i];
@@ -146,7 +172,7 @@ static Sound *find_sound(const char *name)
 
 static void play_voice(const char *name, float volume, float pitch, float pan)
 {
-    Sound *s = find_sound(name);
+    Sound *s = assets_sound(name);
     if (!s)
     {
         TraceLog(LOG_WARNING, "ASSETS: sound '%s' missing", name);
@@ -202,7 +228,7 @@ void assets_menu_music_update(void)
 
 void assets_wind(bool outside)
 {
-    Sound *wind = find_sound("winter_wind");
+    Sound *wind = assets_sound("winter_wind");
     if (!wind || !IsSoundValid(*wind)) return;
     if (!outside)
     {

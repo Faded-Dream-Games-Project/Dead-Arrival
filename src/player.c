@@ -185,7 +185,6 @@ static void player_move(float dt)
 // ---------------------------------------------------------------------------
 int player_give_weapon(int def_idx, bool from_box)
 {
-    (void)from_box;
     const WeaponDef *def = weapons_get(def_idx);
     if (!def) return -1;
 
@@ -207,6 +206,7 @@ int player_give_weapon(int def_idx, bool from_box)
     g_player.slots[slot].upgraded = false;
     g_player.slots[slot].variant = HEXVAR_NONE;
     g_player.cur_slot = slot;
+    if (from_box) dialogue_pickup(def_idx, true);
     return slot;
 }
 
@@ -476,7 +476,7 @@ void player_switch_slot(int slot)
 }
 
 // get world-space muzzle position
-static Vector3 muzzle_world_pos(void)
+static Vector3 muzzle_world_pos(bool left)
 {
     Vector3 f = g_camera.target;
     f.x -= g_camera.position.x; f.y -= g_camera.position.y; f.z -= g_camera.position.z;
@@ -485,7 +485,7 @@ static Vector3 muzzle_world_pos(void)
     Vector3 u = Vector3CrossProduct(r, f);
     Vector3 p = g_camera.position;
     p = Vector3Add(p, Vector3Scale(f, 0.85f));
-    p = Vector3Add(p, Vector3Scale(r, 0.16f));
+    p = Vector3Add(p, Vector3Scale(r, left ? -0.16f : 0.16f));
     p = Vector3Add(p, Vector3Scale(u, -0.12f));
     return p;
 }
@@ -509,7 +509,7 @@ void player_fire_current(void)
 
     // sound & flash
     sfx_play(def->sound, 0.9f, frand_range(0.96f, 1.04f));
-    Vector3 muzzle = muzzle_world_pos();
+    Vector3 muzzle = muzzle_world_pos(def->dual && s->ammo % 2 == 0);
     particles_spawn_muzzle(muzzle);
 
     // direction with spread
@@ -533,13 +533,11 @@ void player_fire_current(void)
         }
         Ray ray = { g_camera.position, d };
 
-        // zombies along the ray (sorted by distance)
-        ZombieHit hits[8];
-        int nh = zombies_raycast(ray, def->range, hits, 8);
-
-        // where does the map stop the bullet?
-        RayCollision rc = map_raycast(&g.map, ray, def->range);
+        int solid;
+        RayCollision rc = map_raycast_solid(&g.map,ray,def->range,&solid);
         float wall_dist = rc.hit ? rc.distance : def->range;
+        ZombieHit hits[8];
+        int nh = zombies_raycast(ray,wall_dist,hits,8);
 
         int remaining = def->penetrate;
         float dmg = weapon_damage(s);
@@ -548,13 +546,9 @@ void player_fire_current(void)
 
         for (int h = 0; h < nh && remaining > 0; h++)
         {
-            if (hits[h].dist > wall_dist) break;
             int killed = 0;
-            Vector3 kpos = { 0 };
             float final = hits[h].head ? weapon_head_damage(s) : dmg;
-            zombies_damage(hits[h].index, final,
-                           Vector3Add(ray.position, Vector3Scale(d, hits[h].dist)),
-                           hits[h].head, &killed, &kpos);
+            zombies_shot(hits[h],final,ray,def->cls==WCLASS_SHOTGUN,&killed);
             // A lethal impact still delivers the surrounding frost pulse.
             if (def->freeze)
                 zombies_apply_freeze(hits[h].index);
@@ -563,7 +557,12 @@ void player_fire_current(void)
             any_hit = true;
             g_player.hits++;
             if (hits[h].head) g_player.headshots++;
-            if (killed) break;
+            if (killed || !remaining)
+            {
+                remaining=0;
+                end=Vector3Add(ray.position,Vector3Scale(d,hits[h].dist));
+                break;
+            }
         }
 
         // Dead Wire (Hexforge): the hit damage spreads through a packed
@@ -585,8 +584,9 @@ void player_fire_current(void)
             g_player.points += points_per_hit();
             sfx_play("hitmarker", 0.35f, 1.0f);
         }
-        else if (rc.hit)
+        if (rc.hit && remaining>0)
         {
+            bullet_mark(rc,solid);
             particles_spawn_sparks(rc.point, 4);
         }
         particles_spawn_tracer(muzzle, end);
@@ -924,7 +924,7 @@ void player_try_interact(void)
         }
         else if (player_try_spend(price))
         {
-            player_give_weapon(w->weapon, false);
+            if (player_give_weapon(w->weapon, false) >= 0) dialogue_pickup(w->weapon, false);
             sfx_play("buy", 0.8f, 1.0f);
         }
         return;

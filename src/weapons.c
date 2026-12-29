@@ -108,6 +108,7 @@ int weapons_load(const char *path)
                 cur.tint = (Color){ (unsigned char)fv[0], (unsigned char)fv[1],
                                     (unsigned char)fv[2], 255 };
         }
+        else if (strcmp(key, "dual") == 0)         cur.dual = cfg_bool(value);
         else if (strcmp(key, "freeze") == 0)         cur.freeze = atoi(value) != 0;
         else if (strcmp(key, "move_mult") == 0)       cur.move_mult = strtof(value, NULL);
         else if (strcmp(key, "vm_len") == 0)       cur.vm_len = strtof(value, NULL);

@@ -50,7 +50,7 @@ bool cfg_bool(const char *v);
 #define MAX_NAME             64
 #define MAX_TEXNAME          32
 #define MAX_MAPS             32
-#define MAX_SOUNDS           64
+#define MAX_SOUNDS           96
 
 #define PLAYER_RADIUS        0.32f
 #define PLAYER_HEIGHT        1.75f
@@ -153,7 +153,13 @@ bool nightmare_spawn_clear(Vector3 p);
 
 enum InterfaceSize { UI_AUTO, UI_COMPACT, UI_CLASSIC, UI_SIZE_COUNT };
 
+enum { SURVIVOR_COUNT = 5, WARDEN = SURVIVOR_COUNT - 1 };
+const char *survivor_name(int index);
+const char *survivor_role(int index);
+const char *survivor_id(int index);
+
 typedef struct Settings {
+    int   survivor;
     float sensitivity;      // 0.5 .. 4.0
     float fov;              // 60 .. 100
     bool  invert_y;
@@ -228,6 +234,7 @@ typedef struct WeaponDef {
     Color tint;             // viewmodel tint
     float vm_len;           // viewmodel length (m)
     float vm_barrel;        // barrel thickness
+    bool dual;              // two mirrored pistols, alternating fire
     bool freeze;            // Coldner: bullets freeze zombies solid
     float move_mult;        // move speed while held (1 = no penalty)
 } WeaponDef;
@@ -373,6 +380,7 @@ typedef struct PerkDef {
 int  perks_load(const char *path);                     // returns count
 int  perks_find(const char *id);                       // index or -1
 const PerkDef *perks_get(int idx);
+Texture2D *perk_badge(int idx);
 int  perk_upgrade_cost(const PerkDef *p);               // double-buy price
 bool perk_owned(int idx);                              // owns at least single
 bool perk_owned_double(int idx);                        // owns the upgrade
@@ -523,6 +531,7 @@ bool map_solid(const GameMap *m, int index, BoundingBox *out);
 bool map_move_aabb(GameMap *m, Vector3 *pos, Vector3 *vel, float dt,
                    float radius, float height, float step_height, bool *on_ground);
 bool map_body_fits(GameMap *m, Vector3 pos, float radius, float height);
+RayCollision map_raycast_solid(GameMap *m, Ray ray, float max_dist, int *solid);
 RayCollision map_raycast(GameMap *m, Ray ray, float max_dist);
 Vector3 map_box_center(const MapBox *b);
 BoundingBox barrier_bb(const Barrier *b);
@@ -548,6 +557,13 @@ typedef struct AssetBank {
 void assets_load_all(void);          // scans assets/textures + assets/sounds
 void assets_unload_all(void);
 Texture2D *assets_tex(const char *name);   // never NULL (fallback texture)
+Sound *assets_sound(const char *name);
+void dialogue_preview(int index);
+void dialogue_start(void);
+void dialogue_end(void);
+void dialogue_pickup(int def_idx, bool from_box);
+void dialogue_update(float dt);
+const char *dialogue_caption(void);
 void sfx_play(const char *name, float volume, float pitch);
 void sfx_play_at(const char *name, Vector3 at, float base_vol);
 void assets_wind(bool outside);
@@ -567,6 +583,17 @@ typedef enum {
     ZSTATE_DYING
 } ZombieState;
 
+// These bit values also identify the five removable groups in yard17.vs.
+enum {
+    LOST_ARM_R=1, LOST_ARM_L=2, LOST_LEG_R=4, LOST_LEG_L=8, LOST_HEAD=16,
+    BOTH_ARMS=LOST_ARM_R|LOST_ARM_L, BOTH_LEGS=LOST_LEG_R|LOST_LEG_L
+};
+#define MAX_WOUNDS 6
+typedef struct DamageSkin {
+    int missing, count, next;
+    Vector3 impact[MAX_WOUNDS], direction[MAX_WOUNDS]; // bind space
+} DamageSkin;
+
 typedef struct Zombie {
     bool   active;
     ZombieState state;
@@ -574,7 +601,11 @@ typedef struct Zombie {
     Vector3 vel;
     float  yaw;            // facing
     float  hp, maxhp;
-    float  speed;
+    float  speed;          // uninjured stride speed
+    DamageSkin skin;
+    float  limb_damage[4];
+    float  flinch, flinch_side;
+    float  collapse;       // blend from upright to prone
     float  state_t;        // time in current state
     float  anim_t;
     float  grave_y;        // target foot height during emergence
@@ -593,6 +624,7 @@ typedef struct Zombie {
 
     // steering / anti-stuck (nav-guided chase)
     Vector3 last_pos;      // where we were last frame (stuck detection)
+    float  isolated_t;
     float  stuck_t;        // seconds without making progress
     float  detour_t;       // >0 while taking a detour
     float  detour_x, detour_z;
@@ -604,6 +636,17 @@ typedef struct Zombie {
                            // otherwise pin the zombie in place)
 } Zombie;
 
+static inline bool zombie_crawls(const Zombie *z)
+{
+    return (z->skin.missing & BOTH_LEGS)==BOTH_LEGS;
+}
+
+static inline float zombie_height(const Zombie *z)
+{
+    return lerpf(ZOMBIE_HEIGHT,.72f,z->collapse);
+}
+
+float zombie_speed(const Zombie *z);
 void crowd_block_player(const Zombie *actors, Vector3 before);
 void crowd_resolve(Zombie *actors);
 void zombies_block_player(Vector3 before);
@@ -626,7 +669,9 @@ bool zombies_slot_debug(int slot, Vector3 *out, int *state, float *stuck_t,
                         float *detour_t);
 bool zombies_nearest(Vector3 to, Vector3 *out);   // nearest live zombie center
 // hitscan query: returns zombie hit info, fills hit_zombie + headshot flag
-typedef struct ZombieHit { int index; float dist; bool head; } ZombieHit;
+typedef struct ZombieHit { int index; float dist; bool head; int joint; } ZombieHit;
+bool zombie_trace(const Zombie *z, Ray ray, float limit, ZombieHit *hit);
+void zombies_shot(ZombieHit hit, float damage, Ray ray, bool shotgun, int *killed);
 int  zombies_raycast(Ray ray, float max_dist, ZombieHit *out, int max_out);
 void zombies_damage(int index, float dmg, Vector3 at, bool headshot,
                     int *killed_out, Vector3 *kill_pos);
@@ -638,6 +683,9 @@ bool body_line_clear(const GameMap *m, Vector3 from, Vector3 to);
 void nav_build(const GameMap *m);                 // after map_load
 void nav_unload(void);
 void nav_update(const GameMap *m, Vector3 player_pos, float dt);  // 1x/frame
+bool nav_field_ready(void);
+bool nav_connected(Vector3 feet);
+bool nav_entry(Vector3 feet, bool drop);
 bool nav_steer(const GameMap *m, Vector3 pos, Vector3 *out_target);
 bool nav_reachable(const GameMap *m, Vector3 from, Vector3 to);  // reachability
 void nav_debug_dump(void);                        // --navdump (ASCII field)
@@ -773,6 +821,8 @@ int  zombies_train_sweep(float z0, float z1, float nose_x, float tail_x);
 // ---------------------------------------------------------------------------
 typedef enum {
     P_BLOOD = 0,
+    P_SHARD,
+    P_MIST,
     P_SPARK,
     P_TRACER,
     P_MUZZLE,
@@ -792,6 +842,8 @@ void particles_reset(void);
 void particles_update(float dt);
 void particles_draw(void);
 void particles_spawn_blood(Vector3 at, int n);
+void particles_head_burst(Vector3 center, Vector3 direction);
+void bullet_mark(RayCollision hit, int solid);
 void particles_spawn_sparks(Vector3 at, int n);
 void particles_spawn_tracer(Vector3 from, Vector3 to);
 void particles_spawn_muzzle(Vector3 at);
@@ -823,6 +875,7 @@ void corpses_set_level(int level);   // 0 fall only .. 6 longest retention
 int  corpses_level(void);
 
 // power-up drops (powerups.c)
+typedef enum { PU_INSTAKILL, PU_MAXAMMO, PU_FIRE_SALE, PU_COUNT } PowerupKind;
 void powerups_reset(void);
 void powerups_maybe_drop(Vector3 at);   // called on zombie death
 void powerups_update(float dt);
@@ -861,6 +914,7 @@ typedef enum {
     GS_SPLASH = 0,
     GS_MENU,
     GS_MAPSELECT,
+    GS_SURVIVOR,
     GS_DIFFICULTY,      // Snow Drop: Normal / Hard before a run
     GS_SETTINGS,
     GS_EXTRAS,
@@ -915,6 +969,7 @@ extern Camera3D g_camera;
 int ui_settings_test(void);
 bool ui_pause_test(void);
 void ui_update(void);
+void ui_survivors(int index);
 void crew_load(void);
 void crew_unload(void);
 int crew_count(void);
@@ -922,13 +977,15 @@ bool crew_ready(void);
 void crew_train(Vector3 pos,float yaw,float opened);
 void crew_dispense(void);
 void crew_draw_body(void);
-Vector3 crew_part_origin(const WeaponSlot *s);
+Vector3 crew_part_origin(const WeaponSlot *s, bool left);
 void crew_draw_drop(int idx,Vector3 position,float spin,float alpha);
 bool crew_hands(int idx, float dt);
 void crew_offer(int idx,Vector3 position,float width);
+void crew_pickup(PowerupKind kind,Vector3 pos,float age,float alpha);
 void crew_gallery_select(int index);
 void crew_gallery_update(void);
 void crew_gallery_draw(void);
+void crew_preview(int survivor, float yaw);
 void ui_load(void);
 void ui_unload(void);
 void ui_draw(void);

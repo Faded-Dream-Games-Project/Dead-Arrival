@@ -17,7 +17,7 @@ static bool player_contact(const Zombie *z)
 {
     return solid(z) && !g_player.riding &&
            z->pos.y < g_player.pos.y+PLAYER_HEIGHT-.12f &&
-           g_player.pos.y < z->pos.y+ZOMBIE_HEIGHT-.12f;
+           g_player.pos.y < z->pos.y+zombie_height(z)-.12f;
 }
 
 static Vector3 penetration(Vector3 a, Vector3 b, float radius)
@@ -84,7 +84,7 @@ static int bucket(int x, int z)
 static bool shift(Zombie *z, Vector3 delta)
 {
     if (z->state==ZSTATE_RISING || z->state==ZSTATE_AT_BARRIER || z->frozen_t>0) return false;
-    return move_contact(&z->pos,delta,ZOMBIE_RADIUS,ZOMBIE_HEIGHT);
+    return move_contact(&z->pos,delta,ZOMBIE_RADIUS,zombie_height(z));
 }
 
 void crowd_resolve(Zombie *actors)
@@ -104,7 +104,8 @@ void crowd_resolve(Zombie *actors)
             for (int j=head[bucket(x+dx,z+dz)]; j>=0; j=next[j])
             {
                 Zombie *b=&actors[j];
-                if (fabsf(a->pos.y-b->pos.y)>ZOMBIE_HEIGHT-.15f) continue;
+                if (a->pos.y>=b->pos.y+zombie_height(b)-.15f ||
+                    b->pos.y>=a->pos.y+zombie_height(a)-.15f) continue;
                 Vector3 off=penetration(a->pos,b->pos,2*ZOMBIE_RADIUS);
                 if (!off.x && !off.z) continue;
                 bool first=shift(a,Vector3Scale(off,.5f));
@@ -124,7 +125,7 @@ void crowd_resolve(Zombie *actors)
             if (!player_contact(a)) continue;
             Vector3 off=penetration(a->pos,g_player.pos,PLAYER_RADIUS+ZOMBIE_RADIUS);
             if (!off.x && !off.z) continue;
-            if (move_contact(&a->pos,off,ZOMBIE_RADIUS,ZOMBIE_HEIGHT)) moved=true;
+            if (move_contact(&a->pos,off,ZOMBIE_RADIUS,zombie_height(a))) moved=true;
             else crowd_block_player(actors,g_player.pos);
         }
         if (!moved) break;

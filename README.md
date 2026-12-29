@@ -14,7 +14,7 @@ and survive as many rounds as the horde allows.
 
 The winter build is free to play. Build it from the `snow-drop-revival` branch, then run
 `./build/dead_arrival` from the repository root. Choose **Single Player**, select
-Normal, Hard or Nightmare and pick a map. Local records are saved by map and difficulty.
+Normal, Hard or Nightmare, choose a survivor and pick a map. Local records are saved by map and difficulty.
 
 | St. Aldric's Rest | Theater of the Damned |
 | --- | --- |
@@ -23,6 +23,49 @@ Normal, Hard or Nightmare and pick a map. Local records are saved by map and dif
 | **Hollow Line** | **Frozen Railroad** |
 | ![Trench dugouts and the central signal post](assets/ui/trenches.png) | ![North Junction station](assets/ui/frozen_railroad.png) |
 | Follow the duckboards east to the Relay 07 shelter. | Descend from the ticket hall to Central and catch the next train to Foundry or Rime Basin. |
+
+Each map has a [voiced radio contact](docs/RADIO.md). Listen at spawn and after round two. Captions appear automatically.
+
+## Survivors
+
+![The four voiced survivors](docs/screenshots/survivors.png)
+
+Choose Mack Doyle, Ravi Sen, Elias Knox or Ada Cole for voiced weapon reactions.
+Press **V** or click **Listen** on the survivor screen to preview a voice.
+The original Warden remains available without pickup lines. See the
+[recordings and captions](docs/SURVIVORS.md) or [play a short reel](docs/survivors.mp3).
+
+The mystery box can now offer **Twin 1911s**. They alternate shots, take one slot
+and share a 16-round ammo counter. One reload changes both magazines.
+
+## Zombie damage and wave progression
+
+A shotgun pellet can take off the arm or leg it hits. Other guns need 65 damage
+to that limb. A lethal headshot bursts the head into fragments. If the zombie
+survives the hit, its head stays intact. Bullet holes follow the moving zombie, with the six most
+recent hits visible. Impacts on walls and floors last up to 24 seconds.
+
+Loss of an arm slows a zombie. One missing leg causes a limp. With both legs
+gone, zombies pull themselves along the floor using whichever arms remain.
+They can still lunge and bite even with no arms. A crawling runner moves at
+the current round's walking speed, while a crawling walker moves at 28–45%
+of its usual speed. Aim low to finish them.
+
+Each wave checks the route from a window, grave or drop landing to the player
+before spawning there. Buying a door makes newly connected entrances eligible.
+When all usable windows are busy, the remaining zombies wait their turn.
+If an empty wave has no usable entrance, a zombie can rise through nearby
+reachable ground after three seconds.
+
+## Perk machines and pickups
+
+Each of the ten machines displays its own bottle cap. Look for the same cap
+above your points after drinking the perk. A gold **II** marks an upgrade.
+
+Walk over a glowing pickup to collect it. The red-eyed skull grants Instakill,
+the blue supply case refills reserve ammo and grenades, and the burning price
+tag starts a Fire Sale. Unclaimed pickups disappear after 30 seconds.
+The [Blender scene](art/Zombie_Drops.blend) contains all three models.
 
 ## Nightmare
 
@@ -49,7 +92,7 @@ unboosted sprint speed, with a sprint minimum of 5.10 m/s. Stams removes
 the sprint penalty. Movement, storm and runner constants are in
 `src/game.h`. Normal keeps its original round schedule and starting perks.
 
-Each of the 26 inventory items has a separate animation track. The 21 regular
+Each of the 27 inventory items has a separate animation track. The 22 regular
 items have painted magazine props. The Coldner and four other fictional
 specials have luminous cells. Sprint or change slots to cancel. Ammo transfers once at the merge cue. Cancelling
 before the cue leaves inventory unchanged, and cancelling afterward keeps the
@@ -86,7 +129,7 @@ Stand at the opening in either platform railing. Check the destination on the co
 
 Each of the four maps has all ten soda machines. The glove collects a can and lifts it to drink while you keep moving. The long mystery chest opens on a hinge and finishes its last paid offer before relocating.
 
-Open **Model Gallery** from the main menu to inspect the Warden and all 26 equipment models. Use A/D, the arrow buttons or the mouse wheel to browse. Drag to turn a model and press Space to resume automatic rotation. Escape goes back.
+Open **Model Gallery** from the main menu to inspect all five survivors and 27 equipment models. Use A/D, the arrow buttons or the mouse wheel to browse. Drag to turn a model and press Space to resume automatic rotation. Escape goes back.
 
 In Hard mode the world outside the flashlight beam is completely black. The light follows your view. Its range and brightness depend on the surface in front of you and the remaining charge. Switch it off with **L** to save charge. Tap **T** to recharge it and turn it back on.
 
@@ -97,7 +140,7 @@ The Coldner freezes the first zombie for 1.6 seconds. Other zombies within 1.65 
 - **Round-based survival** with growing hordes and runners from round 10 in Normal mode
 - **Animated enemies** with eight motion clips, four workwear variations and a lower-detail mesh for distant enemies. The [Blender source and export instructions](art/README.md) are included.
 - **Winter scenery** with moonlight, fog, coloured lamps, falling snow and gradual frost on exposed ground
-- **26 weapons** defined in `assets/weapons.cfg` — pistols, SMGs, rifles, shotguns, LMGs and
+- **27 weapons** defined in `assets/weapons.cfg` — pistols, SMGs, rifles, shotguns, LMGs and
   box-only specials; only some are wall-buyable
 - **Perks, Hexforge, grenades** — 10 config-driven perk machines (`assets/perks.cfg`,
   single buy + double upgrade at x2): Mend Tonic, Twin Trigger, Quick Fizz, Bulwark
@@ -247,16 +290,20 @@ The transfer tests check all 40 vending machines, the stairs, paid chest offers,
 src/            C99 sources (game.h is the single shared header)
 assets/
   maps/         .map files — every file here shows up in the map menu
+  voices/       survivor pickup lines
   weapons.cfg   all weapon stats
   models/       character, equipment and scenery GLBs
   shaders/      winter lighting and atmosphere
-  ui/           title art and in-game map previews
+  ui/           title art, in-game map previews and perk badges
   textures/     tiled world materials and interactive props
   sounds/       WAV effects and music
 tools/
   gen_assets.py checks assets and generates the sound bank
   bake_winter.py generates 48 game textures in Blender
-  build_crew.py builds the Warden and the equipment gallery
+  build_crew.py builds the Warden and the original equipment gallery
+  build_survivors.py builds the four voiced survivors and Twin 1911s
+  build_drops.py exports the three Blender pickup models
+  build_badges.mjs draws the bottle caps for machines and the HUD
   foley.py     mixes the CC0 sounds using SoX and FFmpeg
   build_scenery.py builds the four map scenery layers
   build_setpieces.py exports the car, doors, can and melee prop

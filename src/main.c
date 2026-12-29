@@ -96,6 +96,7 @@ void game_start_map(const char *file)
     if (nightmare_mode()) player_perk_grant(PK_STAMS);
     ride_reset();
     winter_reset();
+    dialogue_start();
     g.round = 0;
     g.round_active = false;
     g.round_break_t = 3.5f;    // short grace period before round 1
@@ -120,6 +121,7 @@ bool game_restart_map(void)
 
 void game_end_to_menu(void)
 {
+    dialogue_end();
     record_run();
     if (g.map_loaded)
     {
@@ -385,6 +387,7 @@ static bool game_boot(bool hidden)
 
 static void game_shutdown(void)
 {
+    dialogue_end();
     record_run();
     if (g.map_loaded)
     {
@@ -1048,6 +1051,7 @@ static int cli_rulestest(const char *mapfile)
     {
         Settings save = g_settings;
         save.bodies = 3;
+        save.survivor = SURVIVOR_COUNT-2;
         save.difficulty = NIGHTMARE;
         save.window_mode = BORDERLESS;
         save.width=1600;
@@ -1060,6 +1064,7 @@ static int cli_rulestest(const char *mapfile)
         settings_save(&save);
         Settings load = { 0 };
         settings_load(&load);
+        RULE_CHECK(load.survivor == save.survivor, "settings round trip: survivor");
         RULE_CHECK(load.bodies == 3, "settings round trip: bodies");
         RULE_CHECK(load.difficulty == NIGHTMARE, "settings round trip: difficulty");
         RULE_CHECK(load.window_mode==BORDERLESS && load.width==1600 && load.height==900 &&
@@ -1270,7 +1275,7 @@ static int cli_zombietrace(const char *mapfile, float zx, float zy, float zz,
 // main
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// --autotest-menu <menu|mapselect|settings|pause> [out.png] : UI screenshot
+// --autotest-menu <menu|survivorN|galleryN|mapselect|settings|pause> [out.png] : UI screenshot
 // ---------------------------------------------------------------------------
 static int cli_menu_shot(const char *screen, const char *outpng)
 {
@@ -1285,6 +1290,7 @@ static int cli_menu_shot(const char *screen, const char *outpng)
         if (!g.map_loaded) { game_shutdown(); return 2; }
         g.state = GS_PAUSED;
     }
+    else if (!strncmp(screen,"survivor",8)) ui_survivors(atoi(screen+8));
     else if (!strncmp(screen,"gallery",7))
     {
         g.state = GS_EXTRAS;
@@ -1727,6 +1733,8 @@ int main(int argc, char **argv)
             simulation_reset();
             if (g.state!=GS_PAUSED) g.time+=dt;
         }
+
+        dialogue_update(dt);
 
         // draw
         BeginDrawing();

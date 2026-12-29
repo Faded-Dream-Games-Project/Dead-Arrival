@@ -299,6 +299,27 @@ int ui_settings_test(void)
     return failures;
 }
 
+void ui_survivors(int index)
+{
+    g.state = GS_SURVIVOR;
+    s_focus = clampi(index,0,SURVIVOR_COUNT-1);
+}
+
+static void select_survivor(int index)
+{
+    dialogue_end();
+    if (index == SURVIVOR_COUNT)
+    {
+        g.state = GS_DIFFICULTY;
+        s_focus = g_settings.difficulty;
+        return;
+    }
+    g_settings.survivor = index;
+    settings_save(&g_settings);
+    g.state = GS_MAPSELECT;
+    s_focus = g.map_selected;
+}
+
 // Update
 // ---------------------------------------------------------------------------
 void ui_update(void)
@@ -335,18 +356,26 @@ void ui_update(void)
             if (ui_key_enter()) menu_open(s_focus);
         } break;
 
+        case GS_SURVIVOR:
+        {
+            menu_nav(SURVIVOR_COUNT+1);
+            if (IsKeyPressed(KEY_ESCAPE)) select_survivor(SURVIVOR_COUNT);
+            else if (ui_key_enter()) select_survivor(s_focus);
+            else if (IsKeyPressed(KEY_V)) dialogue_preview(s_focus);
+        } break;
+
         case GS_MAPSELECT:
         {
-            if (g.map_count == 0) { if (IsKeyPressed(KEY_ESCAPE)) g.state = GS_MENU; break; }
+            if (g.map_count == 0) { if (IsKeyPressed(KEY_ESCAPE)) ui_survivors(g_settings.survivor); break; }
             menu_nav(g.map_count + 1);
-            if (IsKeyPressed(KEY_ESCAPE)) { g.state = GS_MENU; s_focus = 0; break; }
+            if (IsKeyPressed(KEY_ESCAPE)) { ui_survivors(g_settings.survivor); break; }
             if (ui_key_enter())
             {
                 if (s_focus < g.map_count)
                 {
                     game_start_map(g.map_entries[s_focus].file);
                 }
-                else { g.state = GS_MENU; s_focus = 0; }
+                else { ui_survivors(g_settings.survivor); }
             }
         } break;
 
@@ -359,9 +388,7 @@ void ui_update(void)
                 if (s_focus < DIFFICULTY_COUNT)
                 {
                     g_settings.difficulty = s_focus;
-                    settings_save(&g_settings);
-                    g.state = GS_MAPSELECT;
-                    s_focus = g.map_selected;
+                    ui_survivors(g_settings.survivor);
                 }
                 else { g.state = GS_MENU; s_focus = 0; }
             }
@@ -691,6 +718,46 @@ static void draw_overlay(void)
             DrawText(buf,x,H-66,16,frost);
         } break;
 
+        case GS_SURVIVOR:
+        {
+            int x=W/12, y=H/2-127, width=W*.38f;
+            int actor=s_focus<SURVIVOR_COUNT ? s_focus : g_settings.survivor;
+            ClearBackground(BLACK);
+            menu_scene(g.map_count ? g.map_entries[g.map_selected].preview : portrait,false);
+            DrawRectangleGradientH(0,0,W,H,(Color){7,13,17,172},(Color){10,24,33,185});
+            DrawCircleGradient((Vector2){W*.695f,H*.43f},H*.61f,(Color){92,142,163,100},BLANK);
+            crew_preview(actor,-.12f+.21f*sinf(g.time*.75f));
+            winter_tag(x,y-121,"SINGLE PLAYER");
+            DrawText("CHOOSE SURVIVOR",x,y-84,42,RAYWHITE);
+            DrawLine(x,y-20,x+width,y-20,Fade(frost,.34f));
+            for (int i=0;i<SURVIVOR_COUNT;i++)
+            {
+                int top=y+i*55;
+                if (menu_row(survivor_name(i),i,x,top,width-116))
+                {
+                    select_survivor(i);
+                    break;
+                }
+                if (i==WARDEN) continue;
+                Rectangle listen={x+width-108,top+6,108,34};
+                bool over=CheckCollisionPointRec(ui_mouse(),listen);
+                if (over && Vector2LengthSqr(GetMouseDelta())>0) s_focus=i;
+                Color ink=over || i==s_focus ? ember : frost;
+                DrawRectangleLinesEx(listen,1,Fade(ink,over ? 1 : .45f));
+                DrawText("LISTEN",listen.x+22,top+15,16,ink);
+                if (over && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+                {
+                    s_focus=i;
+                    dialogue_preview(i);
+                }
+            }
+            const char *role=survivor_role(actor);
+            DrawText(role,W*.695f-MeasureText(role,20)/2,H*.92f,20,RAYWHITE);
+            DrawLine(x,y+283,x+width,y+283,Fade(frost,.34f));
+            DrawText("W / S    Browse       V    Listen       Enter    Select",x,y+308,17,frost);
+            if (menu_row("BACK",SURVIVOR_COUNT,x,H-77,180)) select_survivor(SURVIVOR_COUNT);
+        } break;
+
         case GS_MAPSELECT:
         {
             int idx = g.map_count ? clampi(s_focus,0,g.map_count-1) : 0;
@@ -719,8 +786,7 @@ static void draw_overlay(void)
             }
             if (menu_row("BACK",g.map_count,x,H-77,180))
             {
-                g.state = GS_MENU;
-                s_focus = 0;
+                ui_survivors(g_settings.survivor);
             }
         } break;
 
@@ -743,9 +809,7 @@ static void draw_overlay(void)
                     if (i < DIFFICULTY_COUNT)
                     {
                         g_settings.difficulty = i;
-                        settings_save(&g_settings);
-                        g.state = GS_MAPSELECT;
-                        s_focus = g.map_selected;
+                        ui_survivors(g_settings.survivor);
                     }
                     else { g.state = GS_MENU; s_focus = 0; }
                 }
@@ -854,6 +918,15 @@ static void draw_hud(void)
     }
 
     ride_hud();
+    const char *caption = dialogue_caption();
+    if (caption && g.state == GS_PLAYING)
+    {
+        int size = 18;
+        while (size > 10 && MeasureText(caption, size) > W - 40) --size;
+        int width = MeasureText(caption, size);
+        DrawRectangle((W-width)/2-10, H/5-6, width+20, size+12, Fade(BLACK, .82f));
+        draw_centered_text(caption, H/5, size, frost);
+    }
     // ---- crosshair ----
     int cx = W / 2, cy = H / 2;
     Color chc = (Color){ 230, 230, 230, 220 };
@@ -881,21 +954,34 @@ static void draw_hud(void)
 
     // ---- perk icons (bottom left, above points; from perks.cfg) ----
     {
-        int px = 24;
+        int shown=0, columns=clampi((W-60)/80,4,MAX_PERK_TYPES);
         for (int i = 0; i < MAX_PERK_TYPES; i++)
         {
             int lvl = player_perk_level(i);
             if (lvl <= 0) continue;
             const PerkDef *pd = perks_get(i);
             if (!pd) continue;
-            Color c = pd->glow;
-            DrawRectangle(px, H - 96, 24, 24, c);
-            // double-buy marker: bright frame + brighter icon
-            DrawRectangleLinesEx((Rectangle){ (float)px, (float)H - 96, 24, 24 },
-                                 lvl >= 2 ? 3 : 1, lvl >= 2 ? RAYWHITE : (Color){ 20, 20, 24, 255 });
-            char lb[2] = { pd->name[0], 0 };
-            DrawText(lb, px + 8, H - 91, 18, (Color){ 20, 20, 24, 255 });
-            px += 32;
+            int x=42+(shown%columns)*40, y=H-90-(shown/columns)*42;
+            shown++;
+            Texture2D *badge=perk_badge(i);
+            DrawCircle(x,y+2,18,Fade(BLACK,.7f));
+            if (badge)
+                DrawTexturePro(*badge,(Rectangle){0,0,badge->width,badge->height},
+                               (Rectangle){x-18,y-18,36,36},Vector2Zero(),0,WHITE);
+            else
+            {
+                // Custom perks can still be identified without a badge.
+                char initial[]={pd->name[0],0};
+                DrawCircle(x,y,15,pd->glow);
+                DrawText(initial,x-MeasureText(initial,18)/2,y-9,18,BLACK);
+            }
+            if (lvl>=2)
+            {
+                DrawCircle(x+12,y+11,9,BLACK);
+                DrawCircle(x+12,y+11,7,(Color){255,205,89,255});
+                DrawRectangle(x+9,y+7,2,8,BLACK);
+                DrawRectangle(x+13,y+7,2,8,BLACK);
+            }
         }
     }
 

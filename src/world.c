@@ -277,12 +277,12 @@ void world_draw(const GameMap *m)
         Vector3 at = { d->pos.x, d->pos.y + 1.15f, d->pos.z };
         if (d->face <= 1)
         {
-            draw_textured_box(at, (Vector3){ d->width * 0.98f, 2.3f, 0.14f }, door_tex, WHITE);
+            draw_textured_box(at, (Vector3){ d->width, 2.3f, 0.14f }, door_tex, WHITE);
             DrawCubeWires(at, d->width, 2.32f, 0.18f, (Color){ 120, 90, 60, 255 });
         }
         else
         {
-            draw_textured_box(at, (Vector3){ 0.14f, 2.3f, d->width * 0.98f }, door_tex, WHITE);
+            draw_textured_box(at, (Vector3){ 0.14f, 2.3f, d->width }, door_tex, WHITE);
             DrawCubeWires(at, 0.18f, 2.32f, d->width, (Color){ 120, 90, 60, 255 });
         }
     }
@@ -307,14 +307,30 @@ void world_draw(const GameMap *m)
         DrawCube(Vector3Add(at, (Vector3){0,0.945f,0}), 0.94f, .12f, 0.65f, (Color){46,45,43,255});
         DrawCube(Vector3Add(at, (Vector3){0,0.895f,0}), 0.96f, .04f, 0.67f, glow);
 
+        Texture2D *badge=perk_badge(p->type);
+        if (badge)
+        {
+            // Cover the old monogram without obscuring the lower nameplate.
+            Vector3 sign=Vector3Add(at,(Vector3){0,.438f,0});
+            DrawCube(sign,.924f,.75f,.624f,(Color){157,118,69,255});
+            DrawCube(sign,.93f,.718f,.63f,ColorLerp((Color){10,15,20,255},pd->glow,.13f));
+            for (int j=-1;j<=1;j++)
+                DrawCube(Vector3Add(sign,(Vector3){0,j*.043f,0}),.86f-.06f*abs(j),.012f,.632f,
+                         (Color){202,166,98,255});
+            // Finish the backing before the transparent parts of the cap write depth.
+            rlDrawRenderBatchActive();
+            for (int face=0;face<4;face++)
+                draw_wall_quad(sign,face,face<2 ? .319f : .468f,face<2 ? .69f : .56f,badge,WHITE);
+        }
+
         // An open soda bay, visible from both faces.
         for (int side=-1;side<=1;side+=2)
         {
-            Vector3 tray=Vector3Add(at,(Vector3){0,-.31f,side*.319f});
+            Vector3 tray=Vector3Add(at,(Vector3){0,-.37f,side*.319f});
             DrawCube(tray,.57f,.37f,.062f,(Color){18,25,30,255});
             DrawCube(Vector3Add(tray,(Vector3){0,-.15f,side*.065f}),.61f,.06f,.23f,(Color){97,93,76,255});
             DrawCube(Vector3Add(tray,(Vector3){0,.18f,side*.034f}),.53f,.036f,.06f,pd->glow);
-            DrawCube(Vector3Add(tray,(Vector3){.36f,.25f,0}),.088f,.1f,.064f,pd->glow);
+            DrawCube(Vector3Add(tray,(Vector3){side*.36f,.07f,0}),.088f,.1f,.064f,pd->glow);
         }
     }
     crew_dispense();
