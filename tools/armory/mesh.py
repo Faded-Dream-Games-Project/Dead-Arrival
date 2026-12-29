@@ -182,11 +182,36 @@ def sight(back,front,top,base,foot,style='blade',color=amber):
     box(0,top-5,front,4.6,10,6,iron,.45)
     box(0,top-1.6,front-3.1,3.4,3.2,1,color,.2)
     if style=='hood': ring(front,top,13,1.6,steel)
+    if style in ('peep','hood'):
+        for x in sides:
+            panel(x*12,3,[(back-8,top-12),(back-8,top+3),(back-4,top+8),
+                         (back+5,top+8),(back+11,top-12)],blue)
+        pin(back,top-9,14,2.4)
+    if style=='blade':
+        for s in sides:
+            for i in range(3): line(s*11,[(back-6,top-5+i*2),(back+4,top-5+i*2)],.45,black)
     if style=='peep':
         for s in sides: box(s*10,top-2,front,2.8,22,12,iron)
     if style=='optic':
         for s in sides: box(s*10,top,front,10,1.7,2,color)
-    for i in range(4): box(0,top-9,back+12+i*2,15,2,1,steel)
+    for i in range(4): box(0,top-9,back+10+i*2,15,2,1,steel)
+def marking(x,y,f,digits,size=4,c=steel):
+    """Stamped inventory digits on a flat side surface."""
+    segments=[(0,1),(1,3),(3,5),(5,4),(4,2),(2,0),(2,3)]
+    def at(i,offset):
+        return (f-size*(offset*.78+(i%2)*.49),y+size*(.5-(i//2)*.5))
+    for j,d in enumerate(digits):
+        bits=(63,6,91,79,102,109,125,7,127,111)[int(d)]
+        for k,(a,b) in enumerate(segments):
+            if bits&(1<<k): line(x,[at(a,j),at(b,j)],.072*size,c)
+
+def pegs(f,y,x,r=4):
+    # Recessed washer, domed retaining pin, and a narrow keyed slot.
+    for sign in sides:
+        rod((x*sign,y,f),((x+1)*sign,y,f),r*1.35,black)
+        rod(((x+1)*sign,y,f),((x+2)*sign,y,f),r,iron,r*.85)
+        line((x+2)*sign,[(f-r*.54,y-r*.31),(f+r*.54,y+r*.31)],.13*r,steel)
+
 def start():
     groups.clear()
     for name in ['frame','feed','action','trigger','barrel']: part(name)

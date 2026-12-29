@@ -24,7 +24,11 @@ def m1911():
         box(s*14.5,9,65,1,1.3,82,iron)
     for x in sides:
         box(x*14.5,5,39,1,4,36,iron)
-        for i in range(8): box(x*15,5,25+i*4,.6,2,1.3,steel,.2)
+    marking(-15.06,5,50,"1911",3.1)
+    part("frame")
+    pegs(8,-16,16,2)
+    part("action")
+    for i in range(6): box(0,-2+i*2.7,-31.1,12,1,1,iron)
     box(6,14,34,14,6,36,black)
     barrel(15,50,6,steel,11,6)
     sight(-15,148,26,15,15)
@@ -32,6 +36,10 @@ def m1911():
     bore(49,161,9,steel,y=5)
     barrel(111,157,6,iron,-9)
     barrel(155,158,4,bright,-9)
+    part('feed')
+    for i in range(5): pin(-6-i*3,-43-i*11,9.5,2.6,black)
+    barrel(-8,8,5,brass,-19)
+    barrel(8,15,5,brass,-19,0,1)
     export('m1911','slide',26,(-5,-33,14),37,(-1,-115,-21),scale=1.48)
 
 def p08():
@@ -59,6 +67,10 @@ def p08():
     part('forward link')
     panel(0,20,[(-10,13),(36,13),(37,3),(-10,3)],steel)
     pin(30,8,11,3)
+    part('frame')
+    pegs(52,-12,15,3)
+    marking(-18.1,-11,35,'08',5)
+    line(-16,[(-6,-17),(-21,-37)],2.3,steel)
     export('p08','toggle',28,(-4,-31,10),14,(0,-110,-37),(0,7,-46),1.42)
 
 def p38():
@@ -84,6 +96,10 @@ def p38():
     barrel(142,154,8.5,iron,5)
     for i in range(5): barrel(69+i*3,70+i*3,9.3,iron,5)
     sight(-15,150,29,17,11,'blade',amber)
+    part('action')
+    marking(-15.1,3,29,'3816',4,black)
+    pegs(78,1,14,2)
+    barrel(-35,-33,6,blue,4)
     export('p38','slide',29,(-5,-33,15),43,(0,-115,-12),scale=1.5)
 
 def python():
@@ -116,6 +132,10 @@ def python():
         part('feed')
     part('crane')
     panel(-12,10,[(5,-27),(74,-27),(75,-19),(8,-12)],iron)
+    part('barrel')
+    box(-11,5,152,3,10,112,steel)
+    marking(-12.6,5,179,'357002',6,blue)
+    for f in [105,203]: pegs(f,5,12,2)
     export('python','cylinder',35,(-6,-46,16),15,(0,-7,14),(-14,-29,41),1.31)
 
 def mp40():
@@ -144,6 +164,11 @@ def mp40():
     barrel(244,251,17,blue)
     barrel(418,436,15,blue)
     box(0,-15,369,10,9,128,steel)
+    part('frame')
+    line(-22,[(104,10),(154,10)],1.4,black)
+    marking(-20.1,-39,191,'401941',5,bright)
+    pegs(178,-61,20,5)
+    pin(-302,-72,28,5,steel)
     export('mp40','bolt',43,(-4,-12,134),87,(0,-178,175),(-42,6,104),1.09)
 
 def thompson():
@@ -172,6 +197,11 @@ def thompson():
     for i in range(25): barrel(204+i*4.6,206+i*4.6,17,iron)
     barrel(446,513,16,iron)
     for f in range(474,511,8): barrel(f,f+3,16.3,black)
+    part('frame')
+    marking(-22.2,5,24,'192803',6,bright)
+    line(-21,[(-12,-27),(-25,-20)],2,steel)
+    line(-21,[(54,-27),(62,-20)],2,steel)
+    pegs(165,-5,21,4)
     export('thompson','bolt',50,(0,-22,307),92,(0,-161,160),(0,36,65),1.04)
 
 def ppsh():
@@ -208,6 +238,12 @@ def ppsh():
         barrel(172,492,5,iron,18*cos(a*tau/8),18*sin(a*tau/8))
     barrel(469,506,23,iron)
     panel(0,39,[(482,-17),(502,-13),(523,15),(512,24),(487,17)],blue)
+    part('frame')
+    marking(-23.6,-14,95,'411944',6,steel)
+    pegs(42,-12,24,4)
+    box(0,23,53,11,4,36,steel)
+    part('feed')
+    for x in sides: box(x*73,-90,132,5,27,17,steel)
     export('ppsh','drum',45,(-22,-117,143),101,(-24,-130,141),(48,4,85),1.02)
 
 def sten():
@@ -233,11 +269,13 @@ def sten():
     rod((8,13,53),(41,35,53),6,blue)
     part('barrel')
     bore(185,348,10,iron)
-    barrel(217,306,17,blue)
-    for j in range(8):
-        a=tau*j/8
-        for f in range(232,299,14):
-            rod((15*cos(a),15*sin(a),f),(17.2*cos(a),17.2*sin(a),f),4.6,black)
+    barrel(210,223,17,blue)
+    jacket(221,296,17,6,8,blue)
+    barrel(296,306,17,blue)
+    part('frame')
+    marking(-69.6,1,146,'020071',6)
+    pegs(131,-10,69,3)
+    line(-16,[(-44,-30),(-28,-20)],2,steel)
     export('sten','side',39,(-26,12,120),91,(-191,0,131),(36,32,53),1.08)
 
 def type100():
@@ -266,14 +304,15 @@ def type100():
     rod((39,17,65),(51,21,65),9,iron)
     part('barrel')
     bore(178,479,12,steel,y=3)
-    barrel(197,455,19,iron,3)
-    for i in range(13):
-        for j in range(10):
-            a=tau*j/10
-            f=214+i*18+(j%2)*8
-            rod((16*cos(a),3+16*sin(a),f),(19.2*cos(a),3+19.2*sin(a),f),5.5,black)
+    barrel(192,212,19,iron,3)
+    jacket(209,424,19,12,8,iron,y=3,stagger=True)
+    barrel(423,455,19,iron,3)
     barrel(412,438,21,blue,3)
     box(0,-24,404,17,22,82,blue)
+    part('frame')
+    marking(-57.7,1,148,'10042',5)
+    pin(-177,-65,22,6,brass)
+    pegs(182,-17,27)
     export('type100','side',45,(-7,-12,193),109,(-190,0,170),(48,20,65),1.03)
 
 def stg44():
@@ -306,6 +345,12 @@ def stg44():
         for f in range(237,404,17): box(x*24,3,f,3,13,8,black)
         box(x*24,-14,321,4,5,157,blue)
     band(433,11,34,52,blue,18)
+    part('frame')
+    marking(-23.2,-11,36,'4401934',5)
+    pegs(11,-28,23)
+    pin(403,-15,25,4)
+    part('feed')
+    line(-16,[(112,-80),(115,-129),(129,-177),(158,-223)],.96,steel)
     export('stg44','bolt',58,(-1,-1,326),111,(0,-201,172),(-55,12,116),1.03)
 
 def garand():
@@ -338,6 +383,11 @@ def garand():
     barrel(155,577,19,walnut,6)
     barrel(598,718,10,blue,-17)
     band(703,-6,32,50,blue,23)
+    part('frame')
+    marking(-25.8,1,82,'194409',5)
+    pegs(42,-2,25)
+    for f in [324,507]: pin(f,-22,23,2,iron)
+    rod((-21,22,12),(-33,22,12),8,blue)
     export('garand','clip',46,(-6,-19,304),92,(0,3,95),(42,11,119),.98)
 
 def g43():
@@ -365,6 +415,10 @@ def g43():
     part('barrel')
     bore(192,710,12,iron,end=9)
     barrel(429,560,12,blue,10)
+    part('frame')
+    marking(-26.1,-4,52,'4344',5,bright)
+    pegs(139,-5,24)
+    for i in range(7): box(0,25,205+i*6,17,2,3,steel)
     export('g43','bolt',45,(0,-11,296),103,(0,-101,125),(-49,18,113),1.01)
 
 def carbine():
@@ -391,6 +445,11 @@ def carbine():
     bore(100,612,10,iron,end=8)
     barrel(567,580,13,blue)
     box(0,-17,410,19,19,93,iron)
+    part('frame')
+    pegs(101,-2,20)
+    marking(-19.1,3,84,'194301',5)
+    pin(-182,-63,22,3,iron)
+    line(-19,[(324,-19),(381,-26)],3,steel)
     export('carbine','bolt',38,(0,-8,265),72,(0,-113,94),(38,19,82),1.11)
 
 def kar98k():
@@ -426,6 +485,12 @@ def kar98k():
     bore(158,745,14,iron,end=8.5)
     barrel(572,661,4,steel,-22)
     barrel(669,703,12,blue)
+    part('frame')
+    marking(-21.1,-5,94,'984203',5)
+    pegs(23,-5,21)
+    pin(-12,-33,21,5,blue)
+    part('action')
+    line(-14,[(-39,9),(89,9)],1.5,iron)
     export('kar98k','manual',42,(0,-7,334),98,(0,0,47),(60,-39,9),.99)
 
 def mosin():
@@ -459,6 +524,12 @@ def mosin():
     barrel(27,99,6,oak)
     barrel(25,28,8,brass)
     barrel(99,119,5,brass,0,0,1)
+    part('frame')
+    marking(-16.7,-52,128,'9130',6)
+    pegs(75,-62,17)
+    for j in range(11): box(0,24,230+j*6,19,2,2,steel)
+    part('action')
+    line(-14,[(-37,5),(97,5)],1.4,iron)
     export('mosin','manual',37,(-3,-8,389),123,(0,0,79),(76,3,27),.95)
 
 def trench_gun():
@@ -476,12 +547,9 @@ def trench_gun():
     part('barrel')
     bore(156,672,14,iron,end=12)
     barrel(161,561,14,blue,-27)
-    barrel(194,611,19,blue)
-    for i in range(24):
-        for j in range(6):
-            a=tau*j/10
-            f=212+i*16+6*(j%2)
-            rod((16*cos(a),16*sin(a),f),(19.2*cos(a),19.2*sin(a),f),4.3,black)
+    barrel(194,207,19,blue)
+    jacket(205,594,19,24,8,blue,stagger=True)
+    barrel(594,611,19,blue)
     band(542,-12,39,62,iron,25)
     barrel(549,566,15,steel,-27)
     for i in [138,154]: pin(i,-16,22,2.4)
@@ -495,6 +563,12 @@ def trench_gun():
     barrel(248,410,24,walnut,-31)
     for i in range(15): barrel(255+10*i,261+10*i,26,cherry,-31)
     line(-16,[(122,-23),(322,-28)],4,steel)
+    part('frame')
+    marking(-22.1,13,113,'189705',5,blue)
+    pegs(32,0,22,3)
+    line(-22,[(32,10),(120,10)],.8,steel)
+    part('pump')
+    pin(285,-32,26,2,brass)
     export('trench_gun','pump',37,(-3,-8,318),81,(-1,-51,89),(0,-31,325),1.04)
 
 def double_barrel():
@@ -536,6 +610,11 @@ def double_barrel():
         barrel(63,66,12.2,oak,0,x)
         barrel(62,64,5,bright,0,x)
         barrel(61.5,62,2,iron,0,x)
+    part('frame')
+    marking(-29,-25,124,'12002',4,blue)
+    for x in sides: line(x*30,[(2,0),(43,2),(56,-7)],.82,brass)
+    part('barrel')
+    for i in range(6): ribs(25,168+22*i,-22,4,4,12,leather,6,.68)
     export('double_barrel','break',34,(0,-7,268),0,(0,0,66),(0,-28,136),1.06)
 
 def auto5():
@@ -568,6 +647,10 @@ def auto5():
     barrel(71,129,10,0x37886a,-47)
     barrel(60,77,11,brass,-47)
     barrel(58,62,12,bright,-47)
+    part('frame')
+    marking(-25.8,-7,122,'051902',6,brass)
+    pegs(135,-8,26)
+    for i in range(4): box(0,24,61+i*5,31,3,2,steel)
     export('auto5','long_recoil',42,(-1,-18,298),79,(0,-47,88),(52,4,120),.99)
 
 def bar():
@@ -604,6 +687,12 @@ def bar():
     for x in sides:
         line(x*18,[(674,-11),(613,-39),(360,-51)],6,iron)
         box(31*x,-51,361,22,10,42,blue)
+    part('frame')
+    marking(-27.2,9,65,'191802',5,bright)
+    pegs(125,-20,26)
+    for x in sides: line(x*25,[(92,-44),(163,-44)],2,steel)
+    part('action')
+    ribs(50,102,0,6,7,14,iron,0,1.6)
     export('bar','bolt',53,(0,-21,296),107,(0,-149,135),(-47,0,122),.96)
 
 def fg42():
@@ -646,6 +735,12 @@ def fg42():
     barrel(544,564,22,iron)
     barrel(597,685,18,iron)
     for i in range(7): barrel(610+i*11,615+i*11,19,black)
+    part('frame')
+    marking(-61.1,5,128,'42012',7,bright)
+    pegs(76,-9,60)
+    box(0,38,-96,35,5,37,iron)
+    part('feed')
+    for i in range(6): box(-208+i*15,23,110,5,2,9,steel)
     export('fg42','side',65,(-4,-13,272),101,(-202,5,99),(50,-19,131),1)
 
 def m1919():
@@ -692,6 +787,11 @@ def m1919():
         barrel(299,324,7,cherry,y,x,1)
         barrel(235,253,9,blue,y,x)
         barrel(269,280,9,blue,y,x)
+    part('feed')
+    marking(-170.8,-156,273,'191904',9,bone)
+    part('cover')
+    for i in range(8): box(0,54,164+i*19,28,4,8,blue)
+    pin(371,44,43,7,steel)
     export('m1919','belt',81,(-24,-31,383),114,(-117,-133,276),(95,0,191),.90)
 
 def ray_gun():
@@ -731,6 +831,11 @@ def ray_gun():
     barrel(331,372,31,blue,0,0,19)
     barrel(377,393,21,brass)
     sight(43,352,67,48,21,'optic',0xff7139)
+    part('frame')
+    marking(-42.8,12,84,'21043',5,bone)
+    for f in [4,100]: pegs(f,13,43,4)
+    part('action')
+    for i in range(6): barrel(146,178,4,brass,34*sin(i*tau/6),34*cos(i*tau/6))
     export('ray_gun','ionic',67,(-5,9,205),34,(0,-94,115),(0,0,162),1.1)
 
 def arc_cannon():
@@ -774,6 +879,11 @@ def arc_cannon():
         line(x*55,[(283,24),(337,22),(442,18),(509,4)],3,0x59d5ff)
     barrel(335,361,34,iron)
     box(0,-54,243,40,49,98,blue)
+    part('feed')
+    marking(-140.2,0,140,'0303',7,blue)
+    for k in range(6): rod((-139,39*sin(k*tau/6),125+39*cos(k*tau/6)),(-142,39*sin(k*tau/6),125+39*cos(k*tau/6)),3,bright)
+    part('frame')
+    pegs(186,11,39,4)
     export('arc_cannon','capacitor',81,(0,-45,257),51,(-103,1,125),(-67,0,125),.98)
 
 def railgun():
@@ -817,6 +927,11 @@ def railgun():
     for x in sides: box(25*x,-86,126,4,23,86,blue)
     for x in sides:
         for i in range(5): box(x*28,-85,89+i*17,2,11,9,mint)
+    part('frame')
+    marking(-41.6,-19,101,'0529',6,bone)
+    pegs(151,6,42)
+    part('barrel')
+    for f in [301,338,412,580,687,730]: pegs(f,0,39,5)
     export('railgun','rail',86,(0,-24,351),63,(0,-114,134),(0,0,248),.98)
 
 def decimator():
@@ -862,6 +977,11 @@ def decimator():
             barrel(f-7,f+8,7,bright,60*cos(a),60*sin(a))
     for x in sides: box(x*65,0,389,11,22,384,steel)
     barrel(205,605,21,0xc777ff)
+    part('frame')
+    marking(-66,-27,74,'3000',9,bone)
+    for f in [-38,23,76]: pegs(f,36,66)
+    part('feed')
+    for j in range(8): barrel(52,63,5,brass,-118+49*sin(j*tau/8),49*cos(j*tau/8))
     export('decimator','rotary',91,(0,-103,308),22,(-81,-148,131),(0,-118,133),.88)
 
 def coldner():
@@ -901,6 +1021,11 @@ def coldner():
         line(x*39,[(248,7),(277,43),(394,41),(458,11)],5,iron)
         line(x*36,[(236,-42),(361,-36),(418,-14)],5,blue)
     barrel(425,503,24,iron,end=20)
+    part('frame')
+    marking(-35.6,6,58,'2507',6,bone)
+    pegs(101,-12,30,4)
+    part('feed')
+    for f in [87,143,215]: box(0,-94,f,29,6,11,steel)
     export('coldner','coolant',69,(0,-63,212),35,(0,-75,156),(0,-58,134),1.01)
 
 def dual_1911():
@@ -936,6 +1061,12 @@ def dual_1911():
     box(0,-78,-19,44,9,51,walnut)
     box(0,-110,-19,16,72,52,blue)
     pin(-19,-91,22,4,brass)
+    part('action')
+    marking(-15.7,3,89,'1911',4,brass)
+    box(0,14,56,17,9,41,black)
+    barrel(36,75,7,brass,13)
+    part('feed')
+    for i in range(6): pin(-4-i*3,-41-i*12,11,2,black)
     export('dual_1911','pair',31,(-8,-44,17),37,(0,-123,-22),scale=1.36)
 
 if __name__=='__main__':
